@@ -217,6 +217,11 @@ class VideoDecoder(
                 setInteger(QTI_PICTURE_ORDER, 1)
             }
         }
+        // configure·start 가 던지면 이 codec 은 [codec] 에 들어가지 않아 release() 가 놓지 못한다: 여기서 놓는다.
+        // 놓지 않으면 start 의 NO_MEMORY 뒤 하드웨어 디코더가 GC 될 때까지 남아 다음 시도도 막는다.
+        var keys: List<String> = emptyList()
+        var configuredT = 0L
+        try {
         var used: List<String>? = null
         for (keys in DecoderLadder.steps(qti, opts.qtiRate)) {
             try {
@@ -231,10 +236,18 @@ class VideoDecoder(
             }
         }
         if (used == null) c.configure(format(emptyList()), surface, null, 0).also { used = emptyList() }
-        val keys = used!!
+        keys = used!!
         listenRendered(c)
-        val configuredT = SystemClock.elapsedRealtime()
+        configuredT = SystemClock.elapsedRealtime()
         c.start()
+        } catch (e: Exception) {
+            val failedName = runCatching { c.name }.getOrDefault("-")
+            quietly { c.release() }
+            renderThread?.quitSafely()
+            renderThread = null
+            io.github.tunameatball.scrcpyrelay.log.AppLog.w("Decoder", "start_released name=$failedName err=${io.github.tunameatball.scrcpyrelay.log.AppLog.q(e.toString().take(120))}")
+            throw e
+        }
         val startedT = SystemClock.elapsedRealtime()
         readyAtNs = System.nanoTime()
         startMs = startedT - configuredT
