@@ -4,6 +4,7 @@
 !relay/
 !protocol/
 !web/
+!VERSION
 relay/webui/dist/
 relay/internal/scrcpy/scrcpy-server-*
 web/node_modules/

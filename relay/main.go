@@ -2,6 +2,7 @@
 //
 //	scrcpy-relay              중계기를 띄운다(환경변수로 설정, README "Configuration")
 //	scrcpy-relay healthcheck  자기 리스너만 본다(HEALTH → HEALTH_OK). adb·Redroid 상태는 정보로만 찍고 실패로 치지 않는다.
+//	scrcpy-relay version      판 번호만 찍는다.
 //
 // 짜임: internal/relay(리스너·세션·조작 길·미디어 길, 웹 입구 HTTP·/ws·/ws/media), webui(웹 정적 파일 embed), internal/hub(공유 서버·시청자), internal/scrcpy(서버 명령·jar),
 // internal/adb(adb 클라이언트), internal/logup(로그 올리기), internal/proto(바이트 꼴·상수).
@@ -105,6 +106,10 @@ func loadConfig() (relay.Config, error) {
 	return cfg, nil
 }
 
+// version 은 저장소 맨 위 VERSION 의 판 번호다. 빌드 때 넣는다: go build -ldflags "-X main.version=$(cat ../VERSION)".
+// 넣지 않고 빌드하면 "dev".
+var version = "dev"
+
 func healthcheck() int {
 	addr := env("LISTEN", "0.0.0.0:27200")
 	// 0.0.0.0 으로 듣고 있으면 자기 자신(127.0.0.1)에 묻는다.
@@ -128,7 +133,7 @@ func healthcheck() int {
 		return 1
 	}
 	// 답의 adb= 는 정보로만 찍는다(Redroid 상태는 따로 감시한다. adb 가 안 돼도 중계기는 healthy).
-	fmt.Printf("healthy %s\n", p)
+	fmt.Printf("healthy version=%s %s\n", version, p)
 	return 0
 }
 
@@ -136,9 +141,14 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
 	}
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		fmt.Println(version)
+		return
+	}
 	// 줄 머리: 2026-01-02T15:04:05.000+00:00(날짜·밀리초·시간대). 시간대는 TZ 환경 변수.
 	log.SetFlags(0)
 	log.SetOutput(obs.NewStampWriter(os.Stderr))
+	log.Printf("start version=%s go=%s", version, runtime.Version())
 	cfg, err := loadConfig()
 	if err != nil {
 		log.Fatal(err)

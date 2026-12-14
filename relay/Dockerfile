@@ -1,5 +1,5 @@
 # scrcpy-relay 이미지. 빌드 맥락은 저장소 맨 위다(규약 protocol/ 을 시험이 읽는다): docker build -f relay/Dockerfile .
-# 맥락에 들어가는 것은 맨 위 .dockerignore 가 relay/·protocol/·web/ 으로 좁힌다(웹 빌드 결과는 web 단계가 다시 만든다).
+# 맥락에 들어가는 것은 맨 위 .dockerignore 가 relay/·protocol/·web/·VERSION 으로 좁힌다(웹 빌드 결과는 web 단계가 다시 만든다).
 #
 # 소리 부호기(FLAC: xiph libFLAC, Opus: xiph libopus + hraban/opus)를 cgo 로 쓰므로 Alpine(musl)에서 빌드하고 정적으로 묶는다.
 # 최종 이미지는 scratch 위에 바이너리 하나다. 아키텍처는 빌드하는 기계를 따른다(amd64·arm64).
@@ -10,8 +10,9 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY protocol/ /src/protocol/
+COPY VERSION /src/VERSION
 COPY web/ ./
-# 웹 빌드 표시: 맥락에 .git 이 없어 커밋은 빌드 인자로 넘긴다(없으면 build.mjs 가 "nogit"). 소스 해시는 build.mjs 가 직접 만든다.
+# 웹 빌드 표시: <판>+<커밋>.<소스 해시>. 판은 맨 위 VERSION, 맥락에 .git 이 없어 커밋은 빌드 인자로 넘긴다(없으면 build.mjs 가 "nogit").
 ARG WEB_COMMIT=
 RUN mkdir -p /src/relay/webui/dist && npm run typecheck && npm test && npm run build
 
@@ -36,13 +37,14 @@ WORKDIR /src/relay
 COPY relay/go.mod relay/go.sum ./
 RUN go mod download
 COPY protocol/ /src/protocol/
+COPY VERSION /src/VERSION
 COPY relay/ ./
 # scrcpy-server(Genymobile/scrcpy, Apache-2.0)는 저장소에 없다: 공식 GitHub 릴리스에서 받아 SHA-256 을 대조한다(어긋나면 빌드 실패).
 RUN sh scripts/fetch-scrcpy-server.sh
 COPY --from=web /src/relay/webui/dist/ ./webui/dist/
 # 정적 링크(-extldflags -static). netgo·osusergo: 이름 풀기·사용자 찾기는 Go 것(scratch 에 libc 설정 파일이 없다).
-# 동적 링크가 끼면(INTERP) 빌드를 멈춘다.
-RUN go build -trimpath -tags nolibopusfile,netgo,osusergo -ldflags="-s -w -linkmode external -extldflags -static" -o /out/scrcpy-relay . \
+# 동적 링크가 끼면(INTERP) 빌드를 멈춘다. 판 번호(main.version)는 맨 위 VERSION 에서.
+RUN go build -trimpath -tags nolibopusfile,netgo,osusergo -ldflags="-s -w -linkmode external -extldflags -static -X main.version=$(cat /src/VERSION)" -o /out/scrcpy-relay . \
  && ! readelf -l /out/scrcpy-relay | grep -q INTERP \
  && mkdir -p /out/state
 

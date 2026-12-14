@@ -30,8 +30,7 @@ const pill = $("pill");
 const quit = $<HTMLButtonElement>("quit");
 const statsBox = $("stats");
 
-const VERSION = "web/0.1";
-declare const BUILD: string; // build.mjs: <커밋 7자>.<src 해시 8자>
+declare const BUILD: string; // build.mjs: <판>+<커밋 7자>.<src 해시 8자>, 판은 저장소 맨 위 VERSION
 const BACKOFF_S = [1, 2, 4, 8, 15];
 const RECONNECT_GIVE_UP_MS = 30_000;
 const HELLO_TIMEOUT_MS = 20_000;
@@ -126,7 +125,7 @@ function clientName(): string {
   const b = /Edg\/(\d+)/.exec(ua) ? `Edge/${/Edg\/(\d+)/.exec(ua)![1]}` : /Chrome\/(\d+)/.exec(ua) ? `Chrome/${/Chrome\/(\d+)/.exec(ua)![1]}`
     : /Version\/(\d+).*Safari/.exec(ua) ? `Safari/${/Version\/(\d+)/.exec(ua)![1]}` : "other";
   const os = /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "other";
-  return `${VERSION}+${BUILD} ${b} ${os}`;
+  return `web/${BUILD} ${b} ${os}`;
 }
 
 // ── 상태 ──

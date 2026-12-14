@@ -17,8 +17,9 @@ android {
         applicationId = "io.github.tunameatball.scrcpyrelay.ime"
         minSdk = 30
         targetSdk = 36
-        versionCode = (project.findProperty("imevc") as String?)?.toInt() ?: 4
-        versionName = (project.findProperty("imevn") as String?) ?: "0.3.1"
+        // 판은 저장소 맨 위 VERSION 에서(../build.gradle.kts, 앱과 같은 번호).
+        versionCode = (project.findProperty("imevc") as String?)?.toInt() ?: rootProject.extra["repoVersionCode"] as Int
+        versionName = (project.findProperty("imevn") as String?) ?: rootProject.extra["repoVersion"] as String
     }
 
     signingConfigs {

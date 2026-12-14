@@ -25,7 +25,7 @@ mkdirSync(`${out}/assets`, { recursive: true });
 const common = { bundle: true, format: "esm", target: ["chrome107", "safari16"], minify: true, sourcemap: false, logLevel: "warning", legalComments: "none", write: false };
 
 const hash = (b) => createHash("sha256").update(b).digest("base64url").slice(0, 10);
-// 빌드 표시: <커밋 7자>.<src 해시 8자>. 커밋은 CI 의 WEB_COMMIT(이미지 빌드 맥락에 .git 이 없다) → 로컬 git → "nogit".
+// 빌드 표시: <판>+<커밋 7자>.<src 해시 8자>(예: 0.1.0+2ff65ea.a000e960). 판은 저장소 맨 위 VERSION. 커밋은 CI 의 WEB_COMMIT(이미지 빌드 맥락에 .git 이 없다) → 로컬 git → "nogit".
 // src 해시는 web/src 의 모든 파일(이름 차례) 내용이라, 커밋을 모르더라도 같은 코드인지 가를 수 있다.
 const srcHash = (() => {
   const h = createHash("sha256");
@@ -38,7 +38,9 @@ const commit = (() => {
   if (process.env.WEB_COMMIT) return process.env.WEB_COMMIT.slice(0, 7);
   try { return execSync("git rev-parse --short=7 HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return "nogit"; }
 })();
-const BUILD = `${commit}.${srcHash}`;
+const version = readFileSync("../VERSION", "utf8").trim();
+if (!/^\d+\.\d+\.\d+([-+].*)?$/.test(version)) throw new Error(`VERSION 이 X.Y.Z 꼴이 아니다: "${version}"`);
+const BUILD = `${version}+${commit}.${srcHash}`;
 const emit = (name, ext, b) => {
   const f = `assets/${name}-${hash(b)}.${ext}`;
   writeFileSync(`${out}/${f}`, b);
