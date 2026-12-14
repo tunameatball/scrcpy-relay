@@ -1,0 +1,92 @@
+{
+ "_comment": "원격 입력기 IME_EDIT payload(op u8 · sid u32 · …). 앱 ImeEdit·입력기 Wire·웹이 같은 바이트를 만들고 읽는다. 손으로 쓴 표(바꾸면 세 시험이 함께 본다).",
+ "edits": [
+  {
+   "name": "commit_ascii",
+   "op": "commit",
+   "text": "Hello, World! 123",
+   "hex": "01000000000000001148656c6c6f2c20576f726c642120313233"
+  },
+  {
+   "name": "commit_hangul_emoji",
+   "op": "commit",
+   "text": "안녕 👍🏽 é",
+   "hex": "010000000000000012ec9588eb859520f09f918df09f8fbd20c3a9"
+  },
+  {
+   "name": "commit_newline",
+   "op": "commit",
+   "text": "a\nb",
+   "hex": "010000000000000003610a62"
+  },
+  {
+   "name": "paste_sid7",
+   "op": "paste",
+   "sid": 7,
+   "text": "붙여넣기",
+   "hex": "08000000070000000cebb699ec97aceb84a3eab8b0"
+  },
+  {
+   "name": "delete_before",
+   "op": "delete",
+   "before": 1,
+   "after": 0,
+   "hex": "040000000000010000"
+  },
+  {
+   "name": "delete_after",
+   "op": "delete",
+   "before": 0,
+   "after": 1,
+   "hex": "040000000000000001"
+  },
+  {
+   "name": "key_dpad_left",
+   "op": "key",
+   "keycode": 21,
+   "meta": 0,
+   "hex": "0500000000001500000000"
+  },
+  {
+   "name": "key_tab_shift",
+   "op": "key",
+   "keycode": 61,
+   "meta": 1,
+   "hex": "0500000000003d00000001"
+  },
+  {
+   "name": "action",
+   "op": "action",
+   "hex": "0600000000"
+  }
+ ],
+ "compose": [
+  {
+   "name": "compose_hangul_sid3",
+   "op": "compose",
+   "sid": 3,
+   "text": "한",
+   "hex": "020000000300000003ed959c"
+  },
+  {
+   "name": "compose_clear",
+   "op": "compose",
+   "sid": 3,
+   "text": "",
+   "hex": "020000000300000000"
+  },
+  {
+   "name": "finish",
+   "op": "finish",
+   "sid": 3,
+   "hex": "0300000003"
+  },
+  {
+   "name": "hide",
+   "op": "hide",
+   "sid": 3,
+   "hex": "0900000003"
+  }
+ ],
+ "_note_compose": "③ COMPOSE·FINISH 와 ② 고침 HIDE(입력기 0.3.0~). edits 와 따로 둔다: edits 를 읽는 쪽이 모르는 op 로 깨지지 않게."
+}

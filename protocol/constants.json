@@ -1,0 +1,128 @@
+{
+  "_comment": "규약 상수의 원본(protocol/PROTOCOL.md 의 표와 같다). Go(relay/constants_test.go)·Kotlin(ProtocolConstantsTest)·TS(web/test/constants.test.ts) 시험이 각자 상수가 이 값과 같은지 본다. 값을 바꾸면 세 시험을 모두 돌린다. 수는 10진수다(표의 16진수는 PROTOCOL.md).",
+  "version": 1,
+  "port": 27200,
+  "tcp": {
+    "HELLO": 1,
+    "OK": 2,
+    "ERR": 3,
+    "ATTACH": 4,
+    "HEALTH": 5,
+    "HEALTH_OK": 6,
+    "W_HELLO": 7,
+    "W_OK": 8,
+    "CTRL": 16,
+    "PING": 17,
+    "PONG": 18,
+    "STATS": 19,
+    "W_LOG": 20,
+    "EVENT": 21,
+    "IME_SET": 22,
+    "IME_STATE": 23,
+    "IME_EDIT": 29,
+    "IME_INFO": 30,
+    "LOG_STAT": 24,
+    "LOG_INFO": 25,
+    "LOG_PUT": 26,
+    "LOG_COMMIT": 27,
+    "LOG_MARK": 28
+  },
+  "udp": {
+    "U_HELLO": 32,
+    "U_VIDEO": 33,
+    "U_AUDIO": 34,
+    "U_NACK": 35,
+    "U_PING": 36,
+    "U_PONG": 37,
+    "U_HELLO_ACK": 38,
+    "U_AUDIO_PIECE": 39
+  },
+  "udp_flags": {
+    "KEY": 1,
+    "CONFIG": 2,
+    "RESENT": 4
+  },
+  "hello_flags": {
+    "AUDIO": 1,
+    "UDP": 2,
+    "ATTACH": 4,
+    "APPLY": 8,
+    "IME": 16,
+    "REMOTE_IME": 32
+  },
+  "attach_stream": {
+    "VIDEO": 0,
+    "AUDIO": 1,
+    "WEB_MEDIA": 2
+  },
+  "web_channel": {
+    "VIDEO": 0,
+    "AUDIO": 1,
+    "AUDIO_CODEC": 2
+  },
+  "audio_codec_byte": {
+    "RAW": 1,
+    "FLAC": 2,
+    "OPUS": 3
+  },
+  "scrcpy_codec": {
+    "H264": 1748121140,
+    "AAC": 6381923,
+    "RAW": 7496055,
+    "FLAC": 1718378851,
+    "OPUS": 1869641075
+  },
+  "scrcpy_header_flags": {
+    "SESSION_BIT": 63,
+    "CONFIG_BIT": 62,
+    "KEY_BIT": 61
+  },
+  "sizes": {
+    "MAX_FRAME": 1048576,
+    "VIDEO_HEADER": 32,
+    "AUDIO_HEADER": 36,
+    "AUDIO_PIECE_HEADER": 32,
+    "MAX_SHARD": 1200,
+    "MAX_DATA_SHARDS": 200,
+    "SCRCPY_HEADER": 12,
+    "OK_LEGACY": 78,
+    "OK_ATTACH": 83,
+    "HELLO_LEGACY": 12,
+    "HELLO_ATTACH": 16,
+    "UDP_AUDIO_MAX": 1100
+  },
+  "shared": {
+    "SHARED_PREFIX": 32767,
+    "MAX_VIEWERS": 3,
+    "SHARED_IDLE_S": 60,
+    "VIEWER_QUEUE_MS": 2000,
+    "VIEWER_QUEUE_BYTES": 4194304,
+    "GOP_MAX_BYTES": 8388608,
+    "MAX_FPS": [30, 60],
+    "MAX_SIZE": [0, 1280, 960]
+  },
+  "audio_enc": {
+    "_comment": "중계기의 시청자별 소리 부호기(PROTOCOL.md 공유 서버·attach 소리). 공유 서버의 raw 패킷은 1024 샘플(21.33ms).",
+    "SAMPLE_RATE": 48000,
+    "CHANNELS": 2,
+    "FLAC_BLOCK": 1024,
+    "FLAC_LEVEL": 0,
+    "OPUS_FRAME": 480,
+    "OPUS_KBPS": 128,
+    "OPUS_PRE_SKIP": 120
+  },
+  "log": {
+    "MAX_PREFIX": 32766,
+    "MAX_PUT": 524288,
+    "MAX_FILE": 33554432,
+    "MAX_DIR": 268435456,
+    "MAX_MARK": 512,
+    "ROOT": "/data/local/tmp/viewer-logs",
+    "REPLACEABLE": ["active.log.gz", "meta.txt"]
+  },
+  "err": {
+    "_comment": "ERR 의 까닭 코드(UTF-8). 화면 문구는 받는 쪽이 이 코드로 고른다. exists·shared_start 는 접두로 뒤에 내용이 붙을 수 있다.",
+    "session": ["bad_settings", "too_many_viewers", "settings_changed", "audio_codec_changed", "shared_start_failed", "shared_restart_loop", "replaced", "shutdown"],
+    "log": ["bad_frame", "bad_prefix", "bad_name", "bad_line", "no_part", "too_big", "exists", "mismatch", "adb_unreachable", "adb_fail"]
+  }
+}
