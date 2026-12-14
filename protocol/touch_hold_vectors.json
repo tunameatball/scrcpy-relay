@@ -1,0 +1,91 @@
+{
+ "_comment": "터치 시작 붙잡기(앱 TouchHold.kt · 웹 input/touchhold.ts) 공용 시험 표. 손으로 쓴 것이고 앱 TouchHoldTest 7개와 같은 장면이다. 걸음마다 시계를 t 로 옮긴 뒤(그 사이 타이머를 차례로 돌린 뒤) op 를 한다. op: down(첫 손가락) · event(그 뒤 이벤트, last=마지막 손가락을 뗌) · discard(want=버린 DOWN 수) · holding(want) · sent_n(want=지금까지 보낸 수) · advance(시계만). 끝에 sent = [보낸 시각, 동작, id] 전부. 동작은 DOWN·UP·MOVE(MotionEvent 0·1·2).",
+ "cases": [
+  {
+   "name": "triple_within_hold_sends_nothing",
+   "hold_ms": 60,
+   "steps": [
+    {"t": 0, "op": "down", "a": "DOWN", "id": 0},
+    {"t": 10, "op": "event", "a": "DOWN", "id": 1},
+    {"t": 15, "op": "event", "a": "MOVE", "id": 0},
+    {"t": 25, "op": "holding", "want": true},
+    {"t": 25, "op": "discard", "want": 2},
+    {"t": 500, "op": "advance"}
+   ],
+   "sent": []
+  },
+  {
+   "name": "long_press_sends_held_at_timeout_then_live",
+   "hold_ms": 60,
+   "steps": [
+    {"t": 0, "op": "down", "a": "DOWN", "id": 0},
+    {"t": 30, "op": "event", "a": "MOVE", "id": 0},
+    {"t": 59, "op": "sent_n", "want": 0},
+    {"t": 60, "op": "sent_n", "want": 2},
+    {"t": 60, "op": "holding", "want": false},
+    {"t": 80, "op": "event", "a": "MOVE", "id": 0},
+    {"t": 300, "op": "event", "a": "UP", "id": 0, "last": true}
+   ],
+   "sent": [[60, "DOWN", 0], [60, "MOVE", 0], [80, "MOVE", 0], [300, "UP", 0]]
+  },
+  {
+   "name": "quick_tap_keeps_press_duration",
+   "hold_ms": 60,
+   "steps": [
+    {"t": 1000, "op": "down", "a": "DOWN", "id": 0},
+    {"t": 1040, "op": "event", "a": "UP", "id": 0, "last": true},
+    {"t": 1040, "op": "sent_n", "want": 1},
+    {"t": 1079, "op": "sent_n", "want": 1},
+    {"t": 1080, "op": "advance"}
+   ],
+   "sent": [[1040, "DOWN", 0], [1080, "UP", 0]]
+  },
+  {
+   "name": "next_touch_flushes_pending_up_first",
+   "hold_ms": 60,
+   "steps": [
+    {"t": 0, "op": "down", "a": "DOWN", "id": 0},
+    {"t": 50, "op": "event", "a": "UP", "id": 0, "last": true},
+    {"t": 70, "op": "down", "a": "DOWN", "id": 0},
+    {"t": 70, "op": "sent_n", "want": 2},
+    {"t": 200, "op": "advance"}
+   ],
+   "sent": [[50, "DOWN", 0], [70, "UP", 0], [130, "DOWN", 0]]
+  },
+  {
+   "name": "two_finger_tap_within_hold",
+   "hold_ms": 60,
+   "steps": [
+    {"t": 0, "op": "down", "a": "DOWN", "id": 0},
+    {"t": 10, "op": "event", "a": "DOWN", "id": 1},
+    {"t": 30, "op": "event", "a": "UP", "id": 1},
+    {"t": 45, "op": "event", "a": "UP", "id": 0, "last": true},
+    {"t": 89, "op": "sent_n", "want": 3},
+    {"t": 90, "op": "advance"}
+   ],
+   "sent": [[45, "DOWN", 0], [45, "DOWN", 1], [45, "UP", 1], [90, "UP", 0]]
+  },
+  {
+   "name": "zero_hold_passes_through",
+   "hold_ms": 0,
+   "steps": [
+    {"t": 0, "op": "down", "a": "DOWN", "id": 0},
+    {"t": 0, "op": "holding", "want": false},
+    {"t": 30, "op": "event", "a": "UP", "id": 0, "last": true},
+    {"t": 30, "op": "discard", "want": 0}
+   ],
+   "sent": [[0, "DOWN", 0], [30, "UP", 0]]
+  },
+  {
+   "name": "late_third_finger_is_not_held",
+   "hold_ms": 60,
+   "steps": [
+    {"t": 0, "op": "down", "a": "DOWN", "id": 0},
+    {"t": 60, "op": "holding", "want": false},
+    {"t": 60, "op": "discard", "want": 0},
+    {"t": 60, "op": "sent_n", "want": 1}
+   ],
+   "sent": [[60, "DOWN", 0]]
+  }
+ ]
+}

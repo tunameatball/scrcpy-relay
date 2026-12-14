@@ -1,6 +1,7 @@
 // 메인 스레드: 화면 상태·조작 길(/ws)·입력만. 영상은 미디어 워커가 받고 그린다.
 // 프레임마다 도는 코드는 없다. DOM 은 상태가 바뀔 때와 지표(1초 1번)에만 고친다.
 
+import { TouchHold, type TouchEv } from "./input/touchhold";
 import { T, wHelloFrame, parseWOk, parseEvent, parseImeState, parseImeInfo, errReason, pingFrame, encodeFrame, FrameReader, type ImeInfo, type ImeState, type WOk } from "./proto";
 import { Counts, udpLine } from "./wt/counts";
 import { touchMessage, keyMessage, backMessage, scrollMessage, mapToVideo, ACTION_DOWN, ACTION_UP, ACTION_MOVE, POINTER_MOUSE, BUTTON_PRIMARY } from "./coords";
@@ -1197,8 +1198,36 @@ const active = new Map<number, bigint>();
 // 세 손가락 두 번 탭(폰, 앱 TouchRouter 와 같은 규칙): 셋째가 닿으면 앞서 보낸 손가락을 CANCEL·UP 으로 거두고, 다 뗄 때까지 보내지 않는다.
 // 한 탭 = 첫 손가락부터 마지막을 뗄 때까지 500ms 이하, 24px 넘게 안 움직임. 둘째 탭을 앞 탭 뒤 700ms 안에 떼면 막대를 연다.
 const TRIPLE_TAP_MAX_MS = 500, TRIPLE_GAP_MS = 700, TRIPLE_SLOP_PX = 24;
-let triple: { start: number; moved: boolean; down: Map<number, [number, number]> } | null = null;
+let triple: { start: number; moved: boolean; down: Map<number, [number, number]>; heldN: number; cancelledN: number; spreadMs: number } | null = null;
 let lastTripleTap = 0;
+// 터치 시작 붙잡기(앱 TouchHold 와 같은 상태 기계·같은 60ms): 폰 모습의 손가락 터치만. 셋째가 60ms 안에 오면 Redroid 에 아무것도 가지 않는다.
+// 마우스·펜·PC 모습은 붙잡지 않는다(지연 0).
+const HOLD_MS = 60;
+/** 붙잡기 타이머. Chrome 은 터치가 시작되면 타이머(setTimeout·scheduler.postTask)를 미룬다 — 폰 모습에서 60ms 가 101~102ms 로 늘었다.
+ *  그림 틀(rAF)은 제때 돌아 그것으로 잰다(60~76ms, 틀 단위). setTimeout 은 rAF 가 멈출 때(숨은 탭)의 받침이고, 먼저 온 쪽 한 번만. */
+function holdLater(d: number, run: () => void): void {
+  const due = performance.now() + d;
+  let done = false;
+  const fire = (): void => { if (!done) { done = true; run(); } };
+  const tick = (): void => { if (done) return; if (performance.now() >= due) fire(); else requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  setTimeout(fire, d);
+}
+type HoldP = { pid: bigint; x: number; y: number; p: number };
+const hold = new TouchHold<HoldP>(HOLD_MS, (ev) => { const q = ev.payload!; sendCtrl(touchMessage(ev.action, q.pid, q.x, q.y, vw, vh, q.p)); },
+  holdLater);
+const holdOn = (e: PointerEvent): boolean => e.pointerType === "touch" && mode === "phone";
+const holdEv = (action: number, e: PointerEvent, pid: bigint, p: number): TouchEv<HoldP> => {
+  const [x, y] = toVideoXY(e.clientX, e.clientY);
+  return { action, id: e.pointerId, atMs: e.timeStamp, payload: { pid, x, y, p } };
+};
+/** 세 손가락 결과(앱 TouchRouter.tripleResult 와 같다). */
+function tripleResult(cancelled: boolean, moved: boolean, tapMs: number, gapMs: number): string {
+  if (cancelled || moved) return "ignored";
+  if (tapMs > TRIPLE_TAP_MAX_MS) return "timeout";
+  if (gapMs < 0) return "first";
+  return gapMs <= TRIPLE_GAP_MS ? "menu" : "timeout";
+}
 const touchDown = new Map<number, [number, number, number]>(); // 손가락마다 [x, y, 닿은 시각]
 let edgeStart: { id: number; x: number } | null = null;
 
@@ -1206,12 +1235,13 @@ function onDown(e: PointerEvent): void {
   if (screen !== "view" || !vw) return;
   if (mode === "phone" && !sheet.hidden) { closeSheet(); return; } // 폰: 시트 밖을 누르면 닫기만(앱으로 보내지 않는다)
   if (body.dataset.bar === "open" && mode === "phone") { closeBar(); return; } // 막대 밖을 누르면 닫기만
-  if (mode === "pc") kbd?.focus(); // 영상을 누르면 키보드가 Redroid 로 간다
+  // 영상을 누르면 키보드가 Redroid 로 간다. 첫 focus 는 동기로 11~43ms 걸려 DOWN 을 늦췄다: 보낸 뒤에(이 처리 끝) 옮긴다.
+  if (mode === "pc") queueMicrotask(() => kbd?.focus());
   if (body.dataset.layout === "overlay" && e.clientX > innerWidth - EDGE_PX) { edgeStart = { id: e.pointerId, x: e.clientX }; return; }
   if (e.pointerType === "touch" && mode === "phone") {
     touchDown.set(e.pointerId, [e.clientX, e.clientY, performance.now()]);
     if (triple) { triple.down.set(e.pointerId, [e.clientX, e.clientY]); return; }
-    if (touchDown.size >= 3) { startTriple(); return; }
+    if (touchDown.size >= 3) { startTriple(e); return; }
   }
   let id: bigint;
   let ab = 0, bt = 0;
@@ -1225,23 +1255,35 @@ function onDown(e: PointerEvent): void {
   }
   active.set(e.pointerId, id);
   canvas.setPointerCapture(e.pointerId);
+  if (holdOn(e)) {
+    const ev = holdEv(ACTION_DOWN, e, id, 1);
+    if (touchDown.size === 1) hold.down(ev); else hold.event(ev);
+    return;
+  }
   const [x, y] = toVideoXY(e.clientX, e.clientY);
   sendCtrl(touchMessage(ACTION_DOWN, id, x, y, vw, vh, 1, ab, bt));
 }
 
-/** 셋째 손가락: 보낸 손가락을 거둔다(UP 만 보내면 앱에는 탭이 되니 CANCEL 먼저, 서버 상태를 비우려 UP 도). */
-function startTriple(): void {
+/** 셋째 손가락. 붙잡는 중이면(HOLD_MS 안) 모은 것을 버린다 — Redroid 에 아무것도 가지 않았다(held_n).
+ *  붙잡기가 끝난 뒤면 보낸 손가락을 거둔다(UP 만 보내면 앱에는 탭이 되니 CANCEL 먼저, 서버 상태를 비우려 UP 도, cancelled_n). */
+function startTriple(e: PointerEvent): void {
   const first = Math.min(...[...touchDown.values()].map((v) => v[2]));
-  triple = { start: first, moved: false, down: new Map([...touchDown].map(([k, v]) => [k, [v[0], v[1]] as [number, number]])) };
-  const sent = [...active.entries()];
-  sent.forEach(([pid, id], i) => {
-    const p = touchDown.get(pid);
-    const [x, y] = p ? toVideoXY(p[0], p[1]) : [0, 0];
-    if (i === 0) sendCtrl(touchMessage(3, id, x, y, vw, vh, 0)); // ACTION_CANCEL
-    sendCtrl(touchMessage(ACTION_UP, id, x, y, vw, vh, 0));
-  });
+  const holding = hold.isHolding;
+  const heldN = hold.discard();
+  let cancelledN = 0;
+  if (!holding) {
+    const sent = [...active.entries()];
+    sent.forEach(([pid, id], i) => {
+      const p = touchDown.get(pid);
+      const [x, y] = p ? toVideoXY(p[0], p[1]) : [0, 0];
+      if (i === 0) sendCtrl(touchMessage(3, id, x, y, vw, vh, 0)); // ACTION_CANCEL
+      sendCtrl(touchMessage(ACTION_UP, id, x, y, vw, vh, 0));
+    });
+    cancelledN = sent.length;
+  }
   active.clear();
-  log("Ui", `triple start canceled=${sent.length}`);
+  triple = { start: first, moved: false, down: new Map([...touchDown].map(([k, v]) => [k, [v[0], v[1]] as [number, number]])),
+    heldN, cancelledN, spreadMs: Math.round(e.timeStamp - first) };
 }
 
 function onMove(e: PointerEvent): void {
@@ -1256,6 +1298,7 @@ function onMove(e: PointerEvent): void {
   }
   const id = active.get(e.pointerId);
   if (id === undefined) return;
+  if (holdOn(e)) { hold.event(holdEv(ACTION_MOVE, e, id, 1)); return; }
   const [x, y] = toVideoXY(e.clientX, e.clientY);
   const mouse = id === POINTER_MOUSE;
   sendCtrl(touchMessage(ACTION_MOVE, id, x, y, vw, vh, 1, 0, mouse ? BUTTON_PRIMARY : 0));
@@ -1268,11 +1311,14 @@ function onUp(e: PointerEvent): void {
     if (touchDown.size > 0) return;
     const now = performance.now();
     const tap = e.type === "pointerup" && !triple.moved && now - triple.start <= TRIPLE_TAP_MAX_MS;
+    // 결과 한 줄(앱 `Gesture triple` 과 같은 칸, 좌표 없음): Redroid 에 닿은 손가락을 거뒀는지(cancelled_n)·붙잡아 버렸는지(held_n)·셋째까지 걸린 시간(spread_ms)
+    const ms = Math.round(now - triple.start), gap = lastTripleTap ? Math.round(now - lastTripleTap) : -1;
+    log("Gesture", `triple taps=${lastTripleTap ? 2 : 1} ms=${ms} moved=${triple.moved ? 1 : 0} cancelled_n=${triple.cancelledN} held_n=${triple.heldN}` +
+      ` spread_ms=${triple.spreadMs} result=${tripleResult(e.type === "pointercancel", triple.moved, ms, gap)} gap_ms=${gap >= 0 ? gap : "-"}`);
     triple = null;
     if (!tap) { lastTripleTap = 0; return; }
     if (lastTripleTap && now - lastTripleTap <= TRIPLE_GAP_MS) {
       lastTripleTap = 0;
-      log("Ui", "triple double_tap");
       if (body.dataset.layout === "overlay") openBar("three_finger");
       navigator.vibrate?.(20);
     } else {
@@ -1284,6 +1330,7 @@ function onUp(e: PointerEvent): void {
   const id = active.get(e.pointerId);
   if (id === undefined) return;
   active.delete(e.pointerId);
+  if (holdOn(e)) { hold.event(holdEv(ACTION_UP, e, id, 0), touchDown.size === 0); return; }
   const [x, y] = toVideoXY(e.clientX, e.clientY);
   const mouse = id === POINTER_MOUSE;
   sendCtrl(touchMessage(ACTION_UP, id, x, y, vw, vh, 0, mouse ? BUTTON_PRIMARY : 0, 0));
