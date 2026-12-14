@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en" class="i18n-wait">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0F1115">
+<title>Redroid Web</title>
+<link rel="icon" href="%ICON_SVG%" type="image/svg+xml">
+<link rel="icon" href="%ICON_32%" sizes="32x32" type="image/png">
+<link rel="icon" href="%ICON_16%" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="%ICON_180%">
+<link rel="stylesheet" href="%CSS%">
+<script type="module" src="%MAIN%"></script>
+</head>
+<body data-screen="start" data-layout="portrait">
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.5L12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-recent" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2"/></symbol>
+  <symbol id="i-stats" viewBox="0 0 24 24"><path d="M6 19v-6M12 19V5M18 19v-9"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 4v8"/><path d="M7.5 6.8a7 7 0 1 0 9 0"/></symbol>
+  <symbol id="i-exit" viewBox="0 0 24 24"><path d="M14 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h8"/><path d="M10 12h10M16.5 8.5 20 12l-3.5 3.5"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.2"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M5 7h9M18 7h1M5 17h1M10 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
+<main id="stage" class="stage">
+  <canvas id="screen" class="screen" role="img" data-i18n-aria="a.screen" tabindex="0"></canvas>
+  <div id="dim" class="dim" hidden></div>
+  <div id="stats" class="stats" hidden aria-hidden="true"><span id="st-dot" class="dot"></span><span id="st-line">–</span></div>
+  <div id="detail" class="detail" hidden aria-hidden="true"></div>
+  <textarea id="kbd" class="kbd" data-i18n-aria="a.kbd" autocomplete="off" autocapitalize="off" spellcheck="false" tabindex="-1"></textarea>
+  <div id="pill" class="pill" role="status" aria-live="polite" hidden><span class="ring" aria-hidden="true"></span><span class="pill-text"><span id="pill-1"></span><span id="pill-2" class="pill-sub"></span></span></div>
+  <button id="handle" class="handle" type="button" data-i18n-aria="a.handle" hidden></button>
+  <div id="kbd-chip" class="kbd-chip" aria-hidden="true"><span id="kbd-chip-text"></span></div>
+</main>
+
+<nav id="bar" class="bar" role="toolbar" data-i18n-aria="a.bar" hidden>
+  <div class="keys">
+    <button class="key" data-act="back" type="button" data-i18n-aria="a.back" data-i18n-title="bar.back"><svg><use href="#i-back"/></svg><span data-i18n="bar.back"></span></button>
+    <button class="key" data-act="home" type="button" data-i18n-aria="a.home" data-i18n-title="bar.home"><svg><use href="#i-home"/></svg><span data-i18n="bar.home"></span></button>
+    <button class="key" data-act="recent" type="button" data-i18n-aria="a.recent" data-i18n-title="bar.recent"><svg><use href="#i-recent"/></svg><span data-i18n="bar.recent"></span></button>
+  </div>
+  <div class="tools">
+    <button class="tool pc-only" data-act="sound" type="button" data-i18n-aria="bar.sound" aria-pressed="true" data-i18n-tip="bar.sound"><svg class="on"><use href="#i-sound"/></svg><svg class="off"><use href="#i-mute"/></svg><span class="tl" data-i18n="bar.sound"></span></button>
+    <button class="tool" data-act="stats" type="button" data-i18n-aria="bar.info" aria-pressed="false" data-i18n-tip="bar.info"><svg class="phone-icon"><use href="#i-stats"/></svg><svg class="pc-icon"><use href="#i-info"/></svg><span class="tl" data-i18n="bar.infoShort"></span></button>
+    <button class="tool" data-act="settings" type="button" data-i18n-aria="bar.settings" aria-expanded="false" aria-controls="sheet" data-i18n-tip="bar.settings"><svg><use href="#i-settings"/></svg><span class="tl" data-i18n="bar.settings"></span></button>
+    <button class="tool" data-act="full" type="button" data-i18n-aria="bar.full" data-i18n-tip="bar.full"><svg><use href="#i-full"/></svg><span class="tl" data-i18n="bar.full"></span></button>
+    <button id="quit" class="quit" data-act="quit" type="button" data-i18n-aria="a.quit" data-i18n-tip="bar.quitTip"><svg class="phone-icon"><use href="#i-power"/></svg><svg class="pc-icon"><use href="#i-exit"/></svg><span id="quit-label"></span></button>
+  </div>
+</nav>
+
+<aside id="sheet" class="sheet" aria-labelledby="sheet-title" hidden>
+  <header class="sheet-head"><h2 id="sheet-title" data-i18n="sheet.title"></h2><button id="sheet-close" class="icon-btn" type="button" data-i18n-aria="a.sheetClose"><svg><use href="#i-close"/></svg></button></header>
+  <section class="group">
+    <h3 id="g-fps" data-i18n="sheet.fps"></h3>
+    <div class="seg" role="radiogroup" aria-labelledby="g-fps">
+      <label><input type="radio" name="fps" value="60"><span data-i18n="sheet.fps60"></span></label>
+      <label><input type="radio" name="fps" value="30"><span data-i18n="sheet.fps30"></span></label>
+    </div>
+    <p class="note" data-i18n="sheet.fpsNote"></p>
+  </section>
+  <section class="group">
+    <h3 id="g-sound" data-i18n="sheet.sound"></h3>
+    <label class="row"><span data-i18n="sheet.soundOn"></span><input id="snd" type="checkbox" class="switch" role="switch"></label>
+    <div class="row vol-row"><label for="vol" data-i18n="sheet.volume"></label><output id="vol-out" for="vol" class="vol-out">100%</output></div>
+    <input id="vol" class="vol" type="range" min="0" max="100" step="5" value="100" aria-valuetext="100%">
+    <div class="seg" role="radiogroup" data-i18n-aria="a.codec">
+      <label><input type="radio" name="codec" value="opus"><span>Opus</span></label>
+      <label><input type="radio" name="codec" value="raw"><span data-i18n="codec.raw"></span></label>
+      <label><input type="radio" name="codec" value="flac"><span>FLAC</span></label>
+    </div>
+    <p class="note" data-i18n="sheet.codecNote"></p>
+  </section>
+  <section class="group">
+    <h3 id="g-info" data-i18n="sheet.info"></h3>
+    <div class="seg" role="radiogroup" aria-labelledby="g-info">
+      <label><input type="radio" name="info" value="off"><span data-i18n="info.off"></span></label>
+      <label><input type="radio" name="info" value="summary"><span data-i18n="info.summary"></span></label>
+      <label><input type="radio" name="info" value="detail"><span data-i18n="info.detail"></span></label>
+    </div>
+  </section>
+  <section class="group">
+    <h3 id="g-mode" data-i18n="sheet.mode"></h3>
+    <div class="seg" role="radiogroup" aria-labelledby="g-mode">
+      <label><input type="radio" name="mode" value="auto"><span data-i18n="mode.auto"></span></label>
+      <label><input type="radio" name="mode" value="phone"><span data-i18n="mode.phone"></span></label>
+      <label><input type="radio" name="mode" value="pc"><span data-i18n="mode.pc"></span></label>
+    </div>
+    <p id="mode-note" class="note"></p>
+  </section>
+  <section class="group">
+    <h3 id="g-ime">Redroid</h3>
+    <label class="row"><span data-i18n="sheet.ime"></span><input id="ime" type="checkbox" class="switch" role="switch" aria-describedby="ime-note"></label>
+    <p id="ime-note" class="note" aria-live="polite"></p>
+    <label class="row pc-only"><span data-i18n="sheet.compose"></span><input id="ime-compose" type="checkbox" class="switch" role="switch" aria-describedby="ime-compose-note"></label>
+    <p id="ime-compose-note" class="note pc-only" data-i18n="sheet.composeNote"></p>
+  </section>
+  <section class="group pc-only">
+    <h3 data-i18n="sheet.keyboard"></h3>
+    <p id="kbd-help" class="note"></p>
+    <p id="mod-help" class="note"></p>
+    <table id="keys-table" class="keys-table"></table>
+  </section>
+  <p class="note foot" data-i18n="sheet.foot"></p>
+</aside>
+
+<section id="start" class="start" aria-labelledby="start-title">
+  <div class="card">
+    <h1 id="start-title">Redroid Web</h1>
+    <p id="status" class="status" data-tone="wait"><span class="dot"></span><span id="status-text" data-i18n="start.checking"></span></p>
+    <div id="steps" class="steps" hidden>
+      <p id="step-text"></p>
+      <p id="step-time" class="sub"></p>
+    </div>
+    <button id="connect" class="primary" type="button" data-i18n="start.connect"></button>
+    <p id="start-note" class="sub" data-i18n="start.note"></p>
+  </div>
+</section>
+
+<section id="error" class="error" role="alert" hidden>
+  <h2 id="err-title"></h2>
+  <p id="err-body"></p>
+  <div class="err-actions">
+    <button id="err-act" class="primary small" type="button"></button>
+    <details><summary data-i18n="err.details"></summary><p id="err-detail" class="sub mono"></p></details>
+  </div>
+</section>
+</body>
+</html>
