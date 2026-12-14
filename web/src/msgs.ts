@@ -8,8 +8,8 @@ import type { Counts } from "./wt/counts";
 export interface UdpTick { v: Counts; audLost: number; audRec: number; audLostWhole: number; audLostPartial: number }
 
 export type ToWorker =
-  | { t: "init"; canvas: OffscreenCanvas; url: string; drawNow: boolean; hw: HardwareAcceleration; lowLatency: boolean }
-  | { t: "attach"; session: number; token: number; wt?: WtInfo }
+  | { t: "init"; canvas: OffscreenCanvas; url: string; drawNow: boolean; hw: HardwareAcceleration; lowLatency: boolean; /** 시험: n 초마다 디코더를 버린다 */ testDecResetS?: number }
+  | { t: "attach"; session: number; token: number; wt?: WtInfo; /** 중계기가 RESYNC 를 받는다(W_OK features bit0). */ resync?: boolean }
   | { t: "audio"; shared: AudioShared; netType: string | undefined }
   | { t: "audio_flush" }
   | { t: "audio_device"; why: string }
@@ -34,12 +34,15 @@ export interface WorkerTick {
   udp: UdpTick | null;
   /** 워커 1초 타이머가 늦은 ms(워커가 막혔는지). */
   workerLagMs: number;
+  /** 이 1초에 보낸 RESYNC 수. */
+  resyncN: number;
   /** WT getStats 마지막 값(wt 이고 브라우저가 지원할 때). */
   wt: WtStatsSnap | null;
 }
 
 export type FromWorker =
   | { t: "size"; w: number; h: number }
+  | { t: "resync"; why: number } // 메인이 조작 길로 RESYNC 를 보낸다
   | { t: "first_frame"; ms: number }
   | { t: "stall"; level: 0 | 1 | 2; recv: boolean } // recv: 멈춘 사이 영상 패킷은 왔다(못 그림). 아니면 아무것도 안 옴(정지 화면일 수도)
   | { t: "media"; up: boolean }

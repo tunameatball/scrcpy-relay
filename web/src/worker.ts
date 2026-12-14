@@ -2,7 +2,8 @@
 // 그리기는 기본으로 디코더가 내자마자(밀려 있으면 가장 최근 하나만, 앞 것은 close — 앱의 render=latest). ?draw=raf 면 rAF 마다. 멈춤 판정도 여기서 하고 바뀔 때만 메인에 알린다.
 // 미디어 길이 끊기면 10초 안에서 다시 ATTACH 한다(중계기가 기다린다). 그래도 안 되면 media_failed → 메인이 세션을 새로 연다.
 
-import { attachFrame, parseMedia, errReason, T } from "./proto";
+import { attachFrame, parseMedia, errReason, T, RESYNC } from "./proto";
+import { ResyncGate } from "./resync";
 import { codecString, hasType, NAL_IDR } from "./avc";
 import { GopCatchup } from "./catchup";
 import type { FromWorker, ToWorker, WtStatsSnap } from "./msgs";
@@ -74,6 +75,39 @@ let lowLatency = true;
 // 밀린 것이 있으면(붙을 때 GOP 따라잡기) 최신 하나만 들고 있다가 다음 출력·rAF 에 그린다. ?draw=raf 면 rAF 마다.
 let drawNow = true;
 let needKey = true;
+// 키프레임 기다림 재기(다시 맞추기 전후 견주기): needKey 를 세운 까닭·때, 키가 온 때, 그동안 버린 프레임. 첫 그림에서 한 줄
+// `Video key_wait why= ms=(세운 때→그림) key_ms=(세운 때→키) dropped=`. 이미 기다리는 중이면 처음 까닭을 둔다.
+let keyWait: { why: string; at: number; keyAt: number; dropped: number } | null = null;
+// 다시 맞추기(PROTOCOL.md "다시 맞추기"): 중계기가 RESYNC 를 받으면(W_OK features bit0) 미디어 길을 다시 붙였을 때·디코더를 새로 만들었을 때
+// GOP 를 다시 보내 달라고 하고, 그 GOP 를 따라잡는 동안은 디코드만 하고 그리지 않는다(마지막 화면 유지). 그리기 규칙은 옛 중계기에도 그대로 건다.
+let resyncOK = false;
+const gate = new ResyncGate(RESYNC.CATCHUP_TIMEOUT_MS);
+let maxRecvPts = -1; // 받은 가장 늦은 영상 pts(디코드 못 한 것 포함) — RESYNC 목표
+let resync: { why: string; at: number } | null = null;
+let resyncPending: string | null = null; // 다시 붙은 미디어 길이 첫 세션 머리를 줄 때 보낸다(중계기가 새 길에 붙인 뒤)
+let mediaRepeat = false; // 다시 붙은 길의 세션 머리는 같은 영상의 되풀이(새 영상 아님)
+let resyncN = 0;
+let oldRun = 0;
+/** 따라잡기 목표를 세우고(그리지 않기 시작), send 면 중계기에 RESYNC 를 보낸다. 미디어 길 다시 붙기는 중계기가 스스로 다시 맞추므로
+ *  (media_ws.use → Hub.Resync "request:reattach") 목표만 세운다 — 두 번 보내면 중계기가 busy 로 한 번 더 판단할 뿐이다. */
+function requestResync(whyCode: number, why: string, send = true): void {
+  if (!resyncOK || maxRecvPts < 0 || !attached) return;
+  const now = performance.now();
+  gate.catchup(maxRecvPts, now);
+  resync = { why, at: now };
+  if (!send) return;
+  resyncN++;
+  post({ t: "resync", why: whyCode });
+}
+function resyncEnd(result: string, now: number): void {
+  if (!resync) return;
+  log("Video", `resync why=${resync.why} ms=${Math.round(now - resync.at)} catchup_n=${gate.catchupN} old_n=${gate.oldN} result=${result}`);
+  resync = null;
+}
+function wantKey(why: string): void {
+  needKey = true;
+  if (!keyWait) keyWait = { why, at: performance.now(), keyAt: 0, dropped: 0 };
+}
 let pendingConfig: Uint8Array | null = null;
 let vw = 0, vh = 0;
 let gotFirst = false;
@@ -104,10 +138,20 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     case "init":
       canvas = m.canvas; url = m.url; drawNow = m.drawNow; hwPref = m.hw; lowLatency = m.lowLatency;
       ctx = canvas.getContext("2d", { alpha: false, desynchronized: true }) as OffscreenCanvasRenderingContext2D | null;
+      if (m.testDecResetS && m.testDecResetS > 0) {
+        // 시험 길: decode 예외와 같은 회복 길(디코더 버림 → 키 기다림, 다시 맞추기 why=decoder)
+        setInterval(() => {
+          if (!attached || !decoder) return;
+          log("Decoder", "test_reset");
+          resetDecoder("decode_throw");
+          requestResync(RESYNC.WHY_DECODER, "decoder");
+        }, m.testDecResetS * 1000);
+      }
       break;
     case "attach":
       session = m.session; token = m.token; attached = true; attachAt = performance.now(); gotFirst = false; lostAt = 0;
-      needKey = true; catchup.reset();
+      keyWait = null; wantKey("attach"); catchup.reset();
+      resyncOK = m.resync === true; gate.session(); maxRecvPts = -1; resync = null; resyncPending = null; mediaRepeat = false;
       if (m.wt && typeof WebTransport === "function" && "datagrams" in WebTransport.prototype) openWT(m.wt);
       else open();
       break;
@@ -130,7 +174,8 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       clearTimeout(retry);
       closeWS();
       closeWT("detach");
-      resetDecoder();
+      resetDecoder(null);
+      keyWait = null;
       break;
     case "snapshot":
       void snapshot();
@@ -157,6 +202,8 @@ function open(): void {
     s.send(attachFrame(session, token));
     if (lostAt) log("Media", `reattach gap_ms=${Math.round(performance.now() - lostAt)}`);
     lostAt = 0;
+    // 이미 그린 적이 있으면 다시 붙은 것(끊김 뒤·WT→WS): 세션 머리는 같은 영상의 되풀이이고, 그것이 오면 RESYNC
+    if (gotFirst) { mediaRepeat = true; resyncPending = "reattach"; }
     post({ t: "media", up: true });
   };
   s.onmessage = (ev) => onMessage(new Uint8Array(ev.data as ArrayBuffer));
@@ -170,7 +217,7 @@ function open(): void {
       log("Media", `lost code=${ev.code} reason="${ev.reason.slice(0, 60)}" clean=${ev.wasClean ? 1 : 0} alive_ms=${openAt ? Math.round(now - openAt) : -1}`);
       post({ t: "media", up: false });
     }
-    needKey = true;
+    wantKey("media_lost");
     if (now - lostAt > REATTACH_WINDOW_MS) {
       post({ t: "media_failed" });
       return;
@@ -276,7 +323,7 @@ function fallbackWS(why: string): void {
   closeWT(why);
   tr = "ws";
   if (!attached) return;
-  needKey = true;
+  wantKey("fallback");
   open();
 }
 
@@ -301,12 +348,22 @@ function onMessage(m: Uint8Array): void {
   }
   recvSinceRender++;
   if (p.kind === "session") {
-    if (p.width !== vw || p.height !== vh) {
+    const resized = p.width !== vw || p.height !== vh;
+    if (resized) {
       vw = p.width; vh = p.height;
       post({ t: "size", w: vw, h: vh });
     }
     catchup.reset();
-    needKey = true;
+    wantKey(resized ? "size" : "session_header");
+    if (mediaRepeat && !resized) {
+      // 같은 영상: 그린 화면·목표를 두고, 새 길에 붙었으니 GOP 를 다시 달라고 한다
+      mediaRepeat = false;
+      if (resyncPending) { requestResync(RESYNC.WHY_REATTACH, resyncPending, false); resyncPending = null; }
+    } else {
+      mediaRepeat = false; resyncPending = null;
+      if (resync) resyncEnd("new_video", performance.now());
+      gate.session(); maxRecvPts = -1;
+    }
     lastPts = -1;
     return;
   }
@@ -330,8 +387,9 @@ function onMessage(m: Uint8Array): void {
     if (a > GAP_MS) netGapN++;
   }
   lastPts = pts; lastArrive = now;
+  if (pts > maxRecvPts) maxRecvPts = pts;
   const key = p.keyFrame || hasType(d, NAL_IDR);
-  if (needKey && !key) { dropN++; return; }
+  if (needKey && !key) { dropN++; if (keyWait) keyWait.dropped++; return; }
   if (key) {
     const c = codecString(d);
     if (!decoder || decoder.state === "closed" || (c && c !== curCodec)) {
@@ -339,6 +397,7 @@ function onMessage(m: Uint8Array): void {
       configure(c);
     }
     needKey = false;
+    if (keyWait && !keyWait.keyAt) keyWait.keyAt = now;
   }
   if (!decoder || decoder.state !== "configured") return;
   decStart.set(pts, [now, decoder.decodeQueueSize]);
@@ -348,14 +407,15 @@ function onMessage(m: Uint8Array): void {
     decoder.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: pts, data: d }));
   } catch (err) {
     log("Decoder", `decode throw ${String(err)}`);
-    resetDecoder();
+    resetDecoder("decode_throw");
+    requestResync(RESYNC.WHY_DECODER, "decoder");
     return;
   }
   if (decoder.decodeQueueSize > decQueueMax) decQueueMax = decoder.decodeQueueSize;
 }
 
 function configure(codec: string): void {
-  resetDecoder();
+  resetDecoder(null); // 키프레임을 받아 새로 여는 것: 기다림이 아니다
   curCodec = codec;
   const pref = hwPref;
   const dec = new VideoDecoder({
@@ -363,7 +423,8 @@ function configure(codec: string): void {
     error: (e) => {
       log("Decoder", `error ${e.name} ${e.message} hw=${pref}`);
       if (decoder === dec) decoder = null;
-      needKey = true;
+      wantKey("decoder_error");
+      requestResync(RESYNC.WHY_DECODER, "decoder");
       if (pref !== "no-preference") {
         hwPref = "no-preference"; // 고른 쪽(하드웨어·소프트웨어)이 거절하면 한 번만 아무거나로 내려간다
         post({ t: "dec_hw", hw: false });
@@ -387,10 +448,11 @@ function configure(codec: string): void {
   }
 }
 
-function resetDecoder(): void {
+/** why 가 있으면 키프레임 기다림으로 센다(null 이면 세지 않는다: 끊기·키를 받아 새로 열기). */
+function resetDecoder(why: string | null): void {
   if (decoder && decoder.state !== "closed") decoder.close();
   decoder = null;
-  needKey = true;
+  if (why) wantKey(why); else needKey = true;
   decStart.clear();
   if (latest) { latest.close(); latest = null; }
 }
@@ -408,6 +470,14 @@ function onFrame(f: VideoFrame): void {
   }
   const r = catchup.onOutput(ts, now);
   if (r) log("Decoder", `catchup ms=${r.ms} frames=${r.frames} span_ms=${r.spanMs} backlog_max_ms=${r.backlogMaxMs}`);
+  // 그리기 규칙: 따라잡는 중(목표 전)·이미 그린 것보다 이른 프레임은 그리지 않는다 — 마지막 화면을 둔다
+  if (gate.expired(now)) resyncEnd("timeout", now);
+  let verdict = gate.out(ts);
+  // 받침: 'old' 가 1.5초(90 프레임) 넘게 이어지면 pts 가 처음부터 다시 센 새 영상이다(되풀이로 잘못 본 세션 머리) — 규칙을 비우고 다시 판단
+  oldRun = verdict === "old" ? oldRun + 1 : 0;
+  if (oldRun > 90) { log("Video", `resync_old_reset n=${oldRun}`); oldRun = 0; gate.session(); verdict = gate.out(ts); }
+  if (verdict === "catchup" || verdict === "old") { f.close(); return; }
+  if (verdict === "render_done") resyncEnd("done", now);
   if (latest) { latest.close(); canvasDropN++; }
   latest = f;
   if (drawNow && (!decoder || decoder.decodeQueueSize === 0)) { draw(); return; }
@@ -441,6 +511,10 @@ function draw(): void {
   }
   lastRenderAt = now;
   recvSinceRender = 0;
+  if (keyWait && keyWait.keyAt) {
+    log("Video", `key_wait why=${keyWait.why} ms=${Math.round(now - keyWait.at)} key_ms=${Math.round(keyWait.keyAt - keyWait.at)} dropped=${keyWait.dropped}`);
+    keyWait = null;
+  }
   if (!gotFirst) {
     gotFirst = true;
     post({ t: "first_frame", ms: Math.round(now - attachAt) });
@@ -482,7 +556,8 @@ setInterval(() => {
     decN: decMs.length, decQ0N: decQ0Ms.length, decQ0AvgMs: q0Avg, decQ0P95Ms: q0P95,
     srcGapN, srcMaxMs: Math.round(srcMaxMs), netMaxMs: Math.round(netMaxMs), drops: dropN, canvasDropN, decQueueMax, bytes: bytesN,
     netGapN, stallN, stallMs: Math.round(stallMs), renderMaxMs: Math.round(renderMaxMs), aud: audio?.second() ?? null, tr, udp: udpTick(),
-    workerLagMs, wt: tr === "wt" ? wtStats : null } });
+    workerLagMs, wt: tr === "wt" ? wtStats : null, resyncN } });
+  resyncN = 0;
   netGapN = stallN = stallMs = renderMaxMs = 0;
   recvN = renderN = bytesN = dropN = canvasDropN = decQueueMax = srcGapN = 0;
   srcMaxMs = netMaxMs = 0;

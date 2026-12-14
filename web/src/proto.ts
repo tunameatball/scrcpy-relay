@@ -19,6 +19,8 @@ export type AudioWant = "raw" | "flac" | "opus" | "off";
 export interface WHello {
   ver: 1; prefix: number; maxFps: 30 | 60; maxSize: 0 | 1280 | 960; audio: AudioWant; apply: boolean;
   want: "ws" | "wt"; maxDatagram: number; client: string;
+  /** 따라잡기 그리기 규칙을 지킨다(앱 HELLO bit6 과 같은 뜻). 옛 중계기는 모르는 칸을 버린다. */
+  resync?: boolean;
 }
 
 /** W_OK. */
@@ -27,6 +29,8 @@ export interface WOk {
   audio: AudioWant; viewers: number; shardSize: number;
   /** WebTransport 길: want "wt" 이고 중계기 WT 입구가 켜졌을 때만. */
   wt?: WtInfo;
+  /** bit0(RESYNC.FEATURE) = 중계기가 RESYNC 를 받는다. 옛 중계기는 보내지 않는다(없음 = 0). */
+  features?: number;
 }
 
 /** W_OK wt: WebTransport 주소, 인증서 DER 의 SHA-256(base64), 한 번 쓰는 token(hex). */
@@ -100,6 +104,10 @@ export function parseWOk(payload: Uint8Array): WOk {
 
 export const parseEvent = (payload: Uint8Array): { event: string; [k: string]: unknown } => JSON.parse(dec.decode(payload));
 export const errReason = (payload: Uint8Array): string => dec.decode(payload);
+
+/** 다시 맞추기(protocol/constants.json resync). RESYNC 는 조작 길 TCP 틀 0x1F, payload why u8. */
+export const RESYNC = { T: 0x1f, HELLO_FLAG: 64, FEATURE: 1, WHY_OTHER: 0, WHY_UDP_LOSS: 1, WHY_DECODER: 2, WHY_REATTACH: 3, CATCHUP_TIMEOUT_MS: 5000 } as const;
+export const resyncFrame = (why: number): Uint8Array<ArrayBuffer> => encodeFrame(RESYNC.T, new Uint8Array([why]));
 
 /** 미디어 길 ATTACH: session u32 · token u32 · stream u8 = 2. */
 export function attachFrame(session: number, token: number): Uint8Array<ArrayBuffer> {

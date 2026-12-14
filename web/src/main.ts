@@ -2,7 +2,7 @@
 // 프레임마다 도는 코드는 없다. DOM 은 상태가 바뀔 때와 지표(1초 1번)에만 고친다.
 
 import { TouchHold, type TouchEv } from "./input/touchhold";
-import { T, wHelloFrame, parseWOk, parseEvent, parseImeState, parseImeInfo, errReason, pingFrame, encodeFrame, FrameReader, type ImeInfo, type ImeState, type WOk } from "./proto";
+import { T, RESYNC, resyncFrame, wHelloFrame, parseWOk, parseEvent, parseImeState, parseImeInfo, errReason, pingFrame, encodeFrame, FrameReader, type ImeInfo, type ImeState, type WOk } from "./proto";
 import { Counts, udpLine } from "./wt/counts";
 import { touchMessage, keyMessage, backMessage, scrollMessage, mapToVideo, ACTION_DOWN, ACTION_UP, ACTION_MOVE, POINTER_MOUSE, BUTTON_PRIMARY } from "./coords";
 import type { FromWorker, ToWorker, WorkerTick, WtStatsSnap } from "./msgs";
@@ -251,7 +251,9 @@ function ensureWorker(): Worker {
   const hw = decoderPref();
   const lowLatency = q.get("lat") !== "off";
   log("Page", `options draw=${drawNow ? "now" : "raf"} hw=${hw} low_latency=${lowLatency} wt=${wtWant() ? "on" : "off"}`);
-  const init: ToWorker = { t: "init", canvas: off, url: `${proto}//${location.host}/ws/media`, drawNow, hw, lowLatency };
+  // 시험 길(주소에 ?test_dec_reset_s=N 일 때만): N 초마다 디코더를 버려 디코더 회복(다시 맞추기 why=decoder)을 잰다
+  const testDecResetS = Number(new URLSearchParams(location.search).get("test_dec_reset_s")) || 0;
+  const init: ToWorker = { t: "init", canvas: off, url: `${proto}//${location.host}/ws/media`, drawNow, hw, lowLatency, testDecResetS };
   w.postMessage(init, [off]);
   w.onmessage = (e: MessageEvent<FromWorker>) => onWorker(e.data);
   w.onerror = (e) => { jsError("Worker", "error", String(e.message), `${String(e.filename).split("/").pop()}:${e.lineno}:${e.colno}`); showError("general", "worker_error"); };
@@ -302,6 +304,10 @@ function onWorker(m: FromWorker): void {
       clearInterval(stallTimer);
       if (m.level === 0) { stallHide = setTimeout(() => { eventNote = ""; renderPill(); }, 300); }
       else { renderPill(); stallTimer = setInterval(renderPill, 250); }
+      break;
+    case "resync":
+      // 워커가 미디어 길을 다시 붙였거나 디코더를 새로 만들었다 — 중계기에 GOP 를 다시 보내 달라고(features bit0 일 때만 워커가 부른다)
+      if (ctrl?.readyState === WebSocket.OPEN && sess) ctrl.send(resyncFrame(m.why));
       break;
     case "media":
       log("Media", m.up ? "up" : "down");
@@ -366,7 +372,7 @@ async function startMedia(w: Worker, s: WOk): Promise<void> {
   }
   audioNote = on ? "" : s.audio === "off" ? "off" : "disabled";
   if (sess !== s) return; // 그사이 끊겼다
-  w.postMessage({ t: "attach", session: s.session, token: s.token, wt: s.wt } satisfies ToWorker);
+  w.postMessage({ t: "attach", session: s.session, token: s.token, wt: s.wt, resync: ((s.features ?? 0) & RESYNC.FEATURE) !== 0 } satisfies ToWorker);
   log("Session", `media want=${s.wt ? "wt" : "ws"}${s.wt ? "" : ` why=${wtWhyNot()}`}`);
 }
 
@@ -415,7 +421,7 @@ function connect(): void {
     const audio = audioWant();
     const apply = applyNext;
     applyNext = false;
-    s.send(wHelloFrame({ ver: 1, prefix: prefix(), maxFps: fps, maxSize: 0, audio, apply, want: wtWant() ? "wt" : "ws", maxDatagram: 0, client: clientName() }));
+    s.send(wHelloFrame({ ver: 1, prefix: prefix(), maxFps: fps, maxSize: 0, audio, apply, want: wtWant() ? "wt" : "ws", maxDatagram: 0, client: clientName(), resync: true }));
     setStep(2);
     log("Session", `hello prefix=${prefix().toString(16).padStart(4, "0")} fps=${fps} audio=${audio} apply=${apply} mode=${mode} client="${clientName()}"`);
   };
@@ -1008,7 +1014,7 @@ function statsLine(): void {
     ` dec_n=${sum("decN")} dec_q0_n=${q0n} dec_q0_avg_ms=${q0n ? (tickBuf.reduce((a, t) => a + t.decQ0AvgMs * t.decQ0N, 0) / q0n).toFixed(1) : "-"}` +
     ` dec_q0_p95_ms=${q0n ? max("decQ0P95Ms").toFixed(1) : "-"} drops=${sum("drops")} bytes=${sum("bytes")}` +
     ` mbps=${(sum("mbps") / n).toFixed(2)} dec_hw=${decHw === null ? "-" : decHw ? 1 : 0} dec_queue_max=${max("decQueueMax")}` +
-    ` canvas_drop_n=${sum("canvasDropN")} main_long_n=${longN} main_long_ms_max=${Math.round(longMax)} main_long_ms_sum=${Math.round(longSum)}` +
+    ` canvas_drop_n=${sum("canvasDropN")} resync_n=${sum("resyncN")} main_long_n=${longN} main_long_ms_max=${Math.round(longMax)} main_long_ms_sum=${Math.round(longSum)}` +
     ` main_lag_max_ms=${Math.round(mainLagMax)} worker_lag_max_ms=${max("workerLagMs")} client="${clientName()}"` + udpFields() + wtStatsFields());
   // 소리 칸은 따로 한 줄(중계기 로그는 긴 줄을 자른다, web_log.go webLogMaxLine)
   log("Stats", audioFields(tickBuf.map((t) => t.aud)));

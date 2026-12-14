@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { T, CHANNEL, CODEC, ATTACH_WEB_MEDIA, MAX_FRAME, encodeFrame, wHelloFrame, parseWOk, parseEvent, errReason, attachFrame, pingFrame, parseMedia, FrameReader, type WHello } from "../src/proto";
+import { T, CHANNEL, CODEC, ATTACH_WEB_MEDIA, MAX_FRAME, encodeFrame, wHelloFrame, parseWOk, parseEvent, errReason, attachFrame, pingFrame, parseMedia, FrameReader, type WHello, RESYNC, resyncFrame } from "../src/proto";
 import { touchMessage, ACTION_DOWN } from "../src/coords";
 
 // 실행 위치는 web/ (npm test).
@@ -18,6 +18,16 @@ test("constants match protocol/constants.json", () => {
   assert.deepEqual({ ...CHANNEL }, constants.web_channel);
   assert.deepEqual({ ...CODEC }, constants.scrcpy_codec);
   assert.equal(MAX_FRAME, constants.sizes.MAX_FRAME);
+  // 다시 맞추기
+  assert.equal(RESYNC.T, constants.resync.T_RESYNC);
+  assert.equal(RESYNC.HELLO_FLAG, constants.resync.HELLO_FLAG);
+  assert.equal(RESYNC.FEATURE, constants.resync.OK_FEATURE);
+  assert.equal(RESYNC.WHY_OTHER, constants.resync.WHY_OTHER);
+  assert.equal(RESYNC.WHY_UDP_LOSS, constants.resync.WHY_UDP_LOSS);
+  assert.equal(RESYNC.WHY_DECODER, constants.resync.WHY_DECODER);
+  assert.equal(RESYNC.WHY_REATTACH, constants.resync.WHY_REATTACH);
+  assert.equal(RESYNC.CATCHUP_TIMEOUT_MS, constants.resync.CATCHUP_TIMEOUT_MS);
+  assert.equal(hex(resyncFrame(RESYNC.WHY_REATTACH)), "1f0000000103");
 });
 
 test("web vectors: control frames", () => {
