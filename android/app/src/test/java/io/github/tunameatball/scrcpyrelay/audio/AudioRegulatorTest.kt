@@ -274,4 +274,48 @@ class AudioRegulatorTest {
         assertFalse(AudioHeader.isStreamClosed(IllegalStateException("codec in wrong state")))
         assertFalse(AudioHeader.isStreamClosed(RuntimeException("x")))
     }
+
+    /** 버퍼를 바꾸는 공개 메서드는 모두 동기화된다: 디코더 스레드(push)와 재생 스레드(pull)가 같이 부른다. */
+    @Test fun mutatorsAreSynchronized() {
+        val c = AudioRegulator::class.java
+        for (m in listOf(
+            c.getMethod("push", ShortArray::class.java, Long::class.javaPrimitiveType),
+            c.getMethod("pull", ShortArray::class.java, Long::class.javaPrimitiveType),
+            c.getMethod("shortFor", Int::class.javaPrimitiveType),
+            c.getMethod("dropForSync", Int::class.javaPrimitiveType),
+            c.getMethod("insertForSync", Int::class.javaPrimitiveType),
+        )) assertTrue(m.name, java.lang.reflect.Modifier.isSynchronized(m.modifiers))
+    }
+
+    /** 두 스레드가 동시에 넣고 꺼내도 고리 버퍼가 깨지지 않는다(예외 없음, 수위는 0..용량 안). */
+    @Test fun pushAndPullFromTwoThreads() {
+        val r = AudioRegulator(targetMs = 40, capacityMs = 200)
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val errors = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val pusher = Thread {
+            try {
+                var pts = 0L
+                val p = pkt(480)
+                while (!stop.get()) { r.push(p, pts); pts += 10_000 }
+            } catch (t: Throwable) { errors += t }
+        }
+        val puller = Thread {
+            try {
+                val out = ShortArray(240 * 2)
+                var t = 0L
+                while (!stop.get()) {
+                    r.pull(out, t++)
+                    r.shortFor(240)
+                    if (t % 97 == 0L) { r.dropForSync(5); r.insertForSync(5) }
+                    val lv = r.levelMs
+                    if (lv < 0 || lv > 200) throw AssertionError("level $lv")
+                }
+            } catch (t: Throwable) { errors += t }
+        }
+        pusher.start(); puller.start()
+        Thread.sleep(1_500)
+        stop.set(true)
+        pusher.join(5_000); puller.join(5_000)
+        assertTrue(errors.joinToString { it.toString() }, errors.isEmpty())
+    }
 }

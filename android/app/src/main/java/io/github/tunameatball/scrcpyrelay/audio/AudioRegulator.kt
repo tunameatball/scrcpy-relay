@@ -97,11 +97,12 @@ class AudioRegulator(
         return k
     }
 
-    /** [out] 을 가득 채운다(재생 스레드가 부른다). [nowMs] 는 이동 평균의 시계. */
-    @Synchronized
     /** 재생 중인데 다음 [n] 프레임을 다 줄 수 없다(이대로 pull 하면 underrun). */
+    @Synchronized
     fun shortFor(n: Int): Boolean = playing && size < n + maxOf(1, (n * DRIFT_MAX).toInt())
 
+    /** [out] 을 가득 채운다(재생 스레드가 부른다). [nowMs] 는 이동 평균의 시계. */
+    @Synchronized
     fun pull(out: ShortArray, nowMs: Long) {
         val n = out.size / channels
         if (!playing) {
