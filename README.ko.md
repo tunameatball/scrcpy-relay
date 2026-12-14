@@ -55,6 +55,15 @@
 3. **기기 안의 입력기.** `android/ime`(RemoteIme)를 Redroid 에 깝니다. 폰이나 PC 키보드로 친 글은 —
    조합 중인 한글까지 — 키 이벤트 주입이 아니라 `InputConnection` 으로 넣으므로, 입력칸(켜진 입력기가 없으면
    닫히는 Unity 입력칸 포함)이 실제 폰에서처럼 움직입니다.
+4. **다음 키프레임을 기다리지 않는 다시 맞추기.** Redroid 의 부호기는 키프레임 요청을 무시하고 150 프레임
+   (약 2.5초)마다만 키를 냅니다. 세션 중간에 한 시청자의 디코드가 끊기면(되살리지 못한 UDP 프레임, 대기열 넘침,
+   브라우저 미디어 길 다시 붙기·내려가기, 디코더 다시 만들기) 중계기는 기억해 둔 GOP 를 그 시청자 대기열에 다시 넣고,
+   시청자는 따라잡는 프레임을 그리지 않고 디코드만 하다가 실시간에 닿으면 그립니다. 중계기는 따라잡기가 다음
+   키보다 먼저 끝날 때만 보냅니다: `remain` = 키 간격 − GOP 나이, `catchup` = GOP 크기 ÷ (그 시청자가 비운 속도 − 원천 속도)
+   일 때 `catchup` + 150ms < `remain` 이면 보내고(잰 값이 없으면 원천 속도의 두 배로 보아 GOP 앞 절반에서만),
+   아니면 전처럼 기다립니다. 가짜 기기 서버와 에뮬레이터 시험에서 브라우저 미디어 길을 다시 붙인 뒤의 평균 기다림은
+   약 1.7초에서 0.6초로, 디코더를 다시 만든 뒤는 약 1.0초에서 0.25초로 줄었습니다. 자세한 것은 PROTOCOL "다시 맞추기",
+   `RESYNC=off` 로 끕니다.
 
 ## 빠른 시작 (Docker Compose)
 
@@ -115,6 +124,7 @@ scrcpy GitHub 릴리스에서 `scrcpy-server-v5.0.1` 을 받고, 바이너리에
 | `PACE_MBPS` | `40` | 시청자별 UDP 속도 맞추기 값. |
 | `IDLE_S` | `15` | 조작 길이 이만큼(초) 조용하면 세션을 닫습니다. |
 | `SHARED_IDLE_S` | `60` | 마지막 시청자가 나가고 이만큼(초) 뒤 공유 scrcpy 서버를 멈춥니다. |
+| `RESYNC` | *(켜짐)* | `off` 면 다시 맞추기를 끕니다(끊긴 뒤 전처럼 다음 키프레임을 기다림). |
 | `TZ` | | 로그 시각의 시간대(`compose.yaml` 기본 `UTC`). |
 
 `BIND_ADDR` 는 중계기 변수가 아닙니다: `compose.yaml` 이 포트를 열 인터페이스를 고를 때 씁니다.
@@ -124,11 +134,13 @@ scrcpy GitHub 릴리스에서 `scrcpy-server-v5.0.1` 을 받고, 바이너리에
 | 변수 | 기본값 | 뜻 |
 |---|---|---|
 | `DEV_VIDEO_ENCODER` | *(비어 있음)* | Redroid 가 아닌 기기의 영상 부호기 이름(예: 에뮬레이터의 `c2.android.avc.encoder`). |
+| `DEV_VIDEO_CODEC_OPTIONS` | *(비어 있음)* | scrcpy `video_codec_options`. 예: `i-frame-interval:float=2.5` 로 에뮬레이터 부호기의 키 간격을 Redroid 처럼. |
 | `DEV_NO_SWEEP` | *(꺼짐)* | `1` 이면 시작할 때 기기에 남은 공유 scrcpy 서버를 끝내는 쓸기를 건너뜁니다. |
 | `DEV_SHARED_PREFIX` | *(비어 있음: `7fff`)* | 공유 서버에 쓸 다른 16진 4자리 접두(`0`·`7fff` 아님). 개발 중계기가 본 중계기와 섞이지 않게 합니다. |
 | `WEB_DEV_ORIGINS` | *(비어 있음)* | 개발용으로 더 받을 `Origin`(예: `http://localhost:27280`), `WEB_ORIGINS` 에 더해집니다. |
 | `TEST_LOSS_PCT` | `0` | 흉내 낸 패킷 손실(%, UDP·WebTransport 보내기). |
 | `TEST_SPIKE_MS` / `TEST_EVERY_S` | `0` | N초마다 이만큼(ms)의 지연 튐을 흉내 냅니다. |
+| `TEST_DROP_MS` | `0` | `TEST_EVERY_S` 와 함께: 주기마다 처음 이만큼(ms) UDP 보내기를 모두 버립니다(Wi-Fi 끊김 같은 몰린 손실). |
 
 ## 소스에서 빌드하기
 

@@ -56,6 +56,16 @@ an Android viewer app, a browser client, and a Korean-capable input method that 
    phone or PC keyboard — including in-progress Hangul composition — is committed through `InputConnection`
    instead of injected key events, so text fields (including Unity text inputs that close without an active IME)
    behave like on a real phone.
+4. **Resync instead of waiting for the next key frame.** Redroid's encoder ignores key frame requests and emits one
+   only every 150 frames (about 2.5 s). When one viewer's decoding breaks mid-session (a UDP frame lost beyond
+   recovery, a queue overflow, a browser media path reconnect or fallback, a decoder reset), the relay puts its
+   cached GOP into that viewer's queue again, and the viewer decodes the catch-up frames without drawing them until
+   it reaches live. The relay sends it only when the catch-up can finish before the next key frame would arrive:
+   with `remain` = key interval − GOP age and `catchup` = GOP size ÷ (that viewer's measured drain rate − source
+   rate), it sends when `catchup` + 150 ms < `remain` (unmeasured, it assumes twice the source rate, i.e. only in
+   the first half of the GOP), and otherwise waits as before. In tests against a fake device server and an emulator,
+   the average wait after a browser media reconnect fell from about 1.7 s to 0.6 s and after a decoder reset from
+   about 1.0 s to 0.25 s. Details: PROTOCOL "Resync"; `RESYNC=off` turns it off.
 
 ## Quick start (Docker Compose)
 
@@ -116,6 +126,7 @@ decided only by `ALLOW_CIDR`. After changing `.env`, run `docker compose up -d` 
 | `PACE_MBPS` | `40` | Per-viewer UDP pacing rate. |
 | `IDLE_S` | `15` | Close a session when its control path is silent this long (seconds). |
 | `SHARED_IDLE_S` | `60` | Stop the shared scrcpy server this long after the last viewer leaves (seconds). |
+| `RESYNC` | *(on)* | `off` turns resync off (viewers wait for the next key frame after a break, as before). |
 | `TZ` | | Time zone for log timestamps (`compose.yaml` default `UTC`). |
 
 `BIND_ADDR` is not a relay variable: `compose.yaml` uses it to choose the interface the ports are published on.
@@ -125,11 +136,13 @@ Development and test variables (read in `relay/main.go`; its comments are in Kor
 | Variable | Default | Meaning |
 |---|---|---|
 | `DEV_VIDEO_ENCODER` | *(empty)* | Video encoder name for devices other than Redroid (e.g. `c2.android.avc.encoder` on the emulator). |
+| `DEV_VIDEO_CODEC_OPTIONS` | *(empty)* | scrcpy `video_codec_options`, e.g. `i-frame-interval:float=2.5` so an emulator's encoder spaces key frames like Redroid's. |
 | `DEV_NO_SWEEP` | *(off)* | `1` skips the startup sweep that kills leftover shared scrcpy servers on the device. |
 | `DEV_SHARED_PREFIX` | *(empty: `7fff`)* | Another 4-hex-digit prefix for the shared server (not `0` or `7fff`), so a development relay does not mix with the main one. |
 | `WEB_DEV_ORIGINS` | *(empty)* | Extra `Origin`s for development (e.g. `http://localhost:27280`), added to `WEB_ORIGINS`. |
 | `TEST_LOSS_PCT` | `0` | Simulated packet loss in percent (UDP and WebTransport sends). |
 | `TEST_SPIKE_MS` / `TEST_EVERY_S` | `0` | Simulated delay spike of this many milliseconds every N seconds. |
+| `TEST_DROP_MS` | `0` | With `TEST_EVERY_S`: drop every UDP send for the first this many milliseconds of each period (a burst loss, like a Wi-Fi dropout). |
 
 ## Building from source
 
