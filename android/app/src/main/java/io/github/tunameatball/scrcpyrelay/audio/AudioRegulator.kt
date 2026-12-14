@@ -101,7 +101,10 @@ class AudioRegulator(
     @Synchronized
     fun shortFor(n: Int): Boolean = playing && size < n + maxOf(1, (n * DRIFT_MAX).toInt())
 
-    /** [out] 을 가득 채운다(재생 스레드가 부른다). [nowMs] 는 이동 평균의 시계. */
+    /**
+     * [out] 을 가득 채운다(재생 스레드가 부른다). [nowMs] 는 이동 평균의 시계.
+     * 디코더 스레드의 push 와 겹치므로 잠근다(잠그지 않으면 size·head·headPtsUs 가 어긋난다). 시험: AudioRegulatorRaceTest.
+     */
     @Synchronized
     fun pull(out: ShortArray, nowMs: Long) {
         val n = out.size / channels
