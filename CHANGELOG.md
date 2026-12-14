@@ -7,6 +7,31 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+### Added
+
+- **Resync**: when one viewer's decoding breaks mid-session, the relay puts its cached GOP into that viewer's queue
+  again instead of letting it wait for the next key frame (Redroid's encoder ignores key frame requests and emits one
+  only every 150 frames, about 2.5 s). Triggers: the app drops a UDP frame it could not complete, a viewer queue
+  overflows, the browser reattaches its media path or falls back from WebTransport to WebSocket, or a decoder is reset.
+  The relay sends only when the catch-up can finish before the next key frame (measured drain rate against source
+  rate, PROTOCOL "Resync"); viewers decode the catch-up frames without drawing them until they reach live.
+  Shared decision and drawing cases in `protocol/resync_vectors.json`.
+- Protocol, backward compatible: RESYNC frame (TCP 0x1F, why u8), HELLO attach flags bit6, a features byte at the end
+  of attach OK (bit0 = RESYNC accepted), W_HELLO `resync` and W_OK `features` for the web. Old apps and relays keep
+  working and simply wait for the next key frame.
+- Relay `RESYNC=off` turns resync off. Logs: `resync why= decision= reason= …` lines and `resync_n= resync_wait_n=
+  resync_kb=` on the session end and 1-minute lines; app and web `Video resync …`, Stats `resync_n=`, web `Video key_wait …`.
+- Development and test variables: `DEV_VIDEO_CODEC_OPTIONS` (e.g. key frame interval on an emulator) and
+  `TEST_DROP_MS` (burst UDP loss every `TEST_EVERY_S`).
+
+### Changed
+
+- App: a freeze caused by UDP loss that ends with a key frame is counted as `Stall kind=loss` instead of `src`
+  (`stall_loss_n= stall_loss_ms=` on the session end line).
+- Web: the JS size budget is 50 KB gzip (was 48 KB).
+
 ## [0.1.0] - 2026-12-14
 
 First public release. Reference code, provided as is; no binaries are published — build from source.
@@ -42,5 +67,6 @@ First public release. Reference code, provided as is; no binaries are published 
   same connection after 0.2, 0.5 and 1 s, then falls back to a software decoder.
 - App reconnects back off (2, 4, 8 s) when they keep failing for the same reason.
 
-[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tunameatball/scrcpy-relay/releases/tag/v0.1.0

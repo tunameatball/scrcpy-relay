@@ -7,6 +7,28 @@ scrcpy-relay 의 눈여겨볼 변경입니다. 꼴은 [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+### 더한 것
+
+- **다시 맞추기**: 세션 중간에 한 시청자의 디코드가 끊기면, 중계기가 다음 키프레임을 기다리게 두지 않고 기억해 둔
+  GOP 를 그 시청자 대기열에 다시 넣습니다(Redroid 의 부호기는 키프레임 요청을 무시하고 150 프레임, 약 2.5초마다만
+  키를 냅니다). 계기: 앱이 다 못 채운 UDP 프레임을 버림, 시청자 대기열 넘침, 브라우저가 미디어 길을 다시 붙이거나
+  WebTransport 에서 WebSocket 으로 내려감, 디코더를 다시 만듦. 중계기는 따라잡기가 다음 키보다 먼저 끝날 때만
+  보내고(잰 비우기 속도와 원천 속도로 판단, PROTOCOL "다시 맞추기"), 시청자는 실시간에 닿을 때까지 따라잡는 프레임을
+  그리지 않고 디코드만 합니다. 판단·그리기 공용 장면은 `protocol/resync_vectors.json`.
+- 규약(하위 호환): RESYNC 틀(TCP 0x1F, why u8), HELLO attach flags bit6, attach OK 끝 features 바이트(bit0 = RESYNC
+  를 받음), 웹은 W_HELLO `resync`·W_OK `features`. 옛 앱·중계기는 그대로 돌고 다음 키프레임을 기다릴 뿐입니다.
+- 중계기 `RESYNC=off` 로 끕니다. 로그: `resync why= decision= reason= …` 줄과 세션 끝·1분 줄의 `resync_n= resync_wait_n=
+  resync_kb=`, 앱·웹 `Video resync …`, Stats `resync_n=`, 웹 `Video key_wait …`.
+- 개발·시험용 변수: `DEV_VIDEO_CODEC_OPTIONS`(예: 에뮬레이터의 키 간격), `TEST_DROP_MS`(`TEST_EVERY_S` 마다 몰린 UDP 손실).
+
+### 바꾼 것
+
+- 앱: UDP 손실로 얼었다 키프레임으로 풀린 멈춤을 `src` 가 아니라 `Stall kind=loss` 로 셉니다(세션 끝 줄
+  `stall_loss_n= stall_loss_ms=`).
+- 웹: JS 크기 예산을 gzip 50KB 로(전에는 48KB).
+
 ## [0.1.0] - 2026-12-14
 
 첫 공개판입니다. 참고용 코드이고 있는 그대로 제공합니다. 실행 파일은 올리지 않습니다 — 소스에서 빌드하세요.
@@ -41,5 +63,6 @@ scrcpy-relay 의 눈여겨볼 변경입니다. 꼴은 [Keep a Changelog](https:/
   0.2·0.5·1초 뒤 다시 하고, 그래도 안 되면 소프트웨어 디코더로 내려갑니다.
 - 앱 다시 붙기: 같은 까닭으로 이어 실패하면 기다림을 늘립니다(2·4·8초).
 
-[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tunameatball/scrcpy-relay/releases/tag/v0.1.0
