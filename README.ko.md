@@ -5,7 +5,7 @@
 공식 **scrcpy 서버** 위에 만든, 안드로이드 시스템(주로 집 서버에서 도는 [Redroid](https://github.com/remote-android/redroid-doc))에
 폰 앱과 브라우저로 원격 접속하는 셀프 호스팅 도구입니다.
 
-작은 Go 중계기가 기기에서 scrcpy 세션 하나를 띄우고, 이를 여러 시청자에게 나눠 보냅니다:
+작은 Go 중계기가 기기에서 scrcpy 세션 하나를 띄우고, 이를 여러 시청자(한 번에 3명까지)에게 나눠 보냅니다:
 안드로이드 보기 앱, 브라우저 화면, 그리고 기기 안에서 도는 한국어 입력기.
 
 > **참고용, 있는 그대로.** 개인 프로젝트를 "이렇게 만들어 봤다, 쓸모 있는 것은 가져가라"는 뜻으로 공개합니다.
@@ -27,9 +27,10 @@
  ┌──────────────┐  HTTPS (reverse proxy) │   │ shared scrcpy │       │ (official 5.0.1) │   │
  │ Browser      │── /ws  (control)  ─────┤   │ session       │       │                  │   │
  │ web/         │── /ws/media (WebSocket)┤   │ per-viewer    │  adb  │ RemoteIme        │   │
- │ (WebCodecs)  │── /wt (WebTransport, ──┤   │ queues, audio │◄─────►│ android/ime      │   │
- └──────────────┘   UDP 27201 datagrams) │   │ encoders      │       └──────────────────┘   │
-                                         │   └───────────────┘                              │
+ │ (WebCodecs)  │                        │   │ queues, audio │◄─────►│ android/ime      │   │
+ │              │  direct UDP, no proxy  │   │ encoders      │       └──────────────────┘   │
+ │              │── /wt (WebTransport, ──┤   └───────────────┘                              │
+ └──────────────┘   UDP 27201 datagrams) │                                                  │
                                          └──────────────────────────────────────────────────┘
 ```
 
@@ -39,7 +40,7 @@
 | `web/` | 브라우저 화면(TypeScript, 실행 의존성 없음): WebCodecs 영상, AudioWorklet 소리, 키보드·터치 입력. `relay/webui/dist` 로 빌드됩니다. |
 | `android/app` | 안드로이드 보기 앱(Kotlin, Android 11 이상, arm64). 내장 WireGuard 터널은 선택. |
 | `android/ime` | 기기 안에 까는 입력기. 클라이언트가 보낸 확정·조합 중인 글을 받아, 앱 안에서 한글 조합이 되게 합니다. |
-| `protocol/` | 통신 규약(`PROTOCOL.md`, 영어·한국어 — 한국어는 [`PROTOCOL.ko.md`](protocol/PROTOCOL.ko.md))과 Go·Kotlin·TypeScript 시험이 함께 쓰는 시험 벡터. |
+| `protocol/` | 통신 규약([`PROTOCOL.ko.md`](protocol/PROTOCOL.ko.md), 영어: [`PROTOCOL.md`](protocol/PROTOCOL.md))과 Go·Kotlin·TypeScript 시험이 함께 쓰는 시험 벡터. |
 | `tools/test/` | 실제 중계기에 대고 시험하는 작은 프로브. |
 
 ## 다른 scrcpy 화면과 다른 점
@@ -62,15 +63,11 @@
 ```bash
 git clone https://github.com/tunameatball/scrcpy-relay.git
 cd scrcpy-relay
-docker compose up -d --build
 ```
 
-[`compose.yaml`](compose.yaml) 이 공식 `redroid/redroid` 이미지와 중계기를 띄웁니다. 중계기 이미지를 빌드할 때
-scrcpy GitHub 릴리스에서 `scrcpy-server-v5.0.1` 을 받고, 바이너리에 넣기 전에 SHA-256 을 확인합니다.
-
-기본으로 포트는 모든 인터페이스에 열고(`BIND_ADDR`, 기본 `0.0.0.0`), 누가 접속할 수 있는지는 `ALLOW_CIDR` 만으로
-정합니다. `compose.yaml` 은 `ALLOW_CIDR` 와 `WEB_ORIGINS` 를 비워 둡니다(주석으로 예시가 있음).
-**`ALLOW_CIDR` 가 없으면 아무것도 접속할 수 없으니**, 둘 다 예를 들어 `compose.yaml` 옆의 `.env` 파일에 적으세요:
+`compose.yaml` 은 `ALLOW_CIDR` 와 `WEB_ORIGINS` 를 비워 두고(주석으로 예시가 있음),
+**`ALLOW_CIDR` 가 없으면 아무것도 접속할 수 없습니다**. 먼저 둘 다, 예를 들어 `compose.yaml` 옆의 `.env` 파일에 적으세요
+(자기 LAN 이나 VPN 대역을 쓰세요. "보안" 참고):
 
 ```dotenv
 ALLOW_CIDR=10.0.0.0/24
@@ -79,13 +76,29 @@ WEB_ORIGINS=https://relay.example.com
 # BIND_ADDR=10.0.0.1
 ```
 
-- **브라우저:** `HTTP_LISTEN`(포트 27280)으로 넘겨 주는 HTTPS 리버스 프록시를 거쳐 웹 화면을 엽니다.
-  WebSocket 업그레이드도 넘겨야 합니다. WebCodecs 는 보안 컨텍스트가 필요해서, 평범한 `http://` 는 `localhost` 에서만 됩니다.
-  개발은 Chromium 계열 브라우저로 했습니다.
-- **안드로이드 앱:** 빌드해서(아래) 설치하고, 설정에 `<host>:27200` 을 적습니다.
+그다음 띄웁니다:
+
+```bash
+docker compose up -d --build
+```
+
+[`compose.yaml`](compose.yaml) 이 공식 `redroid/redroid` 이미지와 중계기를 띄웁니다. 중계기 이미지를 빌드할 때
+scrcpy GitHub 릴리스에서 `scrcpy-server-v5.0.1` 을 받고, 바이너리에 넣기 전에 SHA-256 을 확인합니다.
+포트는 모든 인터페이스에 엽니다(`compose.yaml` 의 `BIND_ADDR`, 기본 `0.0.0.0`). 누가 접속할 수 있는지는
+`ALLOW_CIDR` 만으로 정합니다. `.env` 를 바꾼 뒤에는 `docker compose up -d` 를 다시 하세요.
+
+- **브라우저:** LAN 이나 VPN 안에서, `HTTP_LISTEN`(포트 27280)으로 넘겨 주는 HTTPS 리버스 프록시를 거쳐 웹 화면을
+  엽니다. WebSocket 업그레이드도 넘기고, 중계기의 COOP/COEP 헤더를 지우지 않아야 합니다(소리에 필요).
+  WebCodecs 는 보안 컨텍스트가 필요해서, 평범한 `http://` 는 `localhost` 에서만 됩니다. WebTransport 는 프록시를
+  거치지 않습니다: 브라우저가 페이지 출처에 적힌 호스트의 UDP 27201 에 바로 붙고, 붙지 못하면
+  `/ws/media` 로 내려갑니다. 밖에서 닿게 하기 전에 "보안" 을 읽으세요.
+- **안드로이드 앱:** 빌드해서(아래) 설치하고, 설정에 `<host>:27200` 을 적습니다(IPv4 주소나 호스트 이름).
 - **한국어 입력:** `android/ime` 를 빌드해 adb 로 Redroid 컨테이너에 설치합니다
-  (예: `adb connect <redroid-container-ip>:5555 && adb install android/ime/build/outputs/apk/debug/ime-debug.apk`). 클라이언트가 키보드를 열면
-  중계기가 켭니다.
+  (예: `adb connect <redroid-container-ip>:5555 && adb install android/ime/build/outputs/apk/debug/ime-debug.apk`).
+  디버그 빌드는 런처에 시험 화면도 하나 더합니다. 평소에 쓰려면 자기 키로 서명한 `:ime:assembleRelease` 를
+  빌드하세요("서명" 참고). 중계기는 공유 scrcpy 서버가 뜰 때마다, "화면 키보드" 설정이 꺼져 있으면(기본)
+  이 입력기를 켜서 고르고 AOSP LatinIME 을 끕니다. 시청자가 붙어 있는 동안 설치했다면,
+  다음에 서버가 뜰 때나 그 설정을 바꿀 때 적용됩니다.
 
 ### 설정 (중계기 환경 변수)
 
@@ -93,32 +106,46 @@ WEB_ORIGINS=https://relay.example.com
 |---|---|---|
 | `ADB_ADDR` | `127.0.0.1:5555` | 기기(Redroid)의 adbd. |
 | `LISTEN` | `0.0.0.0:27200` | 앱 조작(TCP)과 미디어(UDP), 같은 포트. |
-| `HTTP_LISTEN` | `0.0.0.0:27280` | 웹 화면과 `/ws`, `/ws/media`. `off` 면 웹 입구를 끕니다. |
+| `HTTP_LISTEN` | `0.0.0.0:27280` | 웹 화면과 `/ws`, `/ws/media`. `off` 면 웹 입구(와 WebTransport)를 끕니다. |
 | `WT_LISTEN` | `0.0.0.0:27201` | WebTransport(UDP). `off` 면 끄고, 브라우저는 `/ws/media` 를 씁니다. |
-| `WEB_ORIGINS` | *(비어 있음)* | `/ws`, `/ws/media`, `/wt` 에서 받는 `Origin`, 쉼표로 나눔. 비어 있으면 모든 브라우저를 거절합니다. |
+| `WEB_ORIGINS` | *(비어 있음)* | `/ws`, `/ws/media`, `/wt` 에서 받는 `Origin`, 쉼표로 나눔. 비어 있으면 모든 브라우저를 거절합니다(중계기가 시작할 때 경고를 남김). |
 | `ALLOW_CIDR` | *(비어 있음 — 모두 거절)* | 모든 입구에서 허용하는 출발 네트워크, 쉼표로 나눔. 비어 있으면 모든 연결을 거절하고(컨테이너 healthcheck 를 위해 루프백에서 온 HEALTH 요청에만 답함), 중계기가 시작할 때 경고를 남깁니다. |
-| `STATE_DIR` | *(비어 있음)* | 작은 상태를 기억해 두는 곳(이미지는 `/state` 를 씀). |
-| `LOG_UPLOAD` | *(꺼짐)* | `1` 이면 클라이언트가 진단 로그를 올릴 수 있고, 기기 안 `/data/local/tmp/viewer-logs` 에 저장됩니다. 앱도 설정에서 켜야 합니다. |
+| `STATE_DIR` | *(비어 있음)* | 화면 키보드 설정을 기억해 두는 곳(`compose.yaml` 이 볼륨 `/state` 로 정함). 비어 있으면 기억하지 않습니다. |
+| `LOG_UPLOAD` | *(꺼짐)* | `1` 이면 클라이언트 진단 로그를 기기 안 `/data/local/tmp/viewer-logs` 에 저장합니다. 안드로이드 앱은 자기 스위치도 켜져 있을 때만 올리고, 브라우저 화면은 로그 묶음을 늘 보내므로 `1` 이면 모든 브라우저의 로그가 저장됩니다. 꺼져 있으면 중계기는 브라우저의 `Session`/`Stats` 줄만 자기 로그에 남깁니다. |
 | `PACE_MBPS` | `40` | 시청자별 UDP 속도 맞추기 값. |
-| `TZ` | | 로그 시각의 시간대. |
+| `IDLE_S` | `15` | 조작 길이 이만큼(초) 조용하면 세션을 닫습니다. |
+| `SHARED_IDLE_S` | `60` | 마지막 시청자가 나가고 이만큼(초) 뒤 공유 scrcpy 서버를 멈춥니다. |
+| `TZ` | | 로그 시각의 시간대(`compose.yaml` 기본 `UTC`). |
 
-개발용 변수(`DEV_*`, `TEST_*`, `WEB_DEV_ORIGINS`)는 `relay/main.go` 에 설명이 있습니다.
+`BIND_ADDR` 는 중계기 변수가 아닙니다: `compose.yaml` 이 포트를 열 인터페이스를 고를 때 씁니다.
+
+개발·시험용 변수(`relay/main.go` 에서 읽음, 그 주석은 한국어):
+
+| 변수 | 기본값 | 뜻 |
+|---|---|---|
+| `DEV_VIDEO_ENCODER` | *(비어 있음)* | Redroid 가 아닌 기기의 영상 부호기 이름(예: 에뮬레이터의 `c2.android.avc.encoder`). |
+| `DEV_NO_SWEEP` | *(꺼짐)* | `1` 이면 시작할 때 기기에 남은 공유 scrcpy 서버를 끝내는 쓸기를 건너뜁니다. |
+| `DEV_SHARED_PREFIX` | *(비어 있음: `7fff`)* | 공유 서버에 쓸 다른 16진 4자리 접두(`0`·`7fff` 아님). 개발 중계기가 본 중계기와 섞이지 않게 합니다. |
+| `WEB_DEV_ORIGINS` | *(비어 있음)* | 개발용으로 더 받을 `Origin`(예: `http://localhost:27280`), `WEB_ORIGINS` 에 더해집니다. |
+| `TEST_LOSS_PCT` | `0` | 흉내 낸 패킷 손실(%, UDP·WebTransport 보내기). |
+| `TEST_SPIKE_MS` / `TEST_EVERY_S` | `0` | N초마다 이만큼(ms)의 지연 튐을 흉내 냅니다. |
 
 ## 소스에서 빌드하기
 
 ```bash
-# relay (needs Go, and libFLAC/libopus via pkg-config for the audio encoders)
-relay/scripts/fetch-scrcpy-server.sh          # downloads and verifies scrcpy-server v5.0.1
-(cd web && npm ci && npm run build)            # builds the web client into relay/webui/dist
-(cd relay && go test ./... && go build -o scrcpy-relay .)
-#   without libFLAC/libopus: go test -tags noaudioenc ./...  (raw audio only)
+# 중계기: Go 1.27 이상, Node(이미지는 node 26), 소리 부호기용 libFLAC + libopus(pkg-config)
+relay/scripts/fetch-scrcpy-server.sh          # scrcpy-server v5.0.1 을 받아 확인
+(cd web && npm ci && npm run build)            # 웹 화면을 relay/webui/dist 로 빌드
+(cd relay && go test -tags nolibopusfile ./... && go build -tags nolibopusfile -o scrcpy-relay .)
+#   libFLAC/libopus 가 없으면: 대신 -tags noaudioenc (raw 소리만), go vet/test/build 모두 같음
 
-# Android app and IME (needs JDK 17 and the Android SDK)
-cd android && ./gradlew assembleDebug
+# 안드로이드 앱과 입력기(JDK 17 과 Android SDK 필요)
+(cd android && ./gradlew assembleDebug)
 ```
 
-컨테이너 빌드(`docker build -f relay/Dockerfile .`)는 중계기 단계를 모두 하고, 시험을 돌리고
-(`--target test`), `scratch` 이미지 위에 정적 바이너리를 만듭니다.
+`docker build -f relay/Dockerfile .` 는 웹 화면을 빌드하고(타입 검사와 시험도 돌림), scrcpy-server 를 받아 확인하고,
+`scratch` 이미지 위에 정적 바이너리를 만듭니다. `docker build -f relay/Dockerfile --target test .` 만이
+`go vet` 과 `go test -race` 까지 돌립니다(`docker compose up --build` 는 돌리지 않음).
 
 ### 서명
 
@@ -149,36 +176,59 @@ EOF
 
 ## 보안
 
-**중계기에는 사용자 계정도 암호도 없습니다.** 포트에 닿는 사람은 누구나 화면을 보고 기기를 조작할 수
-있습니다. 집 네트워크의 VPN 뒤에 두도록 만들었습니다.
+**중계기에는 사용자 계정도, 암호도, 접근 토큰도 없습니다.** 포트에 닿는 사람은 누구나 화면을 보고 기기를
+조작할 수 있습니다: 앱 포트(27200 TCP/UDP)에도 웹 입구(27280)에도 인증이 전혀 없고,
+`Origin` 검사는 브라우저만 막을 뿐 다른 클라이언트는 막지 못합니다. 집 네트워크의 VPN 뒤에 두도록 만들었습니다.
 
-- 모든 포트(27200 TCP/UDP, 27280 TCP, 27201 UDP)는 WireGuard 같은 VPN 이나 LAN 에서만
-  닿게 두세요. 인터넷에 곧바로 열지 마세요.
+- **권장:** LAN 이나 VPN 안에서만 쓰고, `ALLOW_CIDR` 를 그 대역으로 두세요. 밖에서 쓰려면
+  WireGuard 같은 VPN 을 쓰세요(앱에 선택 내장 터널이 있음). 포트를 인터넷에 열지 마세요.
 - `ALLOW_CIDR` 는 모든 입구에서 출발 주소를 거릅니다(QUIC 핸드셰이크 전의 UDP 포함). 기본값이
-  없습니다: 비어 있으면 모든 연결을 거절합니다. 환경에 맞는 것을 고르세요. 예:
+  없습니다: 비어 있으면 모든 연결을 거절합니다. 예:
   - LAN 만: `ALLOW_CIDR=192.168.0.0/16`(자기 LAN 대역)
   - VPN 만: `ALLOW_CIDR=10.0.0.0/24`(자기 VPN 대역) — 처음부터 염두에 둔 구성
-  - 누구에게나: `ALLOW_CIDR=0.0.0.0/0,::/0` — 사용자를 인증하는 TLS 리버스 프록시 뒤에서만. 중계기
-    자신에는 사용자 계정도 접근 토큰도 없습니다. 아래의 세션별 토큰은 미디어 스트림을 조작 세션에 묶을 뿐,
-    로그인이 아닙니다.
+- 누구에게나 열지 마세요(`ALLOW_CIDR=0.0.0.0/0,::/0`). 사용자를 인증하는 리버스 프록시 뒤라도 마찬가지입니다:
+  프록시는 웹 입구만 지키고, 27200 이나 27280 에 바로 닿는 사람은 누구나 들어옵니다.
+- 그래도 웹 화면만 리버스 프록시 뒤에 둔다면:
+  - 27200(TCP/UDP)·27280·27201 을 방화벽으로 막아, 27280 에는 프록시만, 27200·27201 에는 LAN 이나 VPN 만
+    닿게 하세요. 그러면 앱은 여전히 LAN 이나 VPN 으로만 붙습니다.
+  - `ALLOW_CIDR` 는 웹 입구에서 프록시의 주소를 봅니다(`X-Forwarded-For` 는 믿지 않음). 그러니 프록시의
+    주소를 넣으세요(같은 호스트의 프록시 컨테이너라면 그 Docker 네트워크, 예: `172.16.0.0/12`).
+  - WebTransport 는 프록시를 거치지 않습니다: 브라우저가 페이지 출처에 적힌 호스트의 UDP 27201 에 바로
+    붙습니다. 그 포트에 닿고 브라우저 주소가 `ALLOW_CIDR` 에 있을 때만 쓰이고,
+    아니면 브라우저는 프록시를 거치는 `/ws/media` 로 내려갑니다.
+  - 프록시에서 중계기의 응답 헤더(COOP/COEP)를 지우지 마세요. 없으면 소리가 나지 않습니다.
 - `WEB_ORIGINS` 는 교차 사이트 요청을 막으려고 WebSocket/WebTransport 연결마다 확인합니다.
   리버스 프록시의 출처와 정확히 같게 설정하세요.
 - UDP 미디어 세션과 WebTransport 세션은 조작 채널로 나눠 주는 세션별 무작위 토큰이 있어야
-  합니다. WebTransport 인증서는 메모리에서 만든 수명이 짧은 자체 서명 인증서이고, 그 해시는
-  HTTPS 조작 채널로 고정합니다.
+  합니다. 이 토큰은 미디어 스트림을 조작 세션에 묶을 뿐 로그인이 아닙니다. WebTransport 인증서는
+  메모리에서 만든 수명이 짧은 자체 서명 인증서이고, 그 해시는 HTTPS 조작 채널로 고정합니다.
 - 기기의 adb 포트는 절대 밖으로 열지 마세요.
 
 ## 한계
 
-- Redroid 와 scrcpy-server **5.0.1** 에서만 개발하고 시험했습니다. 영상 부호기 이름의 기본값은
-  Redroid 의 것(`OMX.redroid.h264.encoder`)이라, 다른 기기는 `DEV_VIDEO_ENCODER` 가 필요합니다.
-- 중계기 하나에 기기 하나. 영상은 H.264 만.
+- scrcpy-server **5.0.1** 만 지원합니다: 중계기는 바로 그 jar 를 넣어 둡니다(SHA-256 으로 고정, 실행 중에도
+  다시 확인). 새 릴리스(5.1 이상)는 시험하지 않았습니다. [docs/CUSTOMIZING.ko.md](docs/CUSTOMIZING.ko.md) 의 "scrcpy-server 올리기" 를 보세요.
+- adbd 가 adb 인증을 요구하지 않는 기기만 됩니다(`ro.adb.secure=0`, 예: Redroid 나 userdebug/eng
+  빌드). 중계기는 adb 인증을 하지 않으므로, 보통의 폰은 그대로는 붙지 않습니다.
+  영상 부호기 이름의 기본값은 Redroid 의 것(`OMX.redroid.h264.encoder`)이라, 다른 기기는 `DEV_VIDEO_ENCODER` 가 필요합니다.
+- 중계기 하나에 기기 하나. 영상은 H.264 만. 한 기기에 중계기를 둘 붙이지 마세요: 중계기는 시작할 때
+  기기에 남은 공유 scrcpy 서버를 끝내는데, 다른 중계기의 서버도 끝냅니다.
+- 시청자는 한 번에 3명까지. 한 시청자가 fps 나 크기를 바꾸면 공유 서버가 다시 떠서 다른 시청자는 모두
+  잠깐 끊겼다가 다시 붙습니다.
+- 영상 설정은 고정입니다: 8 Mbps, fps 30 또는 60, 크기 0(원래 크기)·1280·960. 클립보드 동기화는 없습니다.
+- UDP 포트는 호스트와 컨테이너에서 같은 번호로 열어야 합니다(`27200/udp`, `27201/udp`): 중계기가
+  클라이언트에게 자기 포트 번호를 알려 줍니다.
+- 앱은 중계기 주소로 IPv4 주소나 호스트 이름만 받습니다(IPv6 주소는 안 됨).
+- 브라우저: WebCodecs(`VideoDecoder`)와 `OffscreenCanvas` 가 필요합니다. 소리는 `AudioWorklet` 과 교차 출처
+  격리(`crossOriginIsolated`)가 필요해서, 리버스 프록시는 중계기의 COOP/COEP 헤더를 지우지 않아야 합니다. 개발은
+  Chromium 계열 브라우저로 했습니다. Safari 는 WebSocket 으로 내려가고, Firefox 는 시험하지 않았습니다.
 - 앱과 웹 화면은 영어와 한국어입니다(기본은 영어, 기기나 브라우저 언어가 한국어면 한국어).
   코드 주석과 로그 메시지는 대부분 한국어입니다(식별자와 로그 키는 영어).
 - 안드로이드 앱은 arm64 로만 빌드하고 Android 11(API 30) 이상이 필요합니다.
-- 진단 로그 올리기는 기본으로 꺼져 있습니다(`LOG_UPLOAD`, 그리고 앱의 스위치). 꺼져 있는 동안 앱은
-  네트워크 경로 점검(게이트웨이와 1.1.1.1 로 보내는 ping)도 하지 않습니다. 앱은 폰에 자기 로그 파일을
-  늘 남깁니다.
+- 진단 로그는 `LOG_UPLOAD=1` 일 때만 저장합니다. 브라우저 화면은 로그 묶음을 늘 보냅니다(웹 화면에는
+  스위치가 없음). 앱은 자기 스위치도 켜져 있을 때만 올리고, 그 스위치가 꺼져 있는 동안은
+  네트워크 경로 점검(게이트웨이와 1.1.1.1 로 보내는 ping)도 하지 않습니다. 앱은 폰에 자기 로그
+  파일을 늘 남깁니다.
 
 ## 라이선스
 

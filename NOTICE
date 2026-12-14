@@ -27,10 +27,12 @@ follow the scrcpy server's protocol.
 Other third-party components (not included in this repository; fetched by the
 build tools, each under its own license)
 -------------------------------------------------------------------------------
-Relay (Go): coder/websocket (ISC), quic-go and webtransport-go (MIT),
-klauspost/reedsolomon (MIT), hraban/opus (MIT), mewkiz/flac (Unlicense);
-the container image statically links libopus and libFLAC (BSD-3-Clause, Xiph.Org).
-Android app: wireguard-android tunnel library, zxing-cpp, ZXing, Okio, AndroidX,
-kotlinx.coroutines (Apache-2.0).
+Relay (Go): coder/websocket (ISC), quic-go, qpack and webtransport-go (MIT),
+klauspost/reedsolomon and cpuid (MIT), hraban/opus (MIT), dunglas/httpsfv and
+golang.org/x/* (BSD-3-Clause), the Go standard library (BSD-3-Clause);
+mewkiz/flac (Unlicense) is used by tests only. The container image statically
+links libopus, libFLAC and libogg (BSD-3-Clause, Xiph.Org).
+Android app: wireguard-android tunnel library (Apache-2.0; bundles wireguard-go,
+MIT), zxing-cpp, ZXing, Okio, AndroidX, kotlinx.coroutines (Apache-2.0).
 Web client: built with esbuild (MIT) and TypeScript (Apache-2.0); no runtime
 dependencies.

@@ -1,9 +1,9 @@
 [English](PROTOCOL.md) | 한국어
 
-# 중계기 프로토콜 (v1, 0.2.0 · 0.6.0 attach·로그 더함)
+# 중계기 프로토콜 (v1)
 
 앱(폰)·브라우저와 중계기(`scrcpy-relay`) 사이의 약속. 아래 주소는 예시다(문서용 192.0.2.10, VPN 대역 10.0.0.0/24). 앱 코드(`android/app/…/relay/`)·웹(`web/src/proto.ts`)와 중계기(`relay/`)는 이 문서를 따른다.
-바이트 꼴은 [vectors.json](vectors.json) 의 시험 벡터로 양쪽 시험이 함께 확인한다(중계기 `go test -run Vectors -update` 가 만든다).
+바이트 꼴은 [vectors.json](vectors.json) 의 시험 벡터로 양쪽 시험이 함께 확인한다(`relay/` 에서 `go test ./internal/proto -run Vectors -update` 가 만든다).
 정수는 모두 빅엔디언(scrcpy 와 같다).
 
 > 상수(틀 type·플래그·코덱 id·상한·까닭 코드)의 원본은 [constants.json](constants.json) 이다. 중계기·앱·웹 시험이 각자 그 값과 같은지 본다.
@@ -15,17 +15,18 @@
 중계기 ──adb(같은 호스트)──────▶ Redroid adbd: jar 확인(필요하면 올리기)·공유 scrcpy 서버 하나 실행(tunnel_forward=true)
 중계기 ──adb────────────────────▶ localabstract:scrcpy_<scid>  영상 → (소리) → 조작 순서로 연다
 앱 ──TCP 192.0.2.10:27200───────▶ 중계기: HELLO(attach), 조작, 알림 (세션 하나에 하나)
-브라우저 ──HTTPS 리버스 프록시──▶ 중계기: /ws 조작, /ws/media 또는 /wt 미디어
+브라우저 ──HTTPS 리버스 프록시──▶ 중계기: /ws 조작, /ws/media 미디어
+브라우저 ──UDP 27201 (바로)─────▶ 중계기: /wt 미디어(WebTransport, 프록시를 거치지 않음)
 중계기 ──▶ 앱  영상·소리:  tcp-relay 면 TCP 연결을 따로(ATTACH),  udp 면 UDP 27200
 ```
 
 - **중계기가 공유 scrcpy 서버 하나를 띄우고, 클라이언트는 모두 거기에 붙는다**(아래 "공유 서버·attach"). 앱·브라우저는
-  서버를 띄우지 않고 adb 도 쓰지 않는다. jar(`scrcpy-server-v5.0.1`, sha256 `764eb6f7…bc536`,
-  앱 assets 와 같은 파일)를 중계기 바이너리에 넣는다(go:embed). 띄울 때 Redroid `/data/local/tmp/scrcpy-server-v5.jar` 의 `sha256sum` 이
+  서버를 띄우지 않고 adb 도 쓰지 않는다. jar(`scrcpy-server-v5.0.1`, sha256 `764eb6f7…bc536`)를
+  중계기 바이너리에 넣는다(go:embed). 띄울 때 Redroid `/data/local/tmp/scrcpy-server-v5.jar` 의 `sha256sum` 이
   다르거나 없으면 adb `sync:` SEND 로 올린다. 서버는 adb `shell,v2,raw:` 로 띄워 stdout·stderr·종료 코드를 따로 읽는다.
   그 서버를 끝내는 것도 중계기다(아래 "Hub").
-- 중계기는 adb 인증을 하지 않는다(Redroid `ro.adb.secure=0`). CNXN·OPEN·WRTE·OKAY·CLSE 만 쓴다. 여는 서비스는
-  `localabstract:scrcpy_<scid>`, `shell:`(서버 끝내기), `shell,v2,raw:`(jar 확인·서버 띄우기·로그 파일), `sync:`(jar·로그 올리기)이고,
+- 중계기는 adb 인증을 하지 않는다(기기의 adbd 가 인증을 요구하지 않아야 한다: Redroid 처럼 `ro.adb.secure=0`). CNXN·OPEN·WRTE·OKAY·CLSE 만 쓴다. 여는 서비스는
+  `localabstract:scrcpy_<scid>`, `localabstract:rv-ime`(RemoteIme), `shell:`(서버 끝내기·화면 키보드 명령), `shell,v2,raw:`(jar 확인·서버 띄우기·로그 파일), `sync:`(jar·로그 올리기)이고,
   셸 명령은 모두 중계기 안의 고정 틀로 만든다(바뀌는 값은 검사한 scid·허용 목록 설정·로그 접두·이름·숫자뿐).
 - 받는 연결은 `ALLOW_CIDR` 에서 온 것만(기본값 없음: 비어 있으면 모두 거절하고, 루프백에서 온 HEALTH 만 답한다).
 
@@ -40,10 +41,10 @@ TCP 연결의 첫 메시지와 조작 연결의 모든 메시지는 틀에 담�
 | 0x03 | ERR | 중계기→앱 | 까닭(UTF-8). 그 뒤 연결을 닫는다 |
 | 0x04 | ATTACH | 앱→중계기(새 연결) | session u32 · token u32 · stream u8(0 영상, 1 소리) |
 | 0x05 | HEALTH | 아무나→중계기 | 없음. 답은 HEALTH_OK |
-| 0x06 | HEALTH_OK | 중계기→ | `proto=1 adb=ok\|unreachable sessions=N adb_streams=N goroutines=N` (앱 첫 화면의 중계기 상태 줄이 proto·adb 를 본다. 0.2.0 중계기는 proto·adb 가 없다) |
+| 0x06 | HEALTH_OK | 중계기→ | `proto=1 adb=ok\|unreachable sessions=N adb_streams=N goroutines=N viewers=N shared=up\|down\|starting ime_link=up\|down` (앱 첫 화면의 중계기 상태 줄이 proto·adb 를 본다) |
 | 0x07 · 0x08 | W_HELLO · W_OK | 웹 | 웹 조작 길의 JSON 인사와 답(아래 "웹") |
 | 0x10 | CTRL | 양쪽 | scrcpy 조작 소켓 바이트 그대로(앱→기기: 조작 메시지, 기기→앱: 기기 메시지) |
-| 0x11 | PING | 앱→중계기 | t u64(앱 시각 ms). 1초마다. 15초 동안 아무것도 안 오면 중계기가 세션을 닫는다 |
+| 0x11 | PING | 앱→중계기 | t u64(앱 시각 ms). 1초마다. 15초(`IDLE_S`) 동안 아무것도 안 오면 중계기가 세션을 닫는다 |
 | 0x12 | PONG | 중계기→앱 | PING 의 t 그대로 |
 | 0x13 | STATS | 중계기→앱 | `k=v …` 한 줄(5초마다). 앱 Stats 줄 뒤에 붙인다 |
 | 0x14 · 0x15 | W_LOG · EVENT | 웹 | 웹 로그 묶음, 중계기 알림(예약, 아래 "웹") |
@@ -67,7 +68,7 @@ TCP 연결의 첫 메시지와 조작 연결의 모든 메시지는 틀에 담�
 ## 공유 서버·attach (0.6.0)
 
 **Redroid 안 scrcpy 서버는 늘 하나.** 중계기가 그 서버를 띄우고 끝내며,
-영상·소리를 붙은 시청자(앱·웹) 모두에게 나눠 보낸다. 앱 0.6.0 은 adb 를 쓰지 않고 중계기에만 붙는다(udp·tcp-relay, 직접 연결 없음).
+영상·소리를 붙은 시청자(앱·웹) 모두에게 나눠 보낸다. 앱은 adb 를 쓰지 않고 중계기에만 붙는다(udp·tcp-relay, 직접 연결 없음).
 
 ```
 Redroid ─ scrcpy 서버 1개(scid 0x7fffXXXX) ─adb→ 중계기 Hub ─┬→ 시청자(앱 udp / tcp-relay)
@@ -80,9 +81,9 @@ HELLO flags **bit2 = attach** 가 꼭 있어야 한다: 시청자는 Hub 에 붙
 
 | 자리 | 칸 | 뜻 |
 |---|---|---|
-| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | 지금 꼴. flags: bit0 소리 받기, bit1 udp, **bit2 attach**, **bit3 설정 적용**, **bit4 IME_STATE 받기**(1.0.3, 아래 "화면 키보드"), **bit5 원격 입력기 길**(아래 "원격 입력기") |
+| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | 지금 꼴. flags: bit0 소리 받기, bit1 udp, **bit2 attach**, **bit3 설정 적용**, **bit4 IME_STATE 받기**(아래 "화면 키보드"), **bit5 원격 입력기 길**(아래 "원격 입력기") |
 | 12 | maxFps u8 | 30 또는 60 (서버 설정) |
-| 13 | audioCodec u8 | **이 시청자가 받을 소리 꼴**(서버 설정 아님): 1 raw, 2 flac, 3 opus. 0(옛 aac 자리)은 raw 로 본다. 4 이상은 ERR `bad_settings` |
+| 13 | audioCodec u8 | **이 시청자가 받을 소리 꼴**(서버 설정 아님): 1 raw, 2 flac, 3 opus. 0 은 raw 로 본다. 4 이상은 ERR `bad_settings` |
 | 14 | maxSize u16 | 0 = 원래 크기(웹용, 앱은 0) · 1280 · 960 (서버 설정) |
 
 - 서버 설정은 maxFps·maxSize 둘이다. 서버가 없으면 이 값으로 띄운다(허용 목록 밖이면 ERR `bad_settings`).
@@ -129,7 +130,7 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
 
 | 무엇 | 규칙 |
 |---|---|
-| 서버 소유 | 첫 attach 가 오면 띄운다(jar sha256 확인·필요하면 push, 고정 명령, 앱의 `ScrcpyServer.command` 와 같은 인자). 마지막 시청자가 나가면 **60초(`SharedIdle`)** 뒤 끝낸다(그 사이 다시 붙으면 그대로 쓴다). scid 는 `0x7fff<<16 | 무작위` 다(시청자 접두는 0~0x7ffe 라 겹치지 않는다) |
+| 서버 소유 | 첫 attach 가 오면 띄운다(jar sha256 확인·필요하면 push, 고정 명령: `relay/internal/scrcpy/scrcpy.go` 의 `startTemplate`). 마지막 시청자가 나가면 **60초(`SharedIdle`)** 뒤 끝낸다(그 사이 다시 붙으면 그대로 쓴다). scid 는 `0x7fff<<16 | 무작위` 다(시청자 접두는 0~0x7ffe 라 겹치지 않는다) |
 | 서버 출력 | 줄마다 로그로 남긴다. `Video capture reset`·`DisplayMonitor: A -> B`(A≠B)·서버 끝남이면 서버를 다시 띄운다. 시청자 연결은 그대로 두고 새 서버의 패킷(새 세션 메타·설정·키프레임)을 이어서 보낸다 |
 | 늦게 붙는 시청자 | 마지막 세션 메타, 마지막 설정 패킷(SPS/PPS), **마지막 키프레임부터 지금까지(GOP, 상한 8MB — 8~11.5Mbps × 키 간격 2.5초의 두 배쯤)** 를 먼저 보낸다. 소리는 코덱과 (그 꼴에 있으면) 설정 패킷만 먼저 보낸다 |
 | 시청자별 대기열 | 시청자마다 따로 보낸다(전송·pace·NACK·FEC). 대기열의 실시간 패킷이 **2초 또는 4MB** 를 넘으면(붙을 때 먼저 넣은 GOP 는 셈에 넣지 않는다) 그 시청자만 다음 키프레임까지 영상을 건너뛰고(`skip_to_key_n`), 소리는 넘친 만큼 버린다. 다른 시청자는 막히지 않는다 |
@@ -164,7 +165,7 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
 선택 기능이다: 중계기는 `LOG_UPLOAD=1` 일 때만 받고, 아니면(기본) 첫 LOG_* 틀에 `ERR "log upload disabled"` 를 보내고 닫는다. 앱도 설정에서 켜야 보낸다.
 웹 `W_LOG` 는 올리기를 끈 중계기에서 `LOG_INFO size=0` 으로만 답받는다(묶음은 버린다).
 
-앱이 adb 로 하던 `viewer-logs/<접두>/` 쓰기를 중계기가 대신한다. 서버 분석 도구는 같은 파일을 그대로 읽는다. 연결을 열고 아래 틀을 차례로 보내며
+중계기가 기기 안 `viewer-logs/<접두>/` 에 파일을 쓴다. 연결을 열고 아래 틀을 차례로 보내며
 답을 기다린다. 끝나면 닫는다.
 
 | type | 이름 | 방향 | payload |
@@ -185,14 +186,14 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
 
 - 첫 틀이 LOG_* 인 연결은 로그 연결이다. 답을 보낸 뒤 30초 안에 다음 틀이 없으면 닫는다. **오류는 ERR 를 보내고 연결을 닫는다**(TCP 틀 규칙) —
   앱은 새 연결로 STAT 부터 다시 한다. ERR 까닭: `bad_frame`(모르는 꼴·짧음·PUT data 512KiB 넘음·COMMIT mode 2 이상), `bad_prefix`(0x7ffe 넘음),
-  `bad_name`, `bad_line`(빈 줄·512B 넘음·UTF-8 아님·CR/LF/NUL), `mismatch <크기>`, `no_part`(COMMIT 할 `.part` 가 없음), `too_big`,
+  `bad_name`, `bad_line`(빈 줄·512B 넘음·UTF-8 아님·CR/LF/NUL), `mismatch <크기>`, `no_part`(COMMIT 할 `.part` 가 없음), `exists`(이미 있는 이름에 크기가 다른 COMMIT mode 0), `too_big`,
   `adb_unreachable`, `adb_fail`(셸·sync 실패).
 - name: 위 허용 목록에서 닫힌 조각은 **첫 글자가 영숫자**여야 한다(`.`·`-` 로 시작하면 숨은 이름·셸 옵션이 되어 막는다). `..` 이 든 이름도 막는다.
   STAT·PUT·COMMIT 모두 같은 검사. `.part` 이름을 직접 쓸 수는 없다.
 - LOG_STAT: size = name 크기(없으면 −1), dirTotal = 접두 폴더의 모든 파일(`.part` 포함) 합계.
 - LOG_PUT: offset 0 이면 `.part` 를 data 로 새로 쓴다. offset 이 `.part` 크기와 같으면 이어 쓰고, 작으면 offset 으로 자른 뒤 이어 쓴다(답을 못 받은 다시 보내기가
   같은 결과). 크면 ERR `mismatch <.part 크기, 없으면 -1>`. 쓴 뒤 크기가 32MB 를 넘거나 폴더 합계가 256MB 를 넘으면 쓰지 않고 `too_big`.
-- LOG_COMMIT mode 0: `.part` 를 name 으로 옮긴다(있으면 덮는다). mode 1: name 이 없으면 크기 0 으로 본다. 크기가 expect 가 아니면 `.part` 를 지우고
+- LOG_COMMIT mode 0: `.part` 를 name 으로 옮긴다. 덮는 것은 `active.log.gz`·`meta.txt` 뿐이고, 그 밖의 이름이 이미 있으면 크기가 같을 때는 다시 보낸 것으로 보고(`.part` 를 지우고 OK), 다르면 ERR `exists`. mode 1: name 이 없으면 크기 0 으로 본다. 크기가 expect 가 아니면 `.part` 를 지우고
   ERR `mismatch <name 크기, 없으면 -1>`, 맞으면 `.part` 를 name 뒤에 붙이고 지운다. 붙인 크기가 32MB 를 넘으면 `too_big`(`.part` 는 둔다).
 - LOG_MARK: line + "\n" 을 marks.log 뒤에 붙인다. 답 size = marks.log 크기.
 - 방법: 앱이 보낸 바이트(data·line)는 셸 명령에 넣지 않는다. adb `sync:` 로 `<경로>.in`(중계기의 임시 파일)에 올린 뒤 고정 틀
@@ -210,7 +211,7 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
 - STATS 끝에 소리 칸: `aud_codec=raw|flac|opus|off aud_enc_us_avg=N aud_enc_us_max=N aud_enc_kbps=N`. 이 시청자가 받는 꼴(소리를 끄면 off),
   지난 STATS 뒤로 raw 블록(21.33ms)마다 부호화에 걸린 시간의 평균·최대(µs, 부호기 하나를 나눠 쓰는 시청자는 같은 값, raw 는 0),
   받은 소리 데이터(scrcpy 머리·UDP 머리 제외)의 kbps(raw 는 1536 안팎).
-- 중계기의 1분 `stats` 로그 줄에 `viewers=N shared=up|down gop_overflow_n=N` 을 더한다(로그를 읽는 도구를 위해).
+- 중계기의 1분 `stats` 로그 줄에 `viewers=N shared=up|down gop_overflow_n=N` 을 더한다.
   소리 부호기가 돌면 꼴마다 ` enc_<flac|opus>_cpu_pct=N.NN enc_<flac|opus>_viewers=N` 을 더 붙인다(부호화에 쓴 시간 / 지난 1분, 코어 하나 기준 %. 없으면 칸도 없다).
 - 공유 서버 로그 줄: `shared start scid=… fps=… audio_codec=… ms=…`, `shared restart why=capture_reset|settings|exit`, `shared stop why=idle idle_s=60`.
 - 세션 줄(세션은 모두 attach): 시작 `session start id=… prefix=… scid=00000000 mode=udp|tcp audio=… from=… attach=1 fps=60 max_size=0 audio_want=raw|flac|opus apply=true|false`,
@@ -222,11 +223,11 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
 
 #### 중계기 로그
 
-옛 줄의 칸·차례는 그대로 두고 끝에만 더했다(로그를 읽는 도구를 위해). 자주 나는 사건 줄은 첫 번과 그 뒤 10초에 한 줄로 묶고 사이의 수를 `n=` 에 센다.
+있는 줄의 칸은 끝에만 더하고 차례는 바꾸지 않는다. 자주 나는 사건 줄은 첫 번과 그 뒤 10초에 한 줄로 묶고 사이의 수를 `n=` 에 센다.
 
-- 줄 머리: `2026-12-12T15:36:13.431+09:00 `(날짜·밀리초·시간대, 전엔 `2026/12/12 06:36:45.466963` UTC 표시 없음). 시간대는 compose `TZ=Asia/Seoul`
-  (scratch 이미지라 바이너리에 time/tzdata 를 넣었다. TZ 가 없으면 `+00:00`). 로그는 compose `logging: journald`(tag `scrcpy-relay`)로 호스트 저널에 남는다
-  — 배포로 컨테이너를 다시 만들어도 `journalctl -t scrcpy-relay` 로 본다.
+- 줄 머리: `2026-12-12T15:36:13.431+00:00 `(날짜·밀리초·시간대). 시간대는 환경 변수 `TZ` 로 정한다
+  (compose 기본 `UTC`. scratch 이미지라 바이너리에 time/tzdata 를 넣었다. TZ 가 없으면 `+00:00`). 로그는 컨테이너의 stdout/stderr 로 나간다
+  — `docker compose logs relay` 로 본다.
 - 1분 `stats` 줄 끝(지난 1분 창): ` src_fps=… src_kbps=… src_gap_n=… src_gap_max_ms=… src_arr_max_ms=… src_big_n=… key_n=… key_int_max_ms=… udp_in_unknown_n=… udp_in_bad_n=… ctrl_drop_n=…`.
   `src_*` 는 공유 서버 영상 원천: `src_gap_n` = pts 틈 100ms 초과 수(웹 Stats `src_gap_n` 과 같은 정의 — 화면이 그대로면 scrcpy 가 100ms 마다 앞 프레임을 다시 낸다),
   `src_gap_max_ms` = pts 틈 최대, `src_arr_max_ms` = 중계기가 adb 에서 읽은 도착 틈 최대(pts 틈은 작은데 이것만 크면 부호기가 아니라 adb·중계기 앞이 늦었다),
@@ -240,11 +241,11 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
   udp_send_err_n=… udp_stray_n=… ctrl_n=…`, attach 면 뒤에 ` drop_n=… skip_to_key_n=… q_v_max_kb=… q_a_max_kb=… viewers=… src_fps=… …(위 src_* 와 같은 칸, 이 시청자가 받는 동안)`.
   모두 지난 줄 뒤로의 델타·최대다(STATS 의 `relay_nack_n`·`relay_resent_n` 은 누적이니 헷갈리지 말 것). `q_*_max_kb` = 시청자 대기열(실시간 패킷)이 가장 컸을 때.
   `pace_wait_ms` = 앱 UDP 속도 맞추기(PACE_MBPS)로 잔 시간 합. `mode` 는 웹이면 지금 미디어 길(ws·wt).
-- 끝 줄: `age_max_ms`·`unsent_max` 는 이제 **세션 전체 최대**다(전엔 마지막 5초 창 값). UDP 길도 나이를 잰다(adb 에서 읽은 때부터 샤드를 다 보낸 때까지, 전엔 늘 0).
+- 끝 줄: `age_max_ms`·`unsent_max` 는 **세션 전체 최대**다. UDP 길도 나이를 잰다(adb 에서 읽은 때부터 샤드를 다 보낸 때까지).
   끝에 ` prefix=… ctrl_err=-|"…" idle_ms=… last_ctrl_ms=… last_udp_ms=… ctrl_n=… nack_miss_n=… nack_bad_n=… pace_wait_ms=… udp_send_err_n=… udp_stray_n=… udp_hello_bad_n=… udp_addr_change_n=… ime_edit_n=… ime_edit_drop_n=…`,
   attach 면 그 뒤에 ` src_fps=… …`(붙은 동안 전체). `reason=app_closed` 는 그대로이고 실제 까닭은 `ctrl_err`(조작 길 읽기 오류: `"EOF"`, `"…connection reset by peer"`,
   웹이면 WS close code 가 든 글). `idle_ms`·`last_ctrl_ms`·`last_udp_ms` = 끝날 때 마지막으로 무엇이든·조작 길 틀(PING 포함)·앱 UDP 를 받은 뒤 ms(-1 = 받은 적 없음). `ctrl_n` 은 CTRL 틀만 센다.
-- 앱 UDP 사건 줄: `session id=… udp send_err to=… err="…" n=… total=…`(WriteToUDP 오류, 전엔 버렸다), `udp addr_change from=… to=… gap_ms=… n=…`(새 주소의 U_HELLO — 망 바뀜, gap_ms = 옛 주소에서 마지막으로 받은 뒤),
+- 앱 UDP 사건 줄: `session id=… udp send_err to=… err="…" n=… total=…`(WriteToUDP 오류), `udp addr_change from=… to=… gap_ms=… n=…`(새 주소의 U_HELLO — 망 바뀜, gap_ms = 옛 주소에서 마지막으로 받은 뒤),
   `udp hello_reject from=… reason=token|short n=…`(토큰 값은 남기지 않는다), `udp stray from=… cur=… type=… n=…`(기억한 주소가 아닌 곳의 U_PING·NACK — U_HELLO 없이 주소가 바뀜),
   `udp read_err err="…" n=…`(세션 밖). `nack_miss_n` = NACK 한 프레임이 다시 보내기 기억(1초·256 프레임)에서 이미 빠졌다.
 - 시청자 대기열 넘침: `session id=… viewer_overflow kind=video|audio q_kb=… q_age_ms=… n=… drop_n=… skip_to_key_n=…`(시청자·대기열마다 첫 번과 10초에 한 줄,
@@ -268,8 +269,8 @@ AOSP 키보드가 앱 입력칸에서 함께 떠 화면을 가리기 때문이�
   - state: 실제 상태. `ime list -s` 에 `com.android.inputmethod.latin/.LatinIME` 줄이 있으면 on. 아직 못 봤거나 adb 가 실패하면 unknown.
   - want: 중계기가 지키는 상태(기본 off). by: want 를 마지막으로 바꾼 쪽(접두는 16진 4자리, 앱·웹 접두는 따로 센다). err: 마지막 일의 오류.
   - 보내는 때: attach OK·W_OK 바로 다음에 그 시청자에게 한 번(지금 기억한 값), want 를 맞추거나 바꾼 일이 끝날 때마다 ready 된 attach 시청자 모두에게.
-  - 받는 시청자: 앱은 **HELLO bit4** 가 선 것만(1.0.2~). 옛 앱(1.0.1 이하)은 OK 를 따로 감싼 버퍼로 읽어 OK 바로 뒤 틀을 잃고 틀 경계가 어긋날 수 있어
-    보내지 않는다(그 앱의 IME_SET 도 버린다). 웹은 WS 메시지 하나가 틀 하나라 늘 받는다.
+  - 받는 시청자: 앱은 **HELLO bit4** 가 선 것만 받고, 없으면 이 틀을 보내지 않는다
+    (그 앱의 IME_SET 도 버린다). 웹은 WS 메시지 하나가 틀 하나라 늘 받는다.
   - 칸 차례는 위 순서로 고정이다. 앞으로 칸을 끝에 더할 수 있으니 받는 쪽은 모르는 칸을 넘긴다.
   - 받는 쪽은 IME_STATE 를 받기 전(접속 전)에는 바꿀 수 없다고 알린다. 단추는 **want** 를 보인다(state 를 보이면 켜기가 실패했을 때 단추는 꺼짐·want 는 켬이라
     다시 눌러도 켬만 보내 되돌릴 수 없다). state 가 want 와 다르거나 unknown·err 가 있으면 그것을 따로 알린다. 누르면 IME_SET 을 보내고 "바꾸는 중" 으로 두었다가
@@ -281,9 +282,9 @@ AOSP 키보드가 앱 입력칸에서 함께 떠 화면을 가리기 때문이�
 - **뜻과 앞으로**: 사용자에게 보이는 뜻은 "Redroid 화면 키보드 보이기" 켬/끔이다. 끔일 때 다른 입력기(RemoteIme)를 켜 둘 자리는 중계기 `ime.go` 의 끔 명령 한 곳이다. 그때도 규약·파일 값(on|off)은 그대로 둔다.
 - **명령**(고정 글, 바뀌는 값 없음, adb `shell:` 짧은 연결, 5초): 보기 `ime list -s`, 켬 `ime enable com.android.inputmethod.latin/.LatinIME && ime set com.android.inputmethod.latin/.LatinIME`,
   끔 `ime disable com.android.inputmethod.latin/.LatinIME`. 일은 한 번에 하나씩, 바꾼 뒤 다시 본다.
-- **기억**: want 는 `STATE_DIR/ime`(이미지의 볼륨 `/state`)에 `on by=app:68f0` 꼴로 둔다. 없거나 틀리면 off. STATE_DIR 이 비면 기억하지 않는다.
-- 옛 앱(1.0.1 이하)·옛 웹은 모르는 type 을 버리므로 그대로 돈다.
-- 웹: 설정 칸 "Redroid 화면 키보드" 줄(PC·폰 같음), 스위치는 want. W_OK 뒤 IME_STATE 전·끊긴 뒤에는 막고, 누르면 다음 IME_STATE 까지 막는다(25초 넘으면 "답하지 않아요").
+- **기억**: want 는 `STATE_DIR/ime`(이미지의 볼륨 `/state`)에 `on by=app:1234` 꼴로 둔다. 없거나 틀리면 off. STATE_DIR 이 비면 기억하지 않는다.
+- 클라이언트는 모르는 type 을 버리므로, 이 기능을 쓰지 않는 클라이언트도 그대로 돈다.
+- 웹: 설정 칸 "화면 키보드 켜기" 줄(PC·폰 같음), 스위치는 want. W_OK 뒤 IME_STATE 전·끊긴 뒤에는 막고, 누르면 다음 IME_STATE 까지 막는다(25초 넘으면 "답하지 않아요").
   웹 로그 `Ui ime_set want= was_want= state=`, `Ime state= want= by= err=`, `Ime no_answer ms=`.
 - 로그: `ime start want= by= state_dir=`, `ime sync why=first|settings|capture_reset|exit want= was= now= result=ok|fail ms= err=`,
   `ime set want= by= was= now= result= ms= err=`, `ime save_fail|load_fail err=`.
@@ -316,9 +317,9 @@ AOSP 키보드가 앱 입력칸에서 함께 떠 화면을 가리기 때문이�
 | op | 이름 | 꼴 | 입력기 동작 |
 |---|---|---|---|
 | 1 | COMMIT | u32 len · UTF-8 | `commitText(t, 1)` |
-| 2 | COMPOSE | u32 len · UTF-8 | `setComposingText(t, 1)`(빈 글 = 조합 지우기). **sid 가 지금 칸과 다르면** 버리고 `finishComposingText`(로그 `compose_stale … stale_n`), password 칸이면 버린다. 0.2.0 이하 입력기는 버린다 |
+| 2 | COMPOSE | u32 len · UTF-8 | `setComposingText(t, 1)`(빈 글 = 조합 지우기). **sid 가 지금 칸과 다르면** 버리고 `finishComposingText`(로그 `compose_stale … stale_n`), password 칸이면 버린다 |
 | 3 | FINISH | – | `finishComposingText` |
-| 9 | HIDE | – | 입력기가 보이면 `requestHideSelf(0)`(입력기 0.3.0~). 클라이언트가 사용자 뜻으로 키보드를 닫았을 때(닫기 단추·폰 키보드 내리기) 보낸다: 실제 폰에서 키보드를 내린 것처럼 앱 입력창도 닫히거나(show=0) 다시 누르면 새 show 가 온다. 앱이 먼저 닫은 때·화면을 떠날 때는 보내지 않는다. 0.2.0 이하는 버린다 |
+| 9 | HIDE | – | 입력기가 보이면 `requestHideSelf(0)`(입력기 0.3.0~). 클라이언트가 사용자 뜻으로 키보드를 닫았을 때(닫기 단추·폰 키보드 내리기) 보낸다: 실제 폰에서 키보드를 내린 것처럼 앱 입력창도 닫히거나(show=0) 다시 누르면 새 show 가 온다. 앱이 먼저 닫은 때·화면을 떠날 때는 보내지 않는다 |
 | 4 | DELETE | u16 before · u16 after | 지우기 키(KEYCODE_DEL)를 before 번, 앞지우기(FORWARD_DEL)를 after 번 — 선택 영역도 입력칸이 알아서 지운다 |
 | 5 | KEY | u16 keycode · u32 meta | 누름·뗌 한 쌍(방향키·Tab·Home/End·PgUp/Dn) |
 | 6 | ACTION | – | Enter: 한 줄 칸이고 동작이 있으면 `performEditorAction`(채팅 칸 = DONE), 아니면 Enter 키(LatinIME 과 같은 규칙) |
@@ -355,9 +356,9 @@ AOSP 키보드가 앱 입력칸에서 함께 떠 화면을 가리기 때문이�
 | `wss://…/ws` | 조작(메인 스레드) | **WS 바이너리 메시지 하나 = TCP 틀 하나**(`type u8 · len u32 · payload`, 앱의 조작 연결과 같은 틀). 텍스트 메시지는 쓰지 않는다 |
 | `wss://…/ws/media` | 미디어(워커) | 첫 메시지는 ATTACH 틀(stream = 2 `WEB_MEDIA`). 그 뒤 중계기→브라우저 메시지 하나 = `채널 u8` + 내용 |
 
-두 길 모두 `WEB_ORIGINS` 에 적은 Origin(예: `https://relay.example.com`)만 받는다(다르면 HTTP 403, 교차 사이트 WebSocket 막기). 출발 주소는 `ALLOW_CIDR` 로 거른다.
+두 길 모두 `WEB_ORIGINS` 에 적은 Origin(예: `https://relay.example.com`, 개발용으로 `WEB_DEV_ORIGINS` 도)만 받는다(다르면 HTTP 403, 교차 사이트 WebSocket 막기). 출발 주소는 `ALLOW_CIDR` 로 거른다(리버스 프록시 뒤에서는 프록시의 주소, `X-Forwarded-For` 는 믿지 않는다).
 HTTP 입구는 중계기의 `HTTP_LISTEN`(기본 `0.0.0.0:27280`, 리버스 프록시만 부른다)이고 같은 곳에서 정적 파일(go:embed)과 `GET /api/health`
-(HEALTH_OK 와 같은 값의 JSON: `proto adb sessions adb_streams goroutines viewers shared`)도 낸다. 모든 답에 CSP·COOP·COEP·CORP 등 보안 헤더를 건다.
+(`ime_link` 를 뺀 HEALTH_OK 와 같은 값의 JSON: `proto adb sessions adb_streams goroutines viewers shared`)도 낸다. 모든 답에 CSP·COOP·COEP·CORP 등 보안 헤더를 건다.
 웹 접두는 앱 접두와 따로 센다: 웹 탭이 같은 수의 폰 앱 세션을 닫지 않는다(같은 접두 웹 탭끼리만 바꿔치기).
 
 ### 조작 길(`/ws`) 틀
@@ -440,7 +441,8 @@ W_OK:
 - 인증서: 중계기가 시작할 때 메모리에서 만든 ECDSA P-256 자체 서명(13일, 남은 기간 6일 아래면 새로). 디스크·로그에 남기지 않는다. 해시는 W_OK 로만 준다
   (리버스 프록시의 진짜 TLS 위라 자체 서명이라도 중간자 위험이 늘지 않는다).
 - CSP `connect-src` 에 `https://<웹 출처 이름>:<WT 포트>` 를 더한다.
-- 중계기 설정 `WT_LISTEN`(기본 `0.0.0.0:27201`, `off` 면 끔: W_OK 에 `wt` 가 없어 모든 브라우저가 `/ws/media`). 방화벽으로 27201/udp 를 VPN 대역에만 연다.
+- 중계기 설정 `WT_LISTEN`(기본 `0.0.0.0:27201`, `off` 면 끔: W_OK 에 `wt` 가 없어 모든 브라우저가 `/ws/media`). WT 는 리버스 프록시를 거치지 않는다: 브라우저가 페이지 출처에 적힌 호스트의 UDP 27201 에 바로 붙으므로,
+  그 이름이 중계기 호스트로 풀리고, 포트가 같은 번호로 열려 있고, 브라우저 주소가 `ALLOW_CIDR` 에 있어야 한다. 아니면 브라우저는 `/ws/media` 로 내려간다. 방화벽으로 27201/udp 를 LAN 이나 VPN 대역에만 연다.
 - 중계기 로그: `wt open from=…`, `wt hello ms=…`, `wt shard_max=… max_datagram=…`, `wt end secs=… pkts=… shard_max=… nack_n=… resent_n=… late_drop_n=… in_drop_n=…`,
   `reject wt from=… reason=origin|bad_query|no_session|token|cap|upgrade`, `wt cert new not_after=…`. STATS 는 `relay_mode=wt` 와 끝에 `wt_shard= wt_late_drop_n= wt_in_drop_n=`.
 
@@ -452,7 +454,7 @@ STATS 칸은 attach 시청자와 같다. 웹 쪽 `Stats` 줄은 앱 칸 이름�
 (`aud_pts_fill_ms` = 잃은 소리 자리에 채운 조용함, `aud_pts_jump_n` = 200ms 넘거나 거꾸로 뛴 pts 에 닻을 둔 수, 웹 로그 `Audio pts_jump n= gap_ms= level_ms= fill_ms=`).
 채우기는 WT 조립기가 '앞 패킷을 잃음' 을 알린 패킷에서만 한다(그 밖 10ms 넘는 뜀은 닻).
 
-웹 로그 꼴(앱 로그 규칙에 맞춤): 줄 머리는 `2026-01-02T15:04:05.000+09:00 <태그> …`(날짜·시간대). 올리는 묶음의 첫 줄은
+웹 로그 꼴(앱 로그 규칙에 맞춤): 줄 머리는 `2026-01-02T15:04:05.000+00:00 <태그> …`(날짜·시간대). 올리는 묶음의 첫 줄은
 `Log batch seq= lines= drop_n= tab= session=`(seq 는 탭마다 1부터 — 겹침·빠짐을 가른다). 첫 LOG_INFO 와 10분마다
 `Clock offset_ms= relay_rtt_ms= remote_ms=`(serverMs − 보낸 때의 중간). 페이지마다 `Page start <client> prefix= build=<커밋7>.<src 해시8> tab= epoch_ms=`,
 `Page env screen= dpr= win= cores= mem_gb= gpu= ua_full= coi= wt= adec= cstream=`. 연결마다 `Config why=connect fps= audio= sound= audio_gain= info= mode_pref= mode= ime_compose= wt_fail_age_s= query=`,
@@ -480,7 +482,7 @@ wt 면 브라우저 getStats 칸 `wt_rtt_ms= wt_rtt_var_ms= wt_min_rtt_ms= wt_pk
 | 0x22 | AUDIO | 중계기→앱 | 아래 |
 | 0x23 | NACK | 앱→중계기 | frame u32 · block u8 · n u8 · shard u16 × n (n=0 이면 그 블록의 데이터 샤드 모두) |
 | 0x24 | U_PING | 앱→중계기 | t u64. 1초마다(NAT·조용함 판단). 중계기는 U_PONG(0x25) 으로 그대로 돌려준다 |
-| 0x27 | AUDIO_PIECE | 중계기→앱 | 아래(0.5.1). 소리 코덱이 raw 일 때, 그리고 flac·opus 프레임이 1100B 를 넘을 때(0.6.0). 모르는 앱(0.5.0)은 버린다 |
+| 0x27 | AUDIO_PIECE | 중계기→앱 | 아래. 소리 코덱이 raw 일 때, 그리고 flac·opus 프레임이 1100B 를 넘을 때 |
 
 flags: bit0 키프레임(IDR NAL 이 있음, 중계기가 본다), bit1 설정 패킷(SPS·PPS), bit2 다시 보낸 것(NACK 응답).
 
@@ -517,16 +519,16 @@ flags: bit0 키프레임(IDR NAL 이 있음, 중계기가 본다), bit1 설정 �
 36 data[len] · prevData[prevLen]
 ```
 
-- 직전 프레임을 함께 실어 한 개짜리 손실은 다음 패킷이 메운다. 설정 패킷(AAC csd, flac·opus 설정 패킷)은 처음 3번(0·50·200ms, 같은 seq) 따로 보낸다.
-- AAC(코덱 0x00616163) 는 늘 AUDIO 다. raw 가 아닌 코덱은 바이트 하나 바뀌지 않았다(시험 벡터 `audio` 그대로).
+- 직전 프레임을 함께 실어 한 개짜리 손실은 다음 패킷이 메운다. 설정 패킷(flac·opus 설정 패킷)은 처음 3번(0·50·200ms, 같은 seq) 따로 보낸다.
+- AAC(코덱 0x00616163)는 지금 중계기가 만들지 않는다. `constants.json` 에는 시험 벡터 `audio` 를 위해 남겨 둔다.
 - flac·opus(0.6.0 attach, 중계기 부호기): 프레임(데이터)이 **1100B(`sizes.UDP_AUDIO_MAX`) 이하면 AUDIO**, 넘으면 AUDIO_PIECE(아래, raw 와 같은 조각·패리티 규칙)다.
   **두 꼴이 seq 하나를 함께 센다**(설정 패킷도 그 seq 하나를 쓴다): 받는 쪽은 AUDIO 와 AUDIO_PIECE 를 seq 차례로 섞어 한 스트림으로 푼다.
   AUDIO 의 prev 는 바로 앞 seq 프레임이 AUDIO 로 갔고, 둘을 실어도 패킷이 1232B(VIDEO 패킷 상한 32+1200)를 넘지 않을 때만 싣는다(넘으면 IP 조각이 난다).
   아니면 prevLen 0. Opus 128kbps 10ms 프레임은 160B 안팎이라 늘 AUDIO + prev, FLAC 은 소리가 있으면 2~4KB 라 AUDIO_PIECE, 무음·작은 소리면 AUDIO 다.
 - **설정 패킷의 seq**: 설정은 스트림 중간에도 올 수 있다(공유 서버 다시 띄움 등). 설정은 seq 하나를 쓰고(다시 보낸 둘은 같은 seq),
   보내는 쪽은 설정 바로 다음 AUDIO 에 설정 앞 프레임을 prev 로 싣지 않는다. 받는 쪽은 설정 seq 를 빠짐으로 세지 않고 그 seq 까지 받은 것으로 친다
-  (그 앞 빈틈만 잃음). 앱 0.6.4 까지는 둘 다 하지 않아 설정 앞 프레임을 한 번 더 냈다(중계기 `TestUDPAudioNoPrevAcrossConfig`, 앱
-  `midStreamConfigSeqIsNotLossNorDuplicate`). 웹은 소리를 넣을 때 같은 규칙을 따른다.
+  (그 앞 빈틈만 잃음). 시험: 중계기 `TestUDPAudioNoPrevAcrossConfig`, 앱
+  `midStreamConfigSeqIsNotLossNorDuplicate`. 웹도 같은 규칙을 따른다(`web/src/wt/assembler.ts`).
 
 ### AUDIO_PIECE (머리 32바이트 + 조각, 0.5.1)
 

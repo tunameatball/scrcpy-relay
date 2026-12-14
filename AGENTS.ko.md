@@ -11,7 +11,7 @@ scrcpy-relay 는 안드로이드 시스템(주로 Redroid)에 원격 접속하�
 - `relay/` — Go 중계기(`main.go` 에 모든 환경 변수가 있습니다). 웹 화면은 `relay/webui/dist` 에서 바이너리에 넣습니다.
 - `web/` — TypeScript 브라우저 화면, 실행 의존성 없음. `relay/webui/dist` 로 빌드됩니다.
 - `android/app` — Kotlin 보기 앱. `android/ime` — 기기 안 입력기(RemoteIme).
-- `protocol/` — 통신 규약(`PROTOCOL.md` 영어, [`PROTOCOL.ko.md`](protocol/PROTOCOL.ko.md) 한국어)과 세 언어가 함께 쓰는 시험 벡터.
+- `protocol/` — 통신 규약([`PROTOCOL.md`](protocol/PROTOCOL.md) 영어, [`PROTOCOL.ko.md`](protocol/PROTOCOL.ko.md) 한국어)과 세 언어가 함께 쓰는 시험 벡터.
 - `tools/test/` — 실제 중계기용 프로브. `compose.yaml` — 최소 Redroid + 중계기 예시.
 
 프로젝트를 고쳐 쓰려면(이름, 기본 주소, 화질, 소리, VPN, scrcpy 버전, 규약 칸)
@@ -19,12 +19,15 @@ scrcpy-relay 는 안드로이드 시스템(주로 Redroid)에 원격 접속하�
 
 ## 빌드와 시험
 
+필요한 것: Go 1.27 이상과 libFLAC + libopus(pkg-config), Node(이미지는 node 26), JDK 17 과 Android SDK.
+
 ```bash
-relay/scripts/fetch-scrcpy-server.sh        # downloads scrcpy-server and checks its SHA-256
-cd web && npm ci && npm run typecheck && npm test && npm run build
-cd relay && go vet ./... && go test ./...  # without libFLAC/libopus: add -tags noaudioenc
-cd android && ./gradlew testDebugUnitTest assembleDebug
-docker build -f relay/Dockerfile --target test .
+relay/scripts/fetch-scrcpy-server.sh        # scrcpy-server 를 받아 SHA-256 을 확인
+(cd web && npm ci && npm run typecheck && npm test && npm run build)
+(cd relay && go vet -tags nolibopusfile ./... && go test -tags nolibopusfile ./...)
+#   libFLAC/libopus 가 없으면: 대신 -tags noaudioenc (raw 소리만), go vet/test/build 모두 같음
+(cd android && ./gradlew testDebugUnitTest assembleDebug)
+docker build -f relay/Dockerfile --target test .   # go vet 과 go test -race 를 돌리는 유일한 빌드
 ```
 
 ## 알아 두면 좋은 것
@@ -32,11 +35,12 @@ docker build -f relay/Dockerfile --target test .
 - 규약은 세 번 구현되어 있습니다(Go `relay/internal/proto`, TypeScript `web/src/proto.ts`,
   Kotlin `android/app/.../relay/RelayProtocol.kt`). `protocol/` 의 공용 벡터 때문에 한쪽만 바꾸면
   다른 언어의 시험이 실패하므로, 함께 바꾸는 편이 좋습니다.
-- scrcpy-server 는 두 곳(`relay/scripts/fetch-scrcpy-server.sh`, `relay/internal/scrcpy/scrcpy.go`)에서
-  버전 하나와 SHA-256 으로 고정되어 있습니다. jar 는 내려받을 뿐 커밋하지 않습니다.
-- 보안 기본값은 일부러 닫혀 있습니다: 중계기에 사용자 인증이 없어서 `ALLOW_CIDR` 와 `WEB_ORIGINS` 는
+- scrcpy-server 는 `relay/scripts/fetch-scrcpy-server.sh` 와 `relay/internal/scrcpy/scrcpy.go` 에서
+  버전 하나(5.0.1)와 SHA-256 으로 고정되어 있습니다(앱의 `ScrcpyServer.kt` 도 버전을 적어 둠). jar 는 내려받을 뿐 커밋하지 않습니다.
+- 보안 기본값은 일부러 닫혀 있습니다: 중계기는 앱 포트에도 웹 입구에도 인증이 없어서 `ALLOW_CIDR` 와 `WEB_ORIGINS` 는
   기본으로 비어 있습니다(설정하기 전에는 모든 연결과 모든 브라우저를 거절). compose 예시는 포트를
-  모든 인터페이스에 열고, 누가 접속할 수 있는지는 `ALLOW_CIDR`(기본 비어 있음)가 정합니다. 진단 로그 올리기는 `LOG_UPLOAD=1` 이고 앱의 스위치가 켜져 있을 때만 됩니다.
+  모든 인터페이스에 열고, 누가 접속할 수 있는지는 `ALLOW_CIDR`(기본 비어 있음)가 정합니다. LAN 이나 VPN 안에서 쓰도록 만들었습니다(README "보안").
+  진단 로그는 `LOG_UPLOAD=1` 일 때만 저장합니다. 브라우저는 묶음을 늘 보내고, 앱은 스위치가 켜져 있을 때만 보냅니다.
 - 코드 주석과 로그 메시지는 대부분 한국어이고, 화면은 영어와 한국어입니다. 영어 식별자와 로그 키는
   바뀌지 않으며 grep 하기 좋습니다.
 - 서명 키는 저장소에 없습니다. `README.ko.md` 의 "서명" 을 보세요.

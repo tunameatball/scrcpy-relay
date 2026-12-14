@@ -1,9 +1,9 @@
 English | [한국어](PROTOCOL.ko.md)
 
-# Relay protocol (v1, 0.2.0 · attach and logs added in 0.6.0)
+# Relay protocol (v1)
 
 The agreement between the app (phone) or browser and the relay (`scrcpy-relay`). Addresses below are examples (192.0.2.10 for documentation, VPN range 10.0.0.0/24). The app code (`android/app/…/relay/`), the web client (`web/src/proto.ts`) and the relay (`relay/`) follow this document.
-Byte layouts are checked by the tests of both sides with the test vectors in [vectors.json](vectors.json) (written by the relay's `go test -run Vectors -update`).
+Byte layouts are checked by the tests of both sides with the test vectors in [vectors.json](vectors.json) (written by `go test ./internal/proto -run Vectors -update` in `relay/`).
 All integers are big-endian (same as scrcpy).
 
 > The source of truth for constants (frame types, flags, codec ids, limits, reason codes) is [constants.json](constants.json). The relay, app and web tests each check that they match those values.
@@ -15,17 +15,18 @@ All integers are big-endian (same as scrcpy).
 relay ──adb(same host)──────▶ Redroid adbd: check jar (push if needed) · run one shared scrcpy server (tunnel_forward=true)
 relay ──adb──────────────────▶ localabstract:scrcpy_<scid>  opened in the order video → (audio) → control
 app ──TCP 192.0.2.10:27200───▶ relay: HELLO (attach), control, notifications (one per session)
-browser ──HTTPS reverse proxy─▶ relay: /ws control, /ws/media or /wt media
+browser ──HTTPS reverse proxy─▶ relay: /ws control, /ws/media media
+browser ──UDP 27201 (direct)───▶ relay: /wt media (WebTransport, not through the proxy)
 relay ──▶ app  video/audio:  tcp-relay: separate TCP connections (ATTACH),  udp: UDP 27200
 ```
 
 - **The relay starts one shared scrcpy server, and every client attaches to it** (see "Shared server · attach" below). The app and the browser
-  never start a server and do not use adb. The jar (`scrcpy-server-v5.0.1`, sha256 `764eb6f7…bc536`,
-  the same file as in the app assets) is put into the relay binary (go:embed). When starting, if the `sha256sum` of Redroid `/data/local/tmp/scrcpy-server-v5.jar` differs
+  never start a server and do not use adb. The jar (`scrcpy-server-v5.0.1`, sha256 `764eb6f7…bc536`)
+  is put into the relay binary (go:embed). When starting, if the `sha256sum` of Redroid `/data/local/tmp/scrcpy-server-v5.jar` differs
   or the file is missing, it is uploaded with adb `sync:` SEND. The server is started with adb `shell,v2,raw:` so that stdout, stderr and the exit code are read separately.
   The relay also kills that server (see "Hub" below).
-- The relay does not do adb authentication (Redroid `ro.adb.secure=0`). It uses only CNXN, OPEN, WRTE, OKAY and CLSE. The services it opens are
-  `localabstract:scrcpy_<scid>`, `shell:` (killing the server), `shell,v2,raw:` (jar check, starting the server, log files) and `sync:` (uploading the jar and logs);
+- The relay does not do adb authentication (the device's adbd must not require it: `ro.adb.secure=0`, as in Redroid). It uses only CNXN, OPEN, WRTE, OKAY and CLSE. The services it opens are
+  `localabstract:scrcpy_<scid>`, `localabstract:rv-ime` (RemoteIme), `shell:` (killing servers, on-screen keyboard commands), `shell,v2,raw:` (jar check, starting the server, log files) and `sync:` (uploading the jar and logs);
   every shell command is built from fixed templates inside the relay (the only varying values are a checked scid, allowlisted settings, the log prefix, names and numbers).
 - Incoming connections are accepted only from `ALLOW_CIDR` (no default: if it is empty, everything is refused and only HEALTH from loopback is answered).
 
@@ -40,10 +41,10 @@ The first message of a TCP connection and every message of the control connectio
 | 0x03 | ERR | relay→app | reason (UTF-8). The connection is closed after it |
 | 0x04 | ATTACH | app→relay (new connection) | session u32 · token u32 · stream u8(0 video, 1 audio) |
 | 0x05 | HEALTH | anyone→relay | none. The reply is HEALTH_OK |
-| 0x06 | HEALTH_OK | relay→ | `proto=1 adb=ok\|unreachable sessions=N adb_streams=N goroutines=N` (the relay status line on the app's first screen looks at proto and adb. A 0.2.0 relay has no proto or adb) |
+| 0x06 | HEALTH_OK | relay→ | `proto=1 adb=ok\|unreachable sessions=N adb_streams=N goroutines=N viewers=N shared=up\|down\|starting ime_link=up\|down` (the relay status line on the app's first screen looks at proto and adb) |
 | 0x07 · 0x08 | W_HELLO · W_OK | web | JSON greeting and reply of the web control path (see "Web" below) |
 | 0x10 | CTRL | both | bytes of the scrcpy control socket as is (app→device: control messages, device→app: device messages) |
-| 0x11 | PING | app→relay | t u64 (app time in ms). Every second. If nothing arrives for 15 seconds, the relay closes the session |
+| 0x11 | PING | app→relay | t u64 (app time in ms). Every second. If nothing arrives for 15 seconds (`IDLE_S`), the relay closes the session |
 | 0x12 | PONG | relay→app | the t of the PING as is |
 | 0x13 | STATS | relay→app | one `k=v …` line (every 5 seconds). Appended after the app's Stats line |
 | 0x14 · 0x15 | W_LOG · EVENT | web | web log batch, relay notification (reserved, see "Web" below) |
@@ -67,7 +68,7 @@ Order:
 ## Shared server · attach (0.6.0)
 
 **There is always exactly one scrcpy server inside Redroid.** The relay starts and kills that server,
-and distributes video and audio to all attached viewers (app and web). App 0.6.0 does not use adb and connects only to the relay (udp or tcp-relay, no direct connection).
+and distributes video and audio to all attached viewers (app and web). The app does not use adb and connects only to the relay (udp or tcp-relay, no direct connection).
 
 ```
 Redroid ─ 1 scrcpy server (scid 0x7fffXXXX) ─adb→ relay Hub ─┬→ viewer (app udp / tcp-relay)
@@ -80,9 +81,9 @@ HELLO flags **bit2 = attach** is required: the viewer attaches to the Hub (a HEL
 
 | offset | field | meaning |
 |---|---|---|
-| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | the current layout. flags: bit0 receive audio, bit1 udp, **bit2 attach**, **bit3 apply settings**, **bit4 receive IME_STATE** (1.0.3, see "On-screen keyboard" below), **bit5 remote input method path** (see "Remote input method" below) |
+| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | the current layout. flags: bit0 receive audio, bit1 udp, **bit2 attach**, **bit3 apply settings**, **bit4 receive IME_STATE** (see "On-screen keyboard" below), **bit5 remote input method path** (see "Remote input method" below) |
 | 12 | maxFps u8 | 30 or 60 (server setting) |
-| 13 | audioCodec u8 | **the audio format this viewer will receive** (not a server setting): 1 raw, 2 flac, 3 opus. 0 (the old aac slot) is treated as raw. 4 or higher is ERR `bad_settings` |
+| 13 | audioCodec u8 | **the audio format this viewer will receive** (not a server setting): 1 raw, 2 flac, 3 opus. 0 is treated as raw. 4 or higher is ERR `bad_settings` |
 | 14 | maxSize u16 | 0 = original size (for web; the app: 0) · 1280 · 960 (server setting) |
 
 - The server settings are the two values maxFps and maxSize. If there is no server, it is started with these values (outside the allowlist: ERR `bad_settings`).
@@ -129,7 +130,7 @@ then one packet per frame (header 12B: pts µs · size). Late-joining viewers al
 
 | what | rule |
 |---|---|
-| Server ownership | Started when the first attach arrives (jar sha256 check and push if needed, fixed command, the same arguments as the app's `ScrcpyServer.command`). When the last viewer leaves, it is killed after **60 seconds (`SharedIdle`)** (if someone reattaches in between, it keeps being used). scid is `0x7fff<<16 | random` (viewer prefixes are 0~0x7ffe, so they never match it) |
+| Server ownership | Started when the first attach arrives (jar sha256 check and push if needed, fixed command: `startTemplate` in `relay/internal/scrcpy/scrcpy.go`). When the last viewer leaves, it is killed after **60 seconds (`SharedIdle`)** (if someone reattaches in between, it keeps being used). scid is `0x7fff<<16 | random` (viewer prefixes are 0~0x7ffe, so they never match it) |
 | Server output | Every line is logged. On `Video capture reset`, `DisplayMonitor: A -> B`(A≠B) or server exit, the server is restarted. Viewer connections are kept, and the packets of the new server (new session meta, config, key frame) are sent on in the same stream |
 | Late-joining viewers | Sent first: the last session meta, the last config packet (SPS/PPS), **everything from the last key frame until now (GOP, cap 8MB — about twice 8~11.5Mbps × key interval 2.5 s)**. For audio only the codec and (if that format has one) the config packet are sent first |
 | Per-viewer queues | Each viewer is sent to separately (transport, pace, NACK, FEC). When a queue's live packets exceed **2 seconds or 4MB** (the GOP put in first on attach is not counted), only that viewer skips video until the next key frame (`skip_to_key_n`), and for audio the overflow is dropped. Other viewers are not blocked |
@@ -164,7 +165,7 @@ Relay implementation details (relay/internal/hub):
 Optional feature: the relay accepts it only when `LOG_UPLOAD=1`; otherwise (default) it sends `ERR "log upload disabled"` on the first LOG_* frame and closes. The app also only sends when it is enabled in its settings.
 Web `W_LOG` only gets a `LOG_INFO size=0` reply from a relay with upload turned off (the batch is discarded).
 
-The relay takes over the `viewer-logs/<prefix>/` writes the app used to do over adb. Server analysis tools read the same files as is. Open a connection, send the frames below in turn and
+The relay writes the files into `viewer-logs/<prefix>/` inside the device. Open a connection, send the frames below in turn and
 wait for each reply. Close when done.
 
 | type | name | direction | payload |
@@ -185,14 +186,14 @@ Relay implementation details (relay/internal/logup, 0.6.0):
 
 - A connection whose first frame is LOG_* is a log connection. If no next frame arrives within 30 seconds after a reply was sent, it is closed. **On error, ERR is sent and the connection is closed** (TCP frame rule) —
   the app starts again from STAT on a new connection. ERR reasons: `bad_frame` (unknown layout, too short, PUT data over 512KiB, COMMIT mode 2 or higher), `bad_prefix` (over 0x7ffe),
-  `bad_name`, `bad_line` (empty line, over 512B, not UTF-8, CR/LF/NUL), `mismatch <size>`, `no_part` (no `.part` to COMMIT), `too_big`,
+  `bad_name`, `bad_line` (empty line, over 512B, not UTF-8, CR/LF/NUL), `mismatch <size>`, `no_part` (no `.part` to COMMIT), `exists` (COMMIT mode 0 onto an existing name with a different size), `too_big`,
   `adb_unreachable`, `adb_fail` (shell or sync failure).
 - name: from the allowlist above, closed segments must **start with an alphanumeric character** (starting with `.` or `-` would make a hidden name or a shell option, so it is blocked). Names containing `..` are also blocked.
   STAT, PUT and COMMIT all do the same check. A `.part` name cannot be written directly.
 - LOG_STAT: size = name size (−1 if missing), dirTotal = total of all files in the prefix folder (including `.part`).
 - LOG_PUT: if offset is 0, `.part` is written anew with data. If offset equals the `.part` size it is appended; if it is smaller, `.part` is truncated to offset and then appended (so a resend whose reply was lost gives
   the same result). If it is larger, ERR `mismatch <.part size, -1 if missing>`. If after writing the size would exceed 32MB or the folder total would exceed 256MB, nothing is written and `too_big`.
-- LOG_COMMIT mode 0: move `.part` to name (overwriting it if it exists). mode 1: if name does not exist, its size is taken as 0. If the size is not expect, `.part` is deleted and
+- LOG_COMMIT mode 0: move `.part` to name. Only `active.log.gz` and `meta.txt` are overwritten; for any other existing name, the same size means a resend (`.part` is removed, OK), otherwise ERR `exists`. mode 1: if name does not exist, its size is taken as 0. If the size is not expect, `.part` is deleted and
   ERR `mismatch <name size, -1 if missing>`; if it matches, `.part` is appended to name and deleted. If the size after appending would exceed 32MB, `too_big` (`.part` is kept).
 - LOG_MARK: appends line + "\n" to marks.log. Reply size = marks.log size.
 - Method: bytes sent by the app (data, line) are never put into shell commands. They are uploaded with adb `sync:` to `<path>.in` (a temporary file of the relay) and then appended with the fixed template
@@ -210,7 +211,7 @@ Relay implementation details (relay/internal/logup, 0.6.0):
 - Audio fields at the end of STATS: `aud_codec=raw|flac|opus|off aud_enc_us_avg=N aud_enc_us_max=N aud_enc_kbps=N`. The format this viewer receives (off when audio is off),
   the average and maximum time spent encoding per raw block (21.33ms) since the last STATS (µs; viewers sharing one encoder see the same value; 0 for raw),
   and the kbps of the received audio data (excluding scrcpy header and UDP header) (around 1536 for raw).
-- The relay's 1-minute `stats` log line gains `viewers=N shared=up|down gop_overflow_n=N` (for tools that read the logs).
+- The relay's 1-minute `stats` log line gains `viewers=N shared=up|down gop_overflow_n=N`.
   While audio encoders are running, ` enc_<flac|opus>_cpu_pct=N.NN enc_<flac|opus>_viewers=N` is appended per format (time spent encoding / the last 1 minute, in % of one core. If there is none, the field is absent too).
 - Shared server log lines: `shared start scid=… fps=… audio_codec=… ms=…`, `shared restart why=capture_reset|settings|exit`, `shared stop why=idle idle_s=60`.
 - Session lines (every session is attach): start `session start id=… prefix=… scid=00000000 mode=udp|tcp audio=… from=… attach=1 fps=60 max_size=0 audio_want=raw|flac|opus apply=true|false`,
@@ -222,11 +223,11 @@ Relay implementation details (relay/internal/logup, 0.6.0):
 
 #### Relay logs
 
-The fields and order of old lines are kept as they are; things were only appended at the end (for tools that read the logs). Frequent event lines are folded into the first occurrence plus one line per 10 seconds after it, with the count in between in `n=`.
+Fields are only appended at the end of existing lines; their order does not change. Frequent event lines are folded into the first occurrence plus one line per 10 seconds after it, with the count in between in `n=`.
 
-- Line prefix: `2026-12-12T15:36:13.431+09:00 ` (date, milliseconds, time zone; previously `2026/12/12 06:36:45.466963` with no UTC indication). The time zone comes from compose `TZ=Asia/Seoul`
-  (it is a scratch image, so time/tzdata is built into the binary. Without TZ, `+00:00`). Logs are kept in the host journal through compose `logging: journald` (tag `scrcpy-relay`)
-  — even when a deployment recreates the container, view them with `journalctl -t scrcpy-relay`.
+- Line prefix: `2026-12-12T15:36:13.431+00:00 ` (date, milliseconds, time zone). The time zone comes from the `TZ` environment variable
+  (compose default `UTC`; it is a scratch image, so time/tzdata is built into the binary. Without TZ, `+00:00`). Logs go to the container's stdout/stderr
+  — view them with `docker compose logs relay`.
 - End of the 1-minute `stats` line (the last 1-minute window): ` src_fps=… src_kbps=… src_gap_n=… src_gap_max_ms=… src_arr_max_ms=… src_big_n=… key_n=… key_int_max_ms=… udp_in_unknown_n=… udp_in_bad_n=… ctrl_drop_n=…`.
   `src_*` is the video source of the shared server: `src_gap_n` = number of pts gaps over 100ms (same definition as web Stats `src_gap_n` — when the screen does not change, scrcpy re-emits the previous frame every 100ms),
   `src_gap_max_ms` = largest pts gap, `src_arr_max_ms` = largest arrival gap as read by the relay from adb (if pts gaps are small but only this is large, the delay was not in the encoder but in adb or in front of the relay),
@@ -240,11 +241,11 @@ The fields and order of old lines are kept as they are; things were only appende
   udp_send_err_n=… udp_stray_n=… ctrl_n=…`, for attach followed by ` drop_n=… skip_to_key_n=… q_v_max_kb=… q_a_max_kb=… viewers=… src_fps=… …(same fields as src_* above, while this viewer is receiving)`.
   All are deltas or maxima since the last line (do not confuse them with `relay_nack_n` and `relay_resent_n` in STATS, which are cumulative). `q_*_max_kb` = the largest size of the viewer queue (live packets).
   `pace_wait_ms` = total time slept for app UDP pacing (PACE_MBPS). For web, `mode` is the current media path (ws or wt).
-- End line: `age_max_ms` and `unsent_max` are now the **maximum over the whole session** (previously the value of the last 5-second window). The UDP path also measures age (from reading from adb until all shards are sent; previously always 0).
+- End line: `age_max_ms` and `unsent_max` are the **maximum over the whole session**. The UDP path also measures age (from reading from adb until all shards are sent).
   At the end ` prefix=… ctrl_err=-|"…" idle_ms=… last_ctrl_ms=… last_udp_ms=… ctrl_n=… nack_miss_n=… nack_bad_n=… pace_wait_ms=… udp_send_err_n=… udp_stray_n=… udp_hello_bad_n=… udp_addr_change_n=… ime_edit_n=… ime_edit_drop_n=…`,
   for attach followed by ` src_fps=… …` (over the whole time attached). `reason=app_closed` stays as is and the actual reason is `ctrl_err` (read error of the control path: `"EOF"`, `"…connection reset by peer"`,
   for web a text containing the WS close code). `idle_ms`, `last_ctrl_ms`, `last_udp_ms` = ms at the end since anything, a control path frame (including PING), or app UDP was last received (-1 = never received). `ctrl_n` counts only CTRL frames.
-- App UDP event lines: `session id=… udp send_err to=… err="…" n=… total=…` (WriteToUDP error, previously discarded), `udp addr_change from=… to=… gap_ms=… n=…` (U_HELLO from a new address — network change; gap_ms = time since the last packet from the old address),
+- App UDP event lines: `session id=… udp send_err to=… err="…" n=… total=…` (WriteToUDP error), `udp addr_change from=… to=… gap_ms=… n=…` (U_HELLO from a new address — network change; gap_ms = time since the last packet from the old address),
   `udp hello_reject from=… reason=token|short n=…` (the token value is not logged), `udp stray from=… cur=… type=… n=…` (U_PING or NACK from somewhere other than the remembered address — the address changed without U_HELLO),
   `udp read_err err="…" n=…` (outside any session). `nack_miss_n` = the NACKed frame had already left the resend cache (1 second, 256 frames).
 - Viewer queue overflow: `session id=… viewer_overflow kind=video|audio q_kb=… q_age_ms=… n=… drop_n=… skip_to_key_n=…` (per viewer and queue, the first time and then one line per 10 seconds;
@@ -268,8 +269,8 @@ AOSP keyboard inside Redroid also pops up in the app's input field and covers th
   - state: the actual state. on if `ime list -s` contains a `com.android.inputmethod.latin/.LatinIME` line. unknown if it has not been checked yet or adb fails.
   - want: the state the relay maintains (default off). by: the side that last changed want (the prefix as 4 hex digits; app and web prefixes are counted separately). err: the error of the last job.
   - When it is sent: once to that viewer right after attach OK or W_OK (the value remembered now), and to every ready attach viewer whenever a job that enforces or changes want finishes.
-  - Receiving viewers: apps only if **HELLO bit4** is set (1.0.2~). Old apps (1.0.1 or earlier) read OK through a separately wrapped buffer, so they could lose the frame right after OK and get the frame boundaries out of sync;
-    therefore it is not sent to them (the IME_SET of such an app is dropped too). The web always receives it, since one WS message is one frame.
+  - Receiving viewers: apps only if **HELLO bit4** is set; without it the frame is not sent
+    (and the IME_SET of such an app is dropped). The web always receives it, since one WS message is one frame.
   - The field order is fixed as above. Fields may be appended at the end in the future, so receivers skip unknown fields.
   - Before receiving IME_STATE (before connecting), the receiver shows that it cannot be changed. The button shows **want** (if it showed state, when turning on failed the button would be off while want is on,
     so pressing it again would only send on and it could not be reverted). If state differs from want, or is unknown, or there is an err, that is shown separately. On press it sends IME_SET, shows "changing"
@@ -281,9 +282,9 @@ AOSP keyboard inside Redroid also pops up in the app's input field and covers th
 - **Meaning and the future**: the meaning shown to users is "show Redroid on-screen keyboard" on/off. The one place to keep another input method (RemoteIme) enabled while it is off is the off command in the relay's `ime.go`. Even then the protocol and file values (on|off) stay the same.
 - **Commands** (fixed text, no varying values, short adb `shell:` connection, 5 seconds): check `ime list -s`, on `ime enable com.android.inputmethod.latin/.LatinIME && ime set com.android.inputmethod.latin/.LatinIME`,
   off `ime disable com.android.inputmethod.latin/.LatinIME`. One job at a time; it checks again after changing.
-- **Persistence**: want is stored in `STATE_DIR/ime` (the image's volume `/state`) in the form `on by=app:68f0`. If it is missing or invalid, off. If STATE_DIR is empty, nothing is remembered.
-- Old apps (1.0.1 or earlier) and old web clients drop unknown types, so they keep working.
-- Web: a "Redroid on-screen keyboard" row in the settings (same on PC and phone); the switch shows want. It is disabled after W_OK until IME_STATE and after disconnecting, and after a press until the next IME_STATE (after more than 25 seconds, "not responding").
+- **Persistence**: want is stored in `STATE_DIR/ime` (the image's volume `/state`) in the form `on by=app:1234`. If it is missing or invalid, off. If STATE_DIR is empty, nothing is remembered.
+- Clients drop unknown frame types, so a client that does not use this feature keeps working.
+- Web: an "On-screen keyboard" row in the settings (same on PC and phone); the switch shows want. It is disabled after W_OK until IME_STATE and after disconnecting, and after a press until the next IME_STATE (after more than 25 seconds, "not responding").
   Web logs `Ui ime_set want= was_want= state=`, `Ime state= want= by= err=`, `Ime no_answer ms=`.
 - Logs: `ime start want= by= state_dir=`, `ime sync why=first|settings|capture_reset|exit want= was= now= result=ok|fail ms= err=`,
   `ime set want= by= was= now= result= ms= err=`, `ime save_fail|load_fail err=`.
@@ -316,9 +317,9 @@ into the current input field. Feature steps (referred to below by number): ⓪ s
 | op | name | layout | input method action |
 |---|---|---|---|
 | 1 | COMMIT | u32 len · UTF-8 | `commitText(t, 1)` |
-| 2 | COMPOSE | u32 len · UTF-8 | `setComposingText(t, 1)` (empty text = clear the composition). **If sid differs from the current field**, it is dropped and `finishComposingText` (log `compose_stale … stale_n`); dropped for password fields. Input methods 0.2.0 or earlier drop it |
+| 2 | COMPOSE | u32 len · UTF-8 | `setComposingText(t, 1)` (empty text = clear the composition). **If sid differs from the current field**, it is dropped and `finishComposingText` (log `compose_stale … stale_n`); dropped for password fields |
 | 3 | FINISH | – | `finishComposingText` |
-| 9 | HIDE | – | If the input method is visible, `requestHideSelf(0)` (input method 0.3.0~). Sent when the client closed the keyboard by the user's intent (close button, lowering the phone keyboard): as when the keyboard is lowered on a real phone, the app's input window either closes too (show=0) or a new show arrives when it is tapped again. Not sent when the app closed it first or when leaving the screen. 0.2.0 or earlier drop it |
+| 9 | HIDE | – | If the input method is visible, `requestHideSelf(0)` (input method 0.3.0~). Sent when the client closed the keyboard by the user's intent (close button, lowering the phone keyboard): as when the keyboard is lowered on a real phone, the app's input window either closes too (show=0) or a new show arrives when it is tapped again. Not sent when the app closed it first or when leaving the screen |
 | 4 | DELETE | u16 before · u16 after | the delete key (KEYCODE_DEL) before times, forward delete (FORWARD_DEL) after times — the input field takes care of deleting a selection too |
 | 5 | KEY | u16 keycode · u32 meta | one down/up pair (arrow keys, Tab, Home/End, PgUp/Dn) |
 | 6 | ACTION | – | Enter: if it is a single-line field with an action, `performEditorAction` (chat field = DONE), otherwise the Enter key (same rule as LatinIME) |
@@ -355,9 +356,9 @@ server). Constants are `tcp` (W_*, EVENT), `attach_stream` and `web_channel` in 
 | `wss://…/ws` | control (main thread) | **one WS binary message = one TCP frame** (`type u8 · len u32 · payload`, the same frame as the app's control connection). Text messages are not used |
 | `wss://…/ws/media` | media (worker) | The first message is an ATTACH frame (stream = 2 `WEB_MEDIA`). After that, one relay→browser message = `channel u8` + content |
 
-Both paths accept only the Origins listed in `WEB_ORIGINS` (e.g. `https://relay.example.com`) (otherwise HTTP 403, blocking cross-site WebSocket). Source addresses are filtered with `ALLOW_CIDR`.
+Both paths accept only the Origins listed in `WEB_ORIGINS` (e.g. `https://relay.example.com`; plus `WEB_DEV_ORIGINS` for development) (otherwise HTTP 403, blocking cross-site WebSocket). Source addresses are filtered with `ALLOW_CIDR` (behind a reverse proxy this is the proxy's address; `X-Forwarded-For` is not trusted).
 The HTTP entry is the relay's `HTTP_LISTEN` (default `0.0.0.0:27280`, called only by the reverse proxy), and the same place also serves the static files (go:embed) and `GET /api/health`
-(JSON with the same values as HEALTH_OK: `proto adb sessions adb_streams goroutines viewers shared`). Every response carries security headers such as CSP, COOP, COEP and CORP.
+(JSON with the same values as HEALTH_OK except `ime_link`: `proto adb sessions adb_streams goroutines viewers shared`). Every response carries security headers such as CSP, COOP, COEP and CORP.
 Web prefixes are counted separately from app prefixes: a web tab does not close a phone app session with the same number (replacement only among web tabs with the same prefix).
 
 ### Control path (`/ws`) frames
@@ -440,7 +441,8 @@ Control and logs stay on `/ws` as now.
 - Certificate: an ECDSA P-256 self-signed certificate made in memory when the relay starts (13 days; renewed when less than 6 days remain). It is never written to disk or logs. The hash is given only through W_OK
   (it rides on top of the reverse proxy's real TLS, so even though it is self-signed the man-in-the-middle risk does not increase).
 - `https://<web origin host>:<WT port>` is added to CSP `connect-src`.
-- Relay setting `WT_LISTEN` (default `0.0.0.0:27201`; `off` disables it: W_OK has no `wt`, so every browser uses `/ws/media`). Open 27201/udp only to the VPN range with a firewall.
+- Relay setting `WT_LISTEN` (default `0.0.0.0:27201`; `off` disables it: W_OK has no `wt`, so every browser uses `/ws/media`). WT does not go through the reverse proxy: the browser connects directly to UDP 27201 on the host named in the page's origin,
+  so that name must resolve to the relay host, the port must be published with the same number and the browser's address must be in `ALLOW_CIDR`; otherwise the browser falls back to `/ws/media`. Open 27201/udp only to your LAN or VPN range with a firewall.
 - Relay logs: `wt open from=…`, `wt hello ms=…`, `wt shard_max=… max_datagram=…`, `wt end secs=… pkts=… shard_max=… nack_n=… resent_n=… late_drop_n=… in_drop_n=…`,
   `reject wt from=… reason=origin|bad_query|no_session|token|cap|upgrade`, `wt cert new not_after=…`. STATS has `relay_mode=wt` and at the end `wt_shard= wt_late_drop_n= wt_in_drop_n=`.
 
@@ -452,7 +454,7 @@ web logs `Media wt_ready ms= max_datagram=`, `wt_up ms=`, `wt_fallback why=wt_ti
 (`aud_pts_fill_ms` = silence filled in where audio was lost, `aud_pts_jump_n` = number of times it re-anchored on a pts that jumped by more than 200ms or backwards, web log `Audio pts_jump n= gap_ms= level_ms= fill_ms=`).
 Filling is done only on packets for which the WT assembler reported 'previous packet lost' (other jumps over 10ms are re-anchored).
 
-Web log format (aligned with the app log rules): the line prefix is `2026-01-02T15:04:05.000+09:00 <tag> …` (date, time zone). The first line of an uploaded batch is
+Web log format (aligned with the app log rules): the line prefix is `2026-01-02T15:04:05.000+00:00 <tag> …` (date, time zone). The first line of an uploaded batch is
 `Log batch seq= lines= drop_n= tab= session=` (seq starts from 1 per tab — tells overlaps from gaps). On the first LOG_INFO and every 10 minutes
 `Clock offset_ms= relay_rtt_ms= remote_ms=` (serverMs − the midpoint of when it was sent). Per page `Page start <client> prefix= build=<commit7>.<src hash8> tab= epoch_ms=`,
 `Page env screen= dpr= win= cores= mem_gb= gpu= ua_full= coi= wt= adec= cstream=`. Per connection `Config why=connect fps= audio= sound= audio_gain= info= mode_pref= mode= ime_compose= wt_fail_age_s= query=`,
@@ -480,7 +482,7 @@ Common 8-byte header: `ver u8(=1) | type u8 | flags u16 | session u32`. What fol
 | 0x22 | AUDIO | relay→app | below |
 | 0x23 | NACK | app→relay | frame u32 · block u8 · n u8 · shard u16 × n (n=0 means all data shards of that block) |
 | 0x24 | U_PING | app→relay | t u64. Every second (for NAT and detecting silence). The relay returns it as is with U_PONG (0x25) |
-| 0x27 | AUDIO_PIECE | relay→app | below (0.5.1). When the audio codec is raw, and when a flac or opus frame exceeds 1100B (0.6.0). Apps that do not know it (0.5.0) drop it |
+| 0x27 | AUDIO_PIECE | relay→app | below. When the audio codec is raw, and when a flac or opus frame exceeds 1100B |
 
 flags: bit0 key frame (contains an IDR NAL; the relay checks), bit1 config packet (SPS, PPS), bit2 resent (NACK response).
 
@@ -517,16 +519,16 @@ flags: bit0 key frame (contains an IDR NAL; the relay checks), bit1 config packe
 36 data[len] · prevData[prevLen]
 ```
 
-- The previous frame is carried along, so a single loss is filled in by the next packet. Config packets (AAC csd, flac and opus config packets) are sent separately the first 3 times (0, 50, 200ms, same seq).
-- AAC (codec 0x00616163) is always AUDIO. For codecs other than raw, not a single byte changed (test vector `audio` as is).
+- The previous frame is carried along, so a single loss is filled in by the next packet. Config packets (flac and opus config packets) are sent separately the first 3 times (0, 50, 200ms, same seq).
+- AAC (codec 0x00616163) is not produced by the current relay; it is kept in `constants.json` for the test vector `audio`.
 - flac, opus (0.6.0 attach, relay encoder): if the frame (data) is **1100B (`sizes.UDP_AUDIO_MAX`) or less, AUDIO**, otherwise AUDIO_PIECE (below, same piece and parity rules as raw).
   **The two layouts share one seq counter** (config packets also use that same seq): the receiver merges AUDIO and AUDIO_PIECE in seq order and decodes them as one stream.
   The prev of AUDIO is carried only when the frame with the immediately preceding seq went as AUDIO and carrying both does not make the packet exceed 1232B (VIDEO packet cap 32+1200) (exceeding it causes IP fragmentation).
   Otherwise prevLen 0. Opus 128kbps 10ms frames are around 160B, so always AUDIO + prev; FLAC is 2~4KB when there is sound, so AUDIO_PIECE, and AUDIO when silent or quiet.
 - **seq of config packets**: config can also arrive mid-stream (shared server restart, etc.). A config uses one seq (the two resends have the same seq),
   and the sender does not carry the frame before the config as prev in the AUDIO right after the config. The receiver does not count the config seq as missing and treats everything up to that seq as received
-  (only the gap before it is lost). Up to app 0.6.4 neither side did this, so the frame before the config was output once more (relay `TestUDPAudioNoPrevAcrossConfig`, app
-  `midStreamConfigSeqIsNotLossNorDuplicate`). The web follows the same rule when it adds audio.
+  (only the gap before it is lost). Tests: relay `TestUDPAudioNoPrevAcrossConfig`, app
+  `midStreamConfigSeqIsNotLossNorDuplicate`. The web client follows the same rule (`web/src/wt/assembler.ts`).
 
 ### AUDIO_PIECE (32-byte header + piece, 0.5.1)
 
