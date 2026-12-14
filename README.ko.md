@@ -136,7 +136,7 @@ scrcpy GitHub 릴리스에서 `scrcpy-server-v5.0.1` 을 받고, 바이너리에
 # 중계기: Go 1.27 이상, Node(이미지는 node 26), 소리 부호기용 libFLAC + libopus(pkg-config)
 relay/scripts/fetch-scrcpy-server.sh          # scrcpy-server v5.0.1 을 받아 확인
 (cd web && npm ci && npm run build)            # 웹 화면을 relay/webui/dist 로 빌드
-(cd relay && go test -tags nolibopusfile ./... && go build -tags nolibopusfile -o scrcpy-relay .)
+(cd relay && go test -tags nolibopusfile ./... && go build -tags nolibopusfile -ldflags "-X main.version=$(cat ../VERSION)" -o scrcpy-relay .)
 #   libFLAC/libopus 가 없으면: 대신 -tags noaudioenc (raw 소리만), go vet/test/build 모두 같음
 
 # 안드로이드 앱과 입력기(JDK 17 과 Android SDK 필요)
@@ -167,6 +167,15 @@ EOF
 `android/signing/` 은 git 이 무시합니다. 아니면 `SCRCPY_RELAY_KEYSTORE`, `SCRCPY_RELAY_KEYSTORE_PASSWORD`,
 `SCRCPY_RELAY_KEY_ALIAS`, `SCRCPY_RELAY_KEY_PASSWORD` 를 설정하세요(`android/signing.gradle.kts` 참고).
 앱의 기본 서버 주소는 `./gradlew assembleRelease -PdefaultRelayHost=relay.example.org` 로 넣어 둘 수 있습니다.
+
+### 판 번호
+
+저장소 전체가 판 번호 하나([유의적 버전](https://semver.org/lang/ko/))를 쓰고, 맨 위 `VERSION` 파일에 둡니다.
+바뀐 것은 [CHANGELOG.ko.md](CHANGELOG.ko.md) 에 적습니다. 공개판은 `vX.Y.Z` 로 태그합니다. 실행 파일·이미지·APK 는
+올리지 않습니다: 위처럼 직접 빌드하세요. 중계기는 빌드 때 번호를 받고(`-X main.version`, Dockerfile 이 해 줌) 시작할 때
+찍습니다(`start version=`). 웹 빌드 표시는 `<판>+<커밋>.<해시>` 이고, 앱과 입력기는 Gradle 에서 읽으며
+`versionCode = major*10000 + minor*100 + patch`(0.1.0 → 100)입니다. 판 코드는 0.1.0 에서 새로 시작하므로, 이 코드의
+옛 빌드로 깐 앱이 더 높은 코드를 가졌다면 먼저 지워야 합니다.
 
 ## 고쳐 쓰기
 

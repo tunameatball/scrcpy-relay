@@ -1,0 +1,45 @@
+[English](CHANGELOG.md) | 한국어
+
+# 바뀐 것
+
+scrcpy-relay 의 눈여겨볼 변경입니다. 꼴은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 를 따르고,
+저장소 전체가 판 번호 하나를 함께 씁니다([유의적 버전](https://semver.org/lang/ko/), 파일 `VERSION`).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-14
+
+첫 공개판입니다. 참고용 코드이고 있는 그대로 제공합니다. 실행 파일은 올리지 않습니다 — 소스에서 빌드하세요.
+
+### 더한 것
+
+- **중계기**(Go, `relay/`): 기기(TCP adb, 예: Redroid)에서 공식 scrcpy-server 5.0.1 세션 하나를 돌리고,
+  시청자별 대기열로 최대 3명에게 나눕니다. 소리는 raw PCM·FLAC·Opus 이고, 누군가 그 형식을 쓰는 동안만
+  부호화합니다. 앱 미디어는 Reed-Solomon FEC 와 NACK 를 붙인 UDP(또는 TCP), 브라우저 미디어는
+  WebTransport 나 WebSocket 입니다. 웹 화면을 바이너리에 넣어 냅니다. `healthcheck` 하위 명령이 있는
+  정적 `scratch` 이미지와 최소 Redroid + 중계기 `compose.yaml`.
+- **웹 화면**(TypeScript, 실행 의존성 없음, `web/`): WebCodecs 영상, AudioWorklet 소리, 터치·마우스·키보드 입력,
+  폰·PC 모습, 설정 패널.
+- **안드로이드 보기 앱**(`android/app`): 하드웨어 디코딩, 소리, 터치·키보드 입력, 선택 내장 WireGuard 터널,
+  화질·연결 방식·소리 설정, 켜야만 도는 진단 로그 올리기.
+- **RemoteIme**(`android/ime`): 기기 안 입력기. 클라이언트의 한국어·영어 글이 키 누름이 아니라 조합된 글로 들어갑니다.
+- **규약** 문서(`protocol/PROTOCOL.md`)와 Go·TypeScript·Kotlin 시험이 함께 읽는 시험 벡터.
+- 영어·한국어 화면과 문서.
+- 닫힌 보안 기본값: `ALLOW_CIDR` 와 `WEB_ORIGINS` 가 비어 있어, 설정하기 전에는 모든 연결과 모든 브라우저를
+  거절합니다. 진단 로그는 `LOG_UPLOAD=1` 일 때만 저장합니다.
+- 세 손가락 메뉴 설정(앱·웹, 기본 켬). 끄면 터치가 바로 가고 세 손가락 탭도 기기로 갑니다. 메뉴는 뒤로 가기(앱)나
+  오른쪽 가장자리 밀기(웹)로 엽니다.
+- 저장소 전체에 판 번호 하나(`VERSION`): 중계기 시작 로그, `version`·`healthcheck` 출력, 웹 빌드 표시
+  (`0.1.0+<커밋>.<해시>`), 앱과 입력기의 `versionName`.
+
+### 고친 것
+
+- 세 손가락 메뉴 제스처가 앞 손가락의 터치를 기기에 남기지 않습니다: 터치의 처음 60ms 를 붙잡아 두었다가
+  셋째 손가락이 오면 버립니다(어떤 UI 툴킷에는 나중에 보내는 CANCEL 로 모자랍니다).
+- 앱 소리: 디코더 스레드(push)와 재생 스레드(pull)가 겹치지 않게 소리 버퍼를 잠급니다.
+- 앱 영상 디코더: configure 나 start 가 던지면 그 디코더를 놓습니다. 시작에 실패하면 같은 연결 안에서
+  0.2·0.5·1초 뒤 다시 하고, 그래도 안 되면 소프트웨어 디코더로 내려갑니다.
+- 앱 다시 붙기: 같은 까닭으로 이어 실패하면 기다림을 늘립니다(2·4·8초).
+
+[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/tunameatball/scrcpy-relay/releases/tag/v0.1.0

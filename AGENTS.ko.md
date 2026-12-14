@@ -41,6 +41,8 @@ docker build -f relay/Dockerfile --target test .   # go vet 과 go test -race �
   기본으로 비어 있습니다(설정하기 전에는 모든 연결과 모든 브라우저를 거절). compose 예시는 포트를
   모든 인터페이스에 열고, 누가 접속할 수 있는지는 `ALLOW_CIDR`(기본 비어 있음)가 정합니다. LAN 이나 VPN 안에서 쓰도록 만들었습니다(README "보안").
   진단 로그는 `LOG_UPLOAD=1` 일 때만 저장합니다. 브라우저는 묶음을 늘 보내고, 앱은 스위치가 켜져 있을 때만 보냅니다.
+- 저장소 전체에 판 번호 하나, `VERSION`(앱·입력기·중계기·웹이 읽음). 판 올리기: `VERSION` 을 고치고,
+  `CHANGELOG.md`·`CHANGELOG.ko.md` 의 `[Unreleased]` 내용을 새 판 아래로 옮긴 뒤 `vX.Y.Z` 로 태그합니다.
 - 코드 주석과 로그 메시지는 대부분 한국어이고, 화면은 영어와 한국어입니다. 영어 식별자와 로그 키는
   바뀌지 않으며 grep 하기 좋습니다.
 - 서명 키는 저장소에 없습니다. `README.ko.md` 의 "서명" 을 보세요.

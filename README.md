@@ -137,7 +137,7 @@ Development and test variables (read in `relay/main.go`; its comments are in Kor
 # relay: Go 1.27+, Node (the image uses node 26), and libFLAC + libopus via pkg-config for the audio encoders
 relay/scripts/fetch-scrcpy-server.sh          # downloads and verifies scrcpy-server v5.0.1
 (cd web && npm ci && npm run build)            # builds the web client into relay/webui/dist
-(cd relay && go test -tags nolibopusfile ./... && go build -tags nolibopusfile -o scrcpy-relay .)
+(cd relay && go test -tags nolibopusfile ./... && go build -tags nolibopusfile -ldflags "-X main.version=$(cat ../VERSION)" -o scrcpy-relay .)
 #   without libFLAC/libopus: use -tags noaudioenc instead (raw audio only), for go vet/test/build alike
 
 # Android app and IME (needs JDK 17 and the Android SDK)
@@ -168,6 +168,15 @@ EOF
 `android/signing/` is ignored by git. Alternatively set `SCRCPY_RELAY_KEYSTORE`, `SCRCPY_RELAY_KEYSTORE_PASSWORD`,
 `SCRCPY_RELAY_KEY_ALIAS` and `SCRCPY_RELAY_KEY_PASSWORD` (see `android/signing.gradle.kts`).
 The app's default server address can be baked in with `./gradlew assembleRelease -PdefaultRelayHost=relay.example.org`.
+
+### Versioning
+
+The whole repository has one version number ([SemVer](https://semver.org/)), kept in the top-level `VERSION` file;
+changes are listed in [CHANGELOG.md](CHANGELOG.md). Releases are tagged `vX.Y.Z`. No binaries, images or APKs are
+published: build them yourself as above. The relay takes the number at build time (`-X main.version`, the Dockerfile
+does this) and logs it at start (`start version=`); the web build string is `<version>+<commit>.<hash>`; the app and
+the IME read it in Gradle, with `versionCode = major*10000 + minor*100 + patch` (0.1.0 → 100). Version codes start
+over at 0.1.0, so an app installed from an older build of this code with a higher code must be uninstalled first.
 
 ## Customizing
 
