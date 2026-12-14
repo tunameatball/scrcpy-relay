@@ -355,6 +355,11 @@ class SessionController(
             }
             session = s
             opened = s
+            // 다시 맞추기: 중계기에 요청을 보내면 디코더가 따라잡는 동안 그리지 않는다(중계기가 받지 않으면 요청도 없다).
+            (s.link as? io.github.tunameatball.scrcpyrelay.relay.RelayLink)?.let { l ->
+                l.onResync = { target, why -> dec.catchUp(target, why) }
+                AppLog.i("Session", "resync_support relay=${if (l.ok.resync) 1 else 0}")
+            }
             headerOk = true
             relayId = s.relayId
             relayReached = true
@@ -408,12 +413,14 @@ class SessionController(
                 // 키프레임: 헤더 플래그 또는 IDR NAL(Redroid 인코더는 플래그를 세우지 않는다). 한 번만 본다.
                 val idr = frameNow && H264.hasType(p.data, H264.NAL_IDR)
                 val keyFrame = frameNow && (p.keyFrame || idr)
+                // 손실 멈춤이 이 패킷(키)으로 풀렸는지 — 패킷마다 거둬 지난 것이 남지 않게(Stall kind=loss).
+                val lossFreeze = (s.link as? io.github.tunameatball.scrcpyrelay.relay.RelayLink)?.takeLossFreezeEnded() == true
                 if (lastPacketNs > 0) {
                     val gapMs = (arrivedNs - lastPacketNs) / 1_000_000
                     if (gapMs >= NET_GAP_MARK_MS) rec.markNetGap(lastPacketNs, arrivedNs)
                     if (gapMs >= NET_GAP_STALL_MS) {
                         val ptsGapMs = if (frameNow && lastPtsUs >= 0) (p.ptsUs - lastPtsUs) / 1_000 else null
-                        rec.stall(io.github.tunameatball.scrcpyrelay.stats.StallKind.classify(gapMs, ptsGapMs), gapMs, ptsGapMs, m.stallKeyFields(lastPacketNs, keyFrame) +
+                        rec.stall(io.github.tunameatball.scrcpyrelay.stats.StallKind.classify(gapMs, ptsGapMs, lossFreeze), gapMs, ptsGapMs, m.stallKeyFields(lastPacketNs, keyFrame) +
                             " app_busy_ms=${io.github.tunameatball.scrcpyrelay.stats.StallKind.appBusyMs(lastPacketNs, readCallNs)}")
                     }
                 }
@@ -623,7 +630,7 @@ class SessionController(
         lastUidRx = rx; lastUidTx = tx
         return "rtt_ms=${rtt?.first ?: "-"} rtt_max_ms=${rtt?.second ?: "-"} rtt_n=${rtt?.third ?: 0} " +
             "touch_n=${input.touch} key_n=${input.key} ctl_write_max_ms=${input.writeMaxMs} ctl_backlog_max=${input.backlogMax} " +
-            "in_queue_max=$inQ late_drop_n=$late render_skip_n=$skip uid_rx_bytes=${if (rxD >= 0) rxD else "-"} uid_tx_bytes=${if (txD >= 0) txD else "-"}"
+            "in_queue_max=$inQ late_drop_n=$late render_skip_n=$skip uid_rx_bytes=${if (rxD >= 0) rxD else "-"} uid_tx_bytes=${if (txD >= 0) txD else "-"} resync_n=${d.takeResyncN()}"
     }
 
     companion object {

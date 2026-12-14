@@ -17,6 +17,22 @@ class ProtocolConstantsTest {
         for ((k, v) in want) assertEquals("$sec.$k", o.getLong(k), v)
     }
 
+    /** 다시 맞추기(새 묶음 resync — 다른 묶음과 따로). */
+    @Test fun resyncConstantsMatchProtocol() {
+        val r = c.getJSONObject("resync")
+        assertEquals(r.getInt("T_RESYNC"), RelayProtocol.T_RESYNC)
+        assertEquals(r.getInt("HELLO_FLAG"), RelayProtocol.FLAG_RESYNC)
+        assertEquals(r.getInt("OK_FEATURE"), RelayProtocol.OK_FEATURE_RESYNC)
+        assertEquals(r.getInt("WHY_OTHER"), RelayProtocol.RESYNC_OTHER)
+        assertEquals(r.getInt("WHY_UDP_LOSS"), RelayProtocol.RESYNC_UDP_LOSS)
+        assertEquals(r.getInt("WHY_DECODER"), RelayProtocol.RESYNC_DECODER)
+        assertEquals(r.getInt("WHY_REATTACH"), RelayProtocol.RESYNC_REATTACH)
+        assertEquals(r.getLong("CATCHUP_TIMEOUT_MS"), 5_000L)
+        // 연결은 attach HELLO 에 bit6 을 세운다(기본값은 끔 — 공용 vectors.json 의 HELLO 바이트는 그대로).
+        assertEquals(RelayProtocol.FLAG_RESYNC, RelayProtocol.helloAttach(1, audio = true, udp = true, want = RelayProtocol.Shared(60, "raw"), apply = false, resync = true)[11].toInt() and RelayProtocol.FLAG_RESYNC)
+        assertEquals(0, RelayProtocol.helloAttach(1, audio = true, udp = true, want = RelayProtocol.Shared(60, "raw"), apply = false)[11].toInt() and RelayProtocol.FLAG_RESYNC)
+    }
+
     @Test fun appConstantsMatchProtocol() {
         assertEquals(c.getInt("version"), RelayProtocol.VERSION)
         assertEquals(c.getInt("port"), RelayProtocol.PORT)

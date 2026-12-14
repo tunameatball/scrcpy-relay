@@ -3,6 +3,7 @@ package io.github.tunameatball.scrcpyrelay.relay
 import io.github.tunameatball.scrcpyrelay.scrcpy.VideoPacket
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -91,6 +92,37 @@ class FrameAssemblerTest {
         assertArrayEquals(idr(800), (r.out[1] as VideoPacket.Frame).data)
         assertEquals("1", r.field("frame_drop_incomplete_n"))
         assertTrue(r.field("frozen_loss_ms").toLong() >= 200)
+    }
+
+    /** 처음 버린 때 한 번 onLoss(그때까지 머리를 본 가장 늦은 pts) — 다시 맞추기 요청과 따라잡기 목표. */
+    @Test fun lossCallbackOncePerFreezeWithLatestPts() {
+        val losses = mutableListOf<Long>()
+        val out = mutableListOf<VideoPacket>()
+        val asm = FrameAssembler(sendNack = { _, _, _ -> }, emit = { out += it }, onLoss = { losses += it })
+        fun put(l: List<ByteArray>, t: Long) = l.forEach { asm.onPacket(it, it.size, t) }
+        put(shards(1, idr(1000), key = true), 0)
+        put(shards(3, p(300, 3)), 10); put(shards(4, p(300, 4)), 20) // 2 는 사라짐
+        asm.tick(30); asm.tick(250) // NACK 뒤 못 채움 → 버림
+        assertEquals(listOf(4 * 16667L), losses)
+        put(shards(6, p(300, 6)), 300); asm.tick(400); asm.tick(1500) // 5 도 사라짐(얼어 있는 동안) — 다시 부르지 않는다
+        assertEquals(1, losses.size)
+        put(shards(7, idr(800), key = true), 1600) // 키로 풀린 뒤 다시 잃으면 또 한 번
+        put(shards(9, p(300, 9)), 1610); asm.tick(1620); asm.tick(1900)
+        assertEquals(2, losses.size)
+        assertEquals(9 * 16667L, losses[1])
+    }
+
+    /** 손실 멈춤이 키로 풀리면 한 번 표시(Stall kind=loss), 거두면 지운다. */
+    @Test fun lossFreezeEndedFlag() {
+        val r = Rig()
+        shards(1, idr(1000), key = true).forEach { r.put(it, 0) }
+        assertFalse(r.asm.takeLossFreezeEnded())
+        shards(3, p(300, 3)).forEach { r.put(it, 10) }
+        r.asm.tick(31); r.asm.tick(250) // 2 를 버림 → 얼음
+        assertFalse(r.asm.takeLossFreezeEnded())
+        shards(4, idr(800), key = true).forEach { r.put(it, 400) }
+        assertTrue(r.asm.takeLossFreezeEnded())
+        assertFalse(r.asm.takeLossFreezeEnded())
     }
 
     @Test fun twoBlockFrameWithLossInEach() {

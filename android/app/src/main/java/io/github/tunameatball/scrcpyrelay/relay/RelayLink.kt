@@ -43,11 +43,30 @@ class RelayLink private constructor(
     init {
         // 중계기가 죽거나 조작 연결이 끊기면 길 전체를 닫는다: UDP 는 "닫힘" 이 없어 영상 읽기가 끝없이 기다렸다(중계기 재시작 시험).
         ctl.onClosed = { close() }
+        udp?.onLoss = { pts -> requestResync(RelayProtocol.RESYNC_UDP_LOSS, "udp_loss", pts) }
         ctl.transportLabel = transport.label
     }
 
     /** 중계기 세션 id(16진 8자리). 중계기 `session start id=` 와 같은 값이라 두 로그를 맞추는 키다. */
     val relayId: String get() = "%08x".format(ctl.ok.session)
+
+    /**
+     * 다시 맞추기를 보냈을 때(목표 pts, 까닭): 디코더가 따라잡는 동안 그리지 않는다. 중계기가 RESYNC 를 모르면(옛 중계기) 보내지 않고
+     * 부르지도 않는다 — 지금처럼 다음 키를 기다린다.
+     */
+    @Volatile var onResync: ((targetPtsUs: Long, why: String) -> Unit)? = null
+    @Volatile private var lastResyncAt = 0L
+
+    /** 다시 맞추기 요청(500ms 에 한 번까지). 보냈으면 true. */
+    fun requestResync(why: Int, whyName: String, targetPtsUs: Long): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastResyncAt < RESYNC_MIN_GAP_MS) return false
+        val sent = runCatching { ctl.sendResync(why) }.getOrDefault(false)
+        if (!sent) return false
+        lastResyncAt = now
+        onResync?.invoke(targetPtsUs, whyName)
+        return true
+    }
 
     /** 조작 연결이 우리 밖의 까닭으로 닫혔으면 그 까닭(read|ping_write|err), 아니면 null. */
     val ctlClosedBy: String? get() = ctl.closedBy?.takeIf { it != RelayControl.BY_LOCAL }
@@ -68,6 +87,9 @@ class RelayLink private constructor(
     override fun windowStats(): String = (udp?.windowStats() ?: emptyUdp()) + " " + ctl.relayStats()
     override fun totals(): String = (udp?.totals() ?: emptyUdp()) + " " + ctl.relayStats()
 
+    /** UDP 길에서 손실 멈춤이 막 풀렸는지(영상 읽기 고리가 패킷마다 거둔다). TCP 는 늘 false. */
+    fun takeLossFreezeEnded(): Boolean = udp?.takeLossFreezeEnded() ?: false
+
     private fun emptyUdp() = (io.github.tunameatball.scrcpyrelay.relay.FrameAssembler.FIELDS + listOf("aud_udp_lost_n", "aud_udp_recovered_n", "aud_udp_lost_whole_n", "aud_udp_lost_partial_n")).joinToString(" ") { "$it=-" }
 
     override fun close() {
@@ -77,6 +99,8 @@ class RelayLink private constructor(
     }
 
     companion object {
+        /** 다시 맞추기 요청 사이 최소 간격(중계기도 300ms 안 요청은 busy 로 버린다). */
+        const val RESYNC_MIN_GAP_MS = 500L
         /** attach(영상·소리) 소켓 연결 시간 초과. HELLO→OK 는 [RelayControl.handshake] 의 12초. */
         private const val CONNECT_TIMEOUT_MS = 3_000
         /** UDP 첫 패킷을 이만큼 못 받으면 tcp-relay 로 내려간다. */
@@ -88,7 +112,7 @@ class RelayLink private constructor(
             val udpMode = transport == Transport.UDP
             val sock = RelayControl.dial(host, port)
             steps.step("중계기 연결 ${ms()}ms", "relay_dial")
-            val ctl = RelayControl.handshake(sock, RelayProtocol.helloAttach(prefix, audio, udpMode, want, apply))
+            val ctl = RelayControl.handshake(sock, RelayProtocol.helloAttach(prefix, audio, udpMode, want, apply, resync = true))
             steps.step("중계기 OK transport=${transport.label} session=${"%08x".format(ctl.ok.session)} ${ms()}ms", "relay_hello")
             try {
                 if (!udpMode) {
@@ -190,6 +214,13 @@ class RelayControl private constructor(private val sock: Socket, val ok: RelayPr
     /** Redroid 화면 키보드 켜기·끄기. 일하는 스레드에서. */
     fun sendImeSet(on: Boolean) = send(RelayProtocol.T_IME_SET, byteArrayOf(if (on) 1 else 0))
 
+    /** 다시 맞추기 요청. 중계기가 받지 않으면(features bit0 없음) 보내지 않고 false. */
+    fun sendResync(why: Int): Boolean {
+        if (!ok.resync) return false
+        send(RelayProtocol.T_RESYNC, byteArrayOf(why.toByte()))
+        return true
+    }
+
     /** 원격 입력기 편집. 조작 연결 쓰기라 CTRL 과 차례가 섞이지 않는다. */
     fun sendImeEdit(p: ByteArray) = send(RelayProtocol.T_IME_EDIT, p)
 
@@ -275,9 +306,12 @@ class UdpReceiver(private val relay: InetSocketAddress, private val session: Int
     @Volatile private var firstAt = 0L
     private val videoQ = LinkedBlockingQueue<VideoPacket>(600)
     private val audioQ = LinkedBlockingQueue<VideoPacket>(400)
+    /** 프레임을 버려 키를 기다리기 시작했다(받기 스레드). RelayLink 가 다시 맞추기를 요청한다. */
+    @Volatile var onLoss: ((latestPtsUs: Long) -> Unit)? = null
     private val frames = FrameAssembler(
         sendNack = { f, b, s -> send(RelayProtocol.nack(session, f, b, s)) },
         emit = { p -> if (!videoQ.offer(p)) queueFull() },
+        onLoss = { pts -> onLoss?.invoke(pts) },
     )
     private val sound = AudioAssembler { p -> audioQ.offer(p) }
     /** 영상 줄이 넘쳐 버린 패킷: 패킷마다 한 줄이던 것을 5초에 한 줄로, 버린 수는 n=(받기 스레드만). */
@@ -374,6 +408,8 @@ class UdpReceiver(private val relay: InetSocketAddress, private val session: Int
     }
 
     /** 지난번 부른 뒤 받은 UDP 패킷 수(멈춤 감시 스레드 하나만 부른다). */
+    /** 손실로 얼었던 것이 키로 풀렸는지(한 번 거두면 지운다, Stall kind=loss). */
+    fun takeLossFreezeEnded(): Boolean = frames.takeLossFreezeEnded()
     fun packetsSinceLastAsk(): Long { val t = pktTotal; val d = t - pktAsked; pktAsked = t; return d }
 
     fun totals(): String = frames.totals() + " aud_udp_lost_n=${sound.lost} aud_udp_recovered_n=${sound.recovered}" +

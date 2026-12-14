@@ -50,4 +50,12 @@ class StallKindTest {
         assertEquals("0", StallKind.appBusyMs(2_000_000_000L, 1_000_000_000L)) // 시계가 거꾸로면 0
         assertEquals("-", StallKind.appBusyMs(0L, 1_000_000_000L)) // 앞 패킷 없음
     }
+
+    /** 손실로 얼었다 키로 풀린 빈틈은 pts 간격이 길어도 loss(전에는 src 로 갈렸다). */
+    @org.junit.Test fun lossFreezeIsLoss() {
+        org.junit.Assert.assertEquals("src", StallKind.classify(2_234, 2_200))
+        org.junit.Assert.assertEquals("loss", StallKind.classify(2_234, 2_200, lossFreeze = true))
+        org.junit.Assert.assertEquals("loss", StallKind.classify(400, null, lossFreeze = true))
+        org.junit.Assert.assertEquals("net", StallKind.classify(400, null))
+    }
 }

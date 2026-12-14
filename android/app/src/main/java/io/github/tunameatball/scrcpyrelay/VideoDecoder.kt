@@ -87,6 +87,7 @@ class VideoDecoder(
     /** 새 인코딩 세션. 크기만 기억하고, 디코더는 SPS 가 든 첫 패킷이 올 때 만든다. 미리 만든 디코더가 같은 크기면 그대로 쓴다. */
     fun onSession(meta: VideoPacket.Session): Unit = synchronized(lock) {
         catchup.reset() // 새 영상(공유 서버를 다시 띄움 포함): 그 GOP 를 따라잡기를 다시 잰다
+        catchUpRender.session()
         if (codec != null && meta.width == width && meta.height == height) {
             if (prepared) io.github.tunameatball.scrcpyrelay.log.AppLog.i("Decoder", "pre_used size=${width}x$height")
             return
@@ -107,6 +108,16 @@ class VideoDecoder(
     /** 디코더가 없는 동안 온 프레임(마지막 키프레임부터). */
     private class Pending(val data: ByteArray, val config: Boolean, val key: Boolean, val ptsUs: Long)
     private val pending = PendingGop<Pending>()
+
+    /** 따라잡기 그리기 규칙(다시 맞추기 GOP 를 디코드만 하고 실시간에 닿으면 그린다). */
+    private val catchUpRender = CatchUpRender()
+    /** 끝난 다시 맞추기 수(Stats resync_n, 창마다 비운다). */
+    private val resyncN = java.util.concurrent.atomic.AtomicInteger(0)
+    fun takeResyncN(): Int = resyncN.getAndSet(0)
+
+    /** 중계기에 다시 맞추기를 요청했다(받기 스레드): [targetPtsUs] 전 출력은 그리지 않는다. */
+    fun catchUp(targetPtsUs: Long, why: String) =
+        catchUpRender.catchUp(targetPtsUs, SystemClock.elapsedRealtime(), why)
 
     /** 소프트웨어 디코더로 내려갔으면 그 까닭(no_memory…). 정보·로그용. */
     @Volatile var fallbackWhy: String? = null
@@ -406,6 +417,18 @@ class VideoDecoder(
                             idx = next; pts = info.presentationTimeUs
                             outN++
                         }
+                    }
+                    // 다시 맞춘 GOP 의 따라잡기·이미 그린 것보다 이른 출력은 디코드만 하고 그리지 않는다(마지막 화면 유지).
+                    val draw = catchUpRender.decide(pts, SystemClock.elapsedRealtime())
+                    catchUpRender.takeDone()?.let { d ->
+                        if (!d.timedOut) resyncN.incrementAndGet()
+                        io.github.tunameatball.scrcpyrelay.log.AppLog.i("Video", "resync why=${d.why} ms=${d.ms} catchup_n=${d.catchupN} old_n=${d.oldN} " +
+                            "result=${if (d.timedOut) "timeout" else "done"}")
+                    }
+                    if (draw == CatchUpRender.Out.CATCHUP || draw == CatchUpRender.Out.OLD) {
+                        c.releaseOutputBuffer(idx, false)
+                        skips.incrementAndGet()
+                        continue
                     }
                     val now = SystemClock.elapsedRealtimeNanos()
                     if (lastRenderNs > 0) {

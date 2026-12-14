@@ -23,6 +23,11 @@ class FrameAssembler(
     /** 첫 NACK 뒤 아직 모자라면 이만큼 뒤 한 번 더(다시 보낸 것도 잃을 수 있다). */
     private val nackRetryMs: Long = 60,
     private val hardCapMs: Long = 1_000,
+    /**
+     * 프레임을 처음 버려 키를 기다리기 시작했다(멈춤 하나에 한 번). [latestPtsUs] 는 그때까지 머리를 본 가장 늦은 영상 pts(디코드 못 한 것
+     * 포함, 모르면 -1) — 따라잡기 목표. 받기 스레드에서 부른다.
+     */
+    private val onLoss: (latestPtsUs: Long) -> Unit = {},
 ) {
     private class Block(val data: Int, val parity: Int, val size: Int) {
         val shards = arrayOfNulls<ByteArray>(data + parity)
@@ -60,6 +65,15 @@ class FrameAssembler(
     private var maxSeen = 0L
     private var frozenSinceMs = -1L
     private var lastPacketMs = -1L
+    /**
+     * 손실로 얼었던 것이 키로 풀렸다(받기 스레드가 세우고 영상 읽기 고리가 [takeLossFreezeEnded] 로 거둔다). 그 빈틈의 멈춤은 원천(src)이 아니라
+     * 손실(loss)이다 — 버린 프레임 탓에 pts 간격이 길어 그냥 두면 src 로 갈린다.
+     */
+    private val lossFreezeEnded = java.util.concurrent.atomic.AtomicBoolean(false)
+    fun takeLossFreezeEnded(): Boolean = lossFreezeEnded.getAndSet(false)
+
+    /** 머리를 본 가장 늦은 영상 프레임 pts(세션 메타·설정 제외, 따라잡기 목표). */
+    private var latestPtsUs = -1L
 
     // 셈: 창(5초 Stats, window() 가 비운다)과 세션 누계
     private class Counts {
@@ -100,6 +114,7 @@ class FrameAssembler(
         if (!p.known) {
             p.known = true
             p.head = h.head; p.frameLen = h.frameLen; p.flags = h.flags and RelayProtocol.FLAG_RESENT.inv()
+            if (h.head >= 0 && h.head and CONFIG_BIT == 0L) latestPtsUs = maxOf(latestPtsUs, h.head and PTS_BITS)
             p.blocks = arrayOfNulls(maxOf(1, h.blocks))
         }
         val blocks = p.blocks!!
@@ -176,7 +191,7 @@ class FrameAssembler(
                         (pkt is VideoPacket.Frame && !pkt.config && H264.hasType(pkt.data, H264.NAL_IDR))
                     val passes = pkt is VideoPacket.Session || (pkt is VideoPacket.Frame && pkt.config) || key
                     if (!passes) continue
-                    if (key) { win.frozenMs += nowMs - frozenSinceMs; frozenSinceMs = -1 }
+                    if (key) { win.frozenMs += nowMs - frozenSinceMs; frozenSinceMs = -1; lossFreezeEnded.set(true) }
                 }
                 emit(pkt)
                 continue
@@ -191,7 +206,7 @@ class FrameAssembler(
                 win.dropIncomplete++
                 dropped += p.frame
                 if (dropped.size > 64) dropped.remove(dropped.first())
-                if (frozenSinceMs < 0) frozenSinceMs = nowMs
+                if (frozenSinceMs < 0) { frozenSinceMs = nowMs; onLoss(latestPtsUs) }
                 continue
             }
             return
@@ -271,6 +286,9 @@ class FrameAssembler(
     }
 
     companion object {
+        /** scrcpy 영상 머리(pts·flags u64): bit63 세션 메타, bit62 설정, bit61 키, 그 아래 pts(µs). */
+        private const val CONFIG_BIT = 1L shl 62
+        private const val PTS_BITS = (1L shl 61) - 1
         private const val MAX_PENDING = 300
         /** 완성 뒤 늦은 패리티를 기다리는 시간. 지나면 그 창의 셈에 넣는다. */
         const val SETTLE_MS = 500L

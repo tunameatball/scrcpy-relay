@@ -156,6 +156,17 @@ class RelayAttachTest {
         org.junit.Assert.assertEquals(2, ok.viewers)
         org.junit.Assert.assertEquals("redroid", ok.name)
     }
+
+    /** attach OK 끝 features(bit0 RESYNC). 없으면(옛 중계기) 0, 다시 맞추기를 보내지 않는다. */
+    @org.junit.Test fun okFeaturesByte() {
+        val base = java.nio.ByteBuffer.allocate(78).putInt(7).putInt(9).putShort(27200.toShort()).put(ByteArray(64)).putInt(0x68323634).array()
+        val tail = java.nio.ByteBuffer.allocate(5).put(60.toByte()).put(1.toByte()).putShort(0).put(1.toByte()).array()
+        val old = RelayProtocol.decodeOk(base + tail)
+        org.junit.Assert.assertEquals(0, old.features); org.junit.Assert.assertFalse(old.resync)
+        val new = RelayProtocol.decodeOk(base + tail + byteArrayOf(1))
+        org.junit.Assert.assertEquals(1, new.features); org.junit.Assert.assertTrue(new.resync)
+        org.junit.Assert.assertEquals(1, new.viewers)
+    }
 }
 
 /** Redroid 화면 키보드 IME_STATE 한 줄 읽기(protocol/PROTOCOL.md "화면 키보드"). */

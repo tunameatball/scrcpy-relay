@@ -119,7 +119,7 @@ class SessionRecorder(
     fun logSummary(lengthMs: Long, frames: Long, video: String, audio: String) {
         val g = synchronized(sessionGaps) { sessionGaps.summary() }
         val stalls = synchronized(stallCount) {
-            listOf("render", "net", "src", "startup").joinToString(" ") { k -> "stall_${k}_n=${stallCount[k] ?: 0} stall_${k}_ms=${stallTotalMs[k] ?: 0}" }
+            listOf("render", "net", "src", "startup", "loss").joinToString(" ") { k -> "stall_${k}_n=${stallCount[k] ?: 0} stall_${k}_ms=${stallTotalMs[k] ?: 0}" }
         }
         val f = Fmt::d1
         val net = if (netSeen.isEmpty()) NetKind.of(io.github.tunameatball.scrcpyrelay.log.DeviceMonitor.brief) else netSeen.joinToString(">")

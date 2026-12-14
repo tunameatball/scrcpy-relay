@@ -39,7 +39,13 @@ object StallKind {
     fun appBusyMs(lastArrivalNs: Long, readCallNs: Long): String =
         if (lastArrivalNs <= 0) "-" else ((readCallNs - lastArrivalNs).coerceAtLeast(0) / 1_000_000).toString()
 
-    /** [ptsGapMs] 가 null 이면(설정 패킷·세션 처음) 망으로 본다. */
-    fun classify(arrivalGapMs: Long, ptsGapMs: Long?): String =
-        if (ptsGapMs != null && arrivalGapMs > 0 && ptsGapMs >= arrivalGapMs * SRC_SHARE) "src" else "net"
+    /**
+     * [ptsGapMs] 가 null 이면(설정 패킷·세션 처음) 망으로 본다. [lossFreeze] = 이 빈틈이 UDP 손실로 얼었다가 키로 풀린 것:
+     * 버린 프레임 탓에 pts 간격도 길어 src 로 보이지만 원천은 프레임을 냈다 — loss.
+     */
+    fun classify(arrivalGapMs: Long, ptsGapMs: Long?, lossFreeze: Boolean = false): String = when {
+        lossFreeze -> "loss"
+        ptsGapMs != null && arrivalGapMs > 0 && ptsGapMs >= arrivalGapMs * SRC_SHARE -> "src"
+        else -> "net"
+    }
 }

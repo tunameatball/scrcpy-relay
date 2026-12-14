@@ -26,6 +26,14 @@ object RelayProtocol {
     /** 원격 입력기: IME_EDIT 편집 op([ImeEdit]), IME_INFO 한 줄(`ime=up|down`). */
     const val T_IME_EDIT = 0x1D
     const val T_IME_INFO = 0x1E
+    /** 다시 맞추기: 시청자→중계기, payload why u8([RESYNC_UDP_LOSS]…). 중계기가 OK features bit0 을 세웠을 때만 보낸다. */
+    const val T_RESYNC = 0x1F
+    const val RESYNC_OTHER = 0
+    const val RESYNC_UDP_LOSS = 1
+    const val RESYNC_DECODER = 2
+    const val RESYNC_REATTACH = 3
+    /** attach OK features bit0: 중계기가 RESYNC 를 받는다. */
+    const val OK_FEATURE_RESYNC = 1
 
     const val U_HELLO = 0x20
     const val U_VIDEO = 0x21
@@ -68,16 +76,19 @@ object RelayProtocol {
     const val FLAG_IME = 16
     /** 원격 입력기 길(IME_INFO 받기, IME_EDIT 보내기). 이 앱은 늘 세운다. */
     const val FLAG_REMOTE_IME = 32
+    /** 따라잡기 그리기 규칙을 지킨다(중계기가 대기열 넘침 때 스스로 다시 맞춰도 된다). 연결(RelayLink)은 늘 세운다. */
+    const val FLAG_RESYNC = 64
 
     /**
      * attach HELLO(0.6.0): 서버를 띄우지 않고 중계기의 공유 서버에 붙는다. [want] 는 서버가 없을 때 띄울 값,
      * [apply] 면 서버가 있어도 값이 다르면 그 값으로 다시 띄운다(다른 시청자는 다시 붙는다).
      */
-    fun helloAttach(prefix: Int, audio: Boolean, udp: Boolean, want: Shared, apply: Boolean, ime: Boolean = true, remoteIme: Boolean = ime): ByteArray =
+    fun helloAttach(prefix: Int, audio: Boolean, udp: Boolean, want: Shared, apply: Boolean, ime: Boolean = true, remoteIme: Boolean = ime,
+                    resync: Boolean = false): ByteArray =
         ByteBuffer.allocate(16).apply {
             put("SRLY".toByteArray()); put(VERSION.toByte()); putInt(0); putShort(prefix.toShort())
             put(((if (audio) FLAG_AUDIO else 0) or (if (udp) FLAG_UDP else 0) or FLAG_ATTACH or (if (apply) FLAG_APPLY else 0) or
-                (if (ime) FLAG_IME else 0) or (if (remoteIme) FLAG_REMOTE_IME else 0)).toByte())
+                (if (ime) FLAG_IME else 0) or (if (remoteIme) FLAG_REMOTE_IME else 0) or (if (resync) FLAG_RESYNC else 0)).toByte())
             put(want.maxFps.toByte()); put(audioCodecByte(want.audioCodec).toByte()); putShort(want.maxSize.toShort())
         }.array()
 
@@ -87,9 +98,12 @@ object RelayProtocol {
             put(((if (audio) 1 else 0) or (if (udp) 2 else 0)).toByte())
         }.array()
 
-    /** [shared]·[viewers] 는 attach OK(0.6.0)에만 있다. */
+    /** [shared]·[viewers] 는 attach OK(0.6.0)에만, [features] 는 RESYNC 를 아는 중계기의 attach OK 에만(없으면 0). */
     class Ok(val session: Int, val token: Int, val udpPort: Int, val name: String, val videoCodec: Int,
-             val shared: Shared? = null, val viewers: Int = 0)
+             val shared: Shared? = null, val viewers: Int = 0, val features: Int = 0) {
+        /** 중계기가 RESYNC 를 받는다. */
+        val resync: Boolean get() = features and OK_FEATURE_RESYNC != 0
+    }
 
     fun decodeOk(p: ByteArray): Ok {
         if (p.size < 78) throw IOException("OK 가 짧다: ${p.size}")
@@ -103,7 +117,9 @@ object RelayProtocol {
         val fps = b.get().toInt() and 0xff
         val ac = audioCodecName(b.get().toInt() and 0xff)
         val size = b.short.toInt() and 0xffff
-        return Ok(session, token, port, name, codec, Shared(fps, ac, size), b.get().toInt() and 0xff)
+        val viewers = b.get().toInt() and 0xff
+        val features = if (b.hasRemaining()) b.get().toInt() and 0xff else 0
+        return Ok(session, token, port, name, codec, Shared(fps, ac, size), viewers, features)
     }
 
     fun attach(session: Int, token: Int, stream: Int): ByteArray =
