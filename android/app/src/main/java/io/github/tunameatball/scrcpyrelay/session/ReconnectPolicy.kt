@@ -35,7 +35,15 @@ object ReconnectPolicy {
         data class RelayDown(val sleepMs: Long, val tries: Int) : Next
     }
 
-    data class State(val quickFails: Int, val attempt: Int, val relayDownTries: Int = 0)
+    /** [lastCause]·[sameCause]: 바로 앞 오류 세션의 까닭(예외 이름)과 같은 까닭이 이어진 수. */
+    data class State(val quickFails: Int, val attempt: Int, val relayDownTries: Int = 0, val lastCause: String? = null, val sameCause: Int = 0)
+
+    /**
+     * 같은 까닭으로 이어 실패할 때의 기다림: 1번째 0(보통 기다림), 2번째 2초, 3번째 4초, 그 뒤 8초.
+     * 예: 디코더 NO_MEMORY 처럼 곧바로 다시 붙으면 같은 실패가 되풀이되므로 기다림을 늘린다.
+     */
+    fun sameCauseMs(sameCause: Int): Long = if (sameCause <= 0) 0L else minOf(1_000L shl sameCause, SAME_CAUSE_MAX_MS)
+    const val SAME_CAUSE_MAX_MS = 8_000L
 
     /** 짧은 세션이 이어진 수에 따른 기다림: 0, 0, 0.5, 1, 2, 4초(상한). */
     fun backoffMs(quickFails: Int): Long = if (quickFails <= 1) 0L else 500L shl (quickFails - 2).coerceAtMost(3)
@@ -53,6 +61,8 @@ object ReconnectPolicy {
         settingChanged: Boolean,
         stuck: Boolean,
         relayDown: Boolean = false,
+        /** 오류로 끝났으면 그 까닭(예외 이름), 아니면 null. */
+        cause: String? = null,
     ): Pair<Next, State> {
         if (disconnectRequested) return Next.UserDisconnect to prev
         if (!running) return Next.Stopped to prev
@@ -68,6 +78,9 @@ object ReconnectPolicy {
         val backoff = backoffMs(quick)
         if (stuck) return Next.CaptureReset(backoff) to State(quick, 0)
         val attempt = prev.attempt + 1
-        return Next.Retry(maxOf(backoff, if (attempt < 3) 1_000L else 3_000L), attempt) to State(quick, attempt)
+        // 같은 까닭이 이어지면 기다림을 늘린다. 오래 간 세션이 끼면 처음부터.
+        val same = if (cause != null && quick > 0 && cause == prev.lastCause) prev.sameCause + 1 else 0
+        val sleep = maxOf(backoff, if (attempt < 3) 1_000L else 3_000L, sameCauseMs(same))
+        return Next.Retry(sleep, attempt) to State(quick, attempt, lastCause = cause, sameCause = same)
     }
 }

@@ -61,4 +61,26 @@ class ReconnectPolicyTest {
         // 다시 붙어 오래 버티면 셈이 처음부터다.
         assertEquals(State(0, 1, 0), d(State(0, 0, 30)).second)
     }
+
+    /** 같은 까닭(예: 디코더 CodecException)으로 이어 실패하면 1·2·4·8초로 늘린다. 다른 까닭·오래 간 세션은 처음부터. */
+    @Test fun sameCauseGrowsWait() {
+        fun dc(prev: State, cause: String?, lengthMs: Long = 200) =
+            ReconnectPolicy.decide(prev, lengthMs, false, true, false, false, false, false, cause)
+        var s = State(0, 0)
+        val sleeps = mutableListOf<Long>()
+        repeat(4) {
+            val (n, ns) = dc(s, "CodecException")
+            sleeps += (n as Next.Retry).sleepMs
+            s = ns
+        }
+        assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L), sleeps)
+        assertEquals(3, s.sameCause)
+        // 다른 까닭이면 다시 처음(보통 기다림).
+        val (other, os) = dc(State(1, 1, lastCause = "CodecException", sameCause = 2), "IOException")
+        assertEquals(Next.Retry(1_000L, 2), other)
+        assertEquals(0, os.sameCause)
+        // 오래 간 세션 뒤 같은 까닭은 이어진 것으로 세지 않는다.
+        assertEquals(0, dc(State(0, 0, lastCause = "CodecException", sameCause = 3), "CodecException", lengthMs = 60_000).second.sameCause)
+        assertEquals(listOf(0L, 2_000L, 4_000L, 8_000L, 8_000L), (0..4).map { ReconnectPolicy.sameCauseMs(it) })
+    }
 }

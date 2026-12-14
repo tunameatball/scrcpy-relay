@@ -284,6 +284,7 @@ class SessionController(
         closeReason = null
         relayId = "-"
         var errorSeen = false
+        var errorCause: String? = null
         var openedAtNs = 0L // 세션을 연 때(elapsedRealtimeNanos, 아직 패킷이 없을 때 멈춤 감시의 기준)
         var watch: Job? = null
         val sessionStart = System.nanoTime()
@@ -489,6 +490,7 @@ class SessionController(
                 val ctlBy = (opened?.link as? io.github.tunameatball.scrcpyrelay.relay.RelayLink)?.ctlClosedBy
                 AppLog.e("Session", "error", e, " relay_id=$relayId" + (ctlBy?.let { " cause=ctl_closed ctl_by=$it" } ?: ""))
                 lastError = Errors.describe(a, e)
+                errorCause = e.javaClass.simpleName
                 closeReason = "예외: ${e.javaClass.simpleName}: ${e.message?.take(120)}"
             }
         } finally {
@@ -524,7 +526,7 @@ class SessionController(
             AppLog.w("Session", "enc_opts_fallback opts=${AppLog.q(opts.encOptions)} reason=no_frames close=${AppLog.q(closeReason ?: "-")}")
         }
         val (next, st) = ReconnectPolicy.decide(prev.copy(attempt = attempt), lengthMs, disconnectRequested, running, transportSwitched, settingChanged, stuck,
-            relayDown = relayDownSeen)
+            relayDown = relayDownSeen, cause = errorCause)
         when (next) {
             ReconnectPolicy.Next.UserDisconnect -> {
                 // 사용자가 끊었다: 끝 줄까지 담아 올린다(대기 화면이 올리기 끝을 기다린다).
@@ -550,7 +552,7 @@ class SessionController(
             }
             // 일반 끊김 뒤 다시 붙기: 몇 번째·몇 ms 뒤·짧은 세션 연속.
             is ReconnectPolicy.Next.Retry -> AppLog.i("Session", "reconnect reason=${if (errorSeen) "error" else "ended"} attempt=${next.attempt} " +
-                "sleep_ms=${next.sleepMs} quick_streak=${st.quickFails} relay_id=$relayId")
+                "sleep_ms=${next.sleepMs} quick_streak=${st.quickFails} same_cause_n=${st.sameCause} relay_id=$relayId")
             is ReconnectPolicy.Next.RelayDown -> {
                 if (next.tries == 1 || next.tries % 10 == 0) AppLog.i("Session", "reconnect reason=relay_down tries=${next.tries} every_ms=${next.sleepMs}")
                 host.showStatus(a.getString(R.string.relay_down_retrying))
