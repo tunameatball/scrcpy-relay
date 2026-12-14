@@ -147,13 +147,13 @@ func TestImeFailureStillBroadcasts(t *testing.T) {
 	k.shell = func(string, time.Duration) (string, error) { return "", errors.New("adb: closed") }
 	k.set(true, "web:5683")
 	k.shell = func(cmd string, _ time.Duration) (string, error) { return "x\n---\n---\nnull\n", nil } // 꺼져 있음, 끔 → 보기만
-	k.set(false, "app:68f0")
-	k.set(false, "app:68f0")
+	k.set(false, "app:1234")
+	k.set(false, "app:1234")
 	want := []string{
 		"state=unknown want=on by=web:5683 err=timeout remote=unknown",
 		"state=unknown want=on by=web:5683 err=adb_fail remote=unknown",
-		"state=off want=off by=app:68f0 err=- remote=absent",
-		"state=off want=off by=app:68f0 err=- remote=absent",
+		"state=off want=off by=app:1234 err=- remote=absent",
+		"state=off want=off by=app:1234 err=- remote=absent",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("%q", got)

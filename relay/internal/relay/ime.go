@@ -82,7 +82,7 @@ func newImeKeeper(adbAddr, dir string, broadcast func([]byte)) *imeKeeper {
 	return k
 }
 
-// load 는 STATE_DIR/ime(`on by=app:68f0` 꼴)를 읽는다. 없거나 틀리면 off.
+// load 는 STATE_DIR/ime(`on by=app:1234` 꼴)를 읽는다. 없거나 틀리면 off.
 func (k *imeKeeper) load() {
 	if k.dir == "" {
 		return

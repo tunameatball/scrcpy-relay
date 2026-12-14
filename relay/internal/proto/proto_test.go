@@ -275,7 +275,7 @@ type vectors struct {
 func buildVectors(t *testing.T) vectors {
 	v := vectors{Note: "relay/internal/proto 가 만든다(go test ./internal/proto -run Vectors -update). 앱 RelayProtocolTest 가 읽는다.", Hello: map[string]string{}}
 	v.Hello["tcp_audio"] = hex.EncodeToString(Hello{Scid: 0x254fb956, Prefix: 0x254f, Audio: true}.Encode())
-	v.Hello["udp_noaudio"] = hex.EncodeToString(Hello{Scid: 0x68f00001, Prefix: 0x68f0, UDP: true}.Encode())
+	v.Hello["udp_noaudio"] = hex.EncodeToString(Hello{Scid: 0x12340001, Prefix: 0x1234, UDP: true}.Encode())
 	v.OK = hex.EncodeToString(OK{Session: 0x11223345, Token: 0xdeadbeef, UDPPort: 27200, Name: "redroid14_x86_64", VideoCodec: 0x68323634}.Encode())
 	v.Attach = hex.EncodeToString(Attach{Session: 0x11223345, Token: 0xdeadbeef, Stream: 1}.Encode())
 	v.Nack = hex.EncodeToString(Nack{Session: 0x11223345, Frame: 42, Block: 0, Shards: []uint16{1, 4}}.Encode())
@@ -323,13 +323,13 @@ func buildVectors(t *testing.T) vectors {
 		// 앱: udp·소리 raw, 60fps·원래 크기, 설정 적용 없음.
 		"udp_audio_60_raw": hex.EncodeToString(Hello{Prefix: 0x254f, Audio: true, UDP: true, Attach: true, MaxFps: 60, AudioCodec: AudioCodecRaw}.Encode()),
 		// 앱 화질 바꾸기: tcp-relay·소리 flac, 30fps, bit3.
-		"tcp_audio_30_flac_apply": hex.EncodeToString(Hello{Prefix: 0x68f0, Audio: true, Attach: true, Apply: true, MaxFps: 30, AudioCodec: AudioCodecFlac}.Encode()),
+		"tcp_audio_30_flac_apply": hex.EncodeToString(Hello{Prefix: 0x1234, Audio: true, Attach: true, Apply: true, MaxFps: 30, AudioCodec: AudioCodecFlac}.Encode()),
 		// 웹(WebSocket): 소리 없음(opus 자리), 1280.
 		"udp_noaudio_60_opus_1280": hex.EncodeToString(Hello{Prefix: 0x0102, UDP: true, Attach: true, MaxFps: 60, AudioCodec: AudioCodecOpus, MaxSize: 1280}.Encode()),
 		// 앱: bit4 IME_STATE 받기.
-		"udp_audio_60_opus_ime": hex.EncodeToString(Hello{Prefix: 0x68f0, Audio: true, UDP: true, Attach: true, Ime: true, MaxFps: 60, AudioCodec: AudioCodecOpus}.Encode()),
+		"udp_audio_60_opus_ime": hex.EncodeToString(Hello{Prefix: 0x1234, Audio: true, UDP: true, Attach: true, Ime: true, MaxFps: 60, AudioCodec: AudioCodecOpus}.Encode()),
 		// 앱: bit5 원격 입력기 길.
-		"udp_audio_60_opus_ime_remote": hex.EncodeToString(Hello{Prefix: 0x68f0, Audio: true, UDP: true, Attach: true, Ime: true, RemoteIme: true, MaxFps: 60, AudioCodec: AudioCodecOpus}.Encode()),
+		"udp_audio_60_opus_ime_remote": hex.EncodeToString(Hello{Prefix: 0x1234, Audio: true, UDP: true, Attach: true, Ime: true, RemoteIme: true, MaxFps: 60, AudioCodec: AudioCodecOpus}.Encode()),
 	}
 	// audioCodec 은 이 시청자가 실제로 받는 꼴(벡터는 raw = 1).
 	v.OKAttach = hex.EncodeToString(AttachOK{OK: OK{Session: 0x11223345, Token: 0xdeadbeef, UDPPort: 27200, Name: "redroid14_x86_64", VideoCodec: 0x68323634},

@@ -22,7 +22,7 @@ class RelayProtocolTest {
 
     @Test fun controlMessagesMatchRelay() {
         assertArrayEquals(hex(v.getJSONObject("hello").getString("tcp_audio")), RelayProtocol.hello(0x254fb956, 0x254f, audio = true, udp = false))
-        assertArrayEquals(hex(v.getJSONObject("hello").getString("udp_noaudio")), RelayProtocol.hello(0x68f00001, 0x68f0, audio = false, udp = true))
+        assertArrayEquals(hex(v.getJSONObject("hello").getString("udp_noaudio")), RelayProtocol.hello(0x12340001, 0x1234, audio = false, udp = true))
         val ok = RelayProtocol.decodeOk(hex(v.getString("ok")))
         assertEquals(0x11223345, ok.session); assertEquals(0xdeadbeef.toInt(), ok.token); assertEquals(27200, ok.udpPort)
         assertEquals("redroid14_x86_64", ok.name); assertEquals(0x68323634, ok.videoCodec)
@@ -30,15 +30,15 @@ class RelayProtocolTest {
         // 0.6.0 attach·로그 틀(중계기 쪽이 만든 벡터)
         val ha = v.getJSONObject("hello_attach")
         assertArrayEquals(hex(ha.getString("tcp_audio_30_flac_apply")),
-            RelayProtocol.helloAttach(0x68f0, audio = true, udp = false, want = RelayProtocol.Shared(30, "flac", 0), apply = true, ime = false))
+            RelayProtocol.helloAttach(0x1234, audio = true, udp = false, want = RelayProtocol.Shared(30, "flac", 0), apply = true, ime = false))
         assertArrayEquals(hex(ha.getString("udp_audio_60_raw")),
             RelayProtocol.helloAttach(0x254f, audio = true, udp = true, want = RelayProtocol.Shared(60, "raw", 0), apply = false, ime = false))
         assertArrayEquals(hex(ha.getString("udp_noaudio_60_opus_1280")),
             RelayProtocol.helloAttach(0x0102, audio = false, udp = true, want = RelayProtocol.Shared(60, "opus", 1280), apply = false, ime = false))
         assertArrayEquals(hex(ha.getString("udp_audio_60_opus_ime")),
-            RelayProtocol.helloAttach(0x68f0, audio = true, udp = true, want = RelayProtocol.Shared(60, "opus", 0), apply = false, remoteIme = false))
+            RelayProtocol.helloAttach(0x1234, audio = true, udp = true, want = RelayProtocol.Shared(60, "opus", 0), apply = false, remoteIme = false))
         assertArrayEquals(hex(ha.getString("udp_audio_60_opus_ime_remote")),
-            RelayProtocol.helloAttach(0x68f0, audio = true, udp = true, want = RelayProtocol.Shared(60, "opus", 0), apply = false))
+            RelayProtocol.helloAttach(0x1234, audio = true, udp = true, want = RelayProtocol.Shared(60, "opus", 0), apply = false))
         val oa = RelayProtocol.decodeOk(hex(v.getString("ok_attach")))
         org.junit.Assert.assertEquals(RelayProtocol.Shared(60, "raw", 960), oa.shared)
         org.junit.Assert.assertEquals(2, oa.viewers)
@@ -164,7 +164,7 @@ class ImeStateTest {
         val P = ImeRemote
         org.junit.Assert.assertEquals(ImeRemote.State(false, false, "default", "-"), P.parse("state=off want=off by=default err=-"))
         org.junit.Assert.assertEquals(ImeRemote.State(true, true, "web:0abc", "-"), P.parse("state=on want=on by=web:0abc err=-"))
-        org.junit.Assert.assertEquals(ImeRemote.State(null, true, "app:68f0", "timeout"), P.parse("state=unknown want=on by=app:68f0 err=timeout"))
+        org.junit.Assert.assertEquals(ImeRemote.State(null, true, "app:1234", "timeout"), P.parse("state=unknown want=on by=app:1234 err=timeout"))
         // 모르는 칸은 넘긴다(앞으로 더할 수 있게). state·want 가 틀리면 null.
         org.junit.Assert.assertEquals(ImeRemote.State(false, false, "default", "-"), P.parse("state=off want=off by=default err=- extra=1\n"))
         org.junit.Assert.assertNull(P.parse("state=maybe want=off"))
