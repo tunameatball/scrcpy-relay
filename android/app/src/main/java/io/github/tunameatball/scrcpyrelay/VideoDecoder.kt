@@ -136,6 +136,7 @@ class VideoDecoder(
 
     fun onFrame(frame: VideoPacket.Frame): Unit = synchronized(lock) {
         if (released) return
+        fatal?.let { fatal = null; throw it }
         try {
             feed(frame)
         } catch (e: MediaCodec.CodecException) {
@@ -158,17 +159,43 @@ class VideoDecoder(
             // 디코더가 없다: 마지막 SPS 키프레임부터 모아 두고(그 전은 버린다), 만들 수 있으면 만들어 모은 것을 차례대로 넣는다.
             val ps = H264.parameterSets(data)
             if (!pending.add(Pending(data, frame.config, isKey, frame.ptsUs), ps != null, data.size)) { lateDrops.incrementAndGet(); return }
-            if (!start.canTry(SystemClock.elapsedRealtime())) return
-            val firstPs = pending.first()?.let { H264.parameterSets(it.data) } ?: return
-            val made = tryCreate(firstPs) ?: return
-            val backlog = pending.drain()
-            if (start.hwFails > 0) io.github.tunameatball.scrcpyrelay.log.AppLog.i("Decoder", "start_ok hw_fails=${start.hwFails} software=${if (start.software) 1 else 0} " +
-                "name=$name backlog_frames=${backlog.size} dropped_before=${pending.dropped}")
-            // 플래그로 온 SPS/PPS 만의 패킷은 csd 로 이미 넣었다.
-            for (p in backlog) if (!p.config) queue(made, p.data, config = false, isKey = p.key, ptsUs = p.ptsUs)
+            startFromPending()
             return
         }
         queue(c, data, frame.config, isKey, frame.ptsUs)
+    }
+
+    /** 다시 하기 타이머가 끝내 실패한 것(소프트웨어도 실패). 다음 onFrame 이 던져 세션을 끝낸다. */
+    @Volatile private var fatal: Exception? = null
+    private var retryThread: Thread? = null
+
+    /**
+     * (lock 안) 모은 프레임으로 디코더를 만들어 차례대로 넣는다. 기다릴 때면 타이머를 건다: 정지 화면이면 다음 패킷이 언제 올지 몰라
+     * 패킷 도착만으로는 다시 하지 못한다(화면이 멈춰 있으면 패킷이 오지 않는다).
+     */
+    private fun startFromPending() {
+        if (codec != null || released) return
+        val now = SystemClock.elapsedRealtime()
+        if (!start.canTry(now)) { scheduleRetry(start.waitMs(now)); return }
+        val firstPs = pending.first()?.let { H264.parameterSets(it.data) } ?: return
+        val made = tryCreate(firstPs) ?: run { scheduleRetry(start.waitMs(SystemClock.elapsedRealtime())); return }
+        val backlog = pending.drain()
+        if (start.hwFails > 0) io.github.tunameatball.scrcpyrelay.log.AppLog.i("Decoder", "start_ok hw_fails=${start.hwFails} software=${if (start.software) 1 else 0} " +
+            "name=$name backlog_frames=${backlog.size} dropped_before=${pending.dropped}")
+        // 플래그로 온 SPS/PPS 만의 패킷은 csd 로 이미 넣었다.
+        for (p in backlog) if (!p.config) queue(made, p.data, config = false, isKey = p.key, ptsUs = p.ptsUs)
+    }
+
+    private fun scheduleRetry(waitMs: Long) {
+        if (retryThread?.isAlive == true) return
+        retryThread = Thread({
+            try { Thread.sleep(waitMs) } catch (_: InterruptedException) { return@Thread }
+            try {
+                synchronized(lock) { retryThread = null; startFromPending() }
+            } catch (e: Exception) {
+                if (!released) fatal = e
+            }
+        }, "decoder-retry").apply { isDaemon = true; start() }
     }
 
     /**
@@ -408,6 +435,7 @@ class VideoDecoder(
     /** 이 디코더를 끝낸다. onFrame 이 도는 중이면 끝나기를 기다린다(lock). 다시 쓰지 않는다. */
     fun shutdown() {
         released = true
+        retryThread?.interrupt()
         synchronized(lock) { release() }
     }
 

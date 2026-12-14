@@ -14,6 +14,7 @@ class DecoderStartTest {
         assertTrue(s.canTry(0))
         assertEquals(DecoderStart.Step.Retry(200), s.onFail(1_000))
         assertFalse(s.canTry(1_199)); assertTrue(s.canTry(1_200))
+        assertEquals(150L, s.waitMs(1_050)); assertEquals(0L, s.waitMs(1_300))
         assertEquals(DecoderStart.Step.Retry(500), s.onFail(1_200))
         assertFalse(s.canTry(1_699)); assertTrue(s.canTry(1_700))
         assertEquals(DecoderStart.Step.Retry(1_000), s.onFail(1_700))

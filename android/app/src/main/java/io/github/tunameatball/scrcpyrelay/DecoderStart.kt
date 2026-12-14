@@ -25,6 +25,9 @@ class DecoderStart(private val delaysMs: LongArray = DELAYS_MS) {
     /** 지금 만들어 봐도 되나(기다릴 시간이 지났나). */
     fun canTry(nowMs: Long): Boolean = nowMs >= nextAtMs
 
+    /** 다음 시도까지 남은 ms(0 이면 지금). */
+    fun waitMs(nowMs: Long): Long = (nextAtMs - nowMs).coerceAtLeast(0)
+
     /** 만들기 하나가 실패했다. 소프트웨어였으면 GiveUp. */
     fun onFail(nowMs: Long): Step {
         if (software) return Step.GiveUp
