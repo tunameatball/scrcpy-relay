@@ -1,0 +1,10 @@
+# 중계기 이미지(relay/Dockerfile)의 빌드 맥락은 저장소 맨 위다. 필요한 것만 넣는다(android/ 빌드 산출물이 맥락에 실리지 않게).
+# 웹 빌드 결과는 이미지 안 node 단계가 다시 만들고, scrcpy-server 는 이미지 안에서 공식 릴리스를 받아 대조한다.
+*
+!relay/
+!protocol/
+!web/
+relay/webui/dist/
+relay/internal/scrcpy/scrcpy-server-*
+web/node_modules/
+web/dist-test/

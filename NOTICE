@@ -1,0 +1,36 @@
+scrcpy-relay
+Copyright 2026 tunameatball
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This is an unofficial project. It is not affiliated with, endorsed by, or
+supported by the scrcpy project or Genymobile.
+
+-------------------------------------------------------------------------------
+scrcpy
+-------------------------------------------------------------------------------
+The relay pushes and runs the official scrcpy server (scrcpy-server v5.0.1) on
+the Android device. The server binary is NOT included in this repository; it is
+downloaded from the official GitHub release at build time and verified against
+a pinned SHA-256 (relay/scripts/fetch-scrcpy-server.sh). Built relay binaries
+and container images embed that file.
+
+  scrcpy - https://github.com/Genymobile/scrcpy
+  Copyright (C) 2018 Genymobile
+  Copyright (C) 2018-2026 Romain Vimont
+  Licensed under the Apache License, Version 2.0.
+
+The wire formats implemented in the relay, the Android app and the web client
+follow the scrcpy server's protocol.
+
+-------------------------------------------------------------------------------
+Other third-party components (not included in this repository; fetched by the
+build tools, each under its own license)
+-------------------------------------------------------------------------------
+Relay (Go): coder/websocket (ISC), quic-go and webtransport-go (MIT),
+klauspost/reedsolomon (MIT), hraban/opus (MIT), mewkiz/flac (Unlicense);
+the container image statically links libopus and libFLAC (BSD-3-Clause, Xiph.Org).
+Android app: wireguard-android tunnel library, zxing-cpp, ZXing, Okio, AndroidX,
+kotlinx.coroutines (Apache-2.0).
+Web client: built with esbuild (MIT) and TypeScript (Apache-2.0); no runtime
+dependencies.
