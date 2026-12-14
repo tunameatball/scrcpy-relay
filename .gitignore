@@ -1,0 +1,61 @@
+# ---- Secrets and signing (never commit) ----
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+android/signing/
+secrets/
+.env
+.env.*
+local.properties
+
+# ---- AI assistants, editors and tool output (not part of the project) ----
+.claude/
+CLAUDE.md
+GEMINI.md
+.cursor/
+.cursorrules
+.codex/
+.moai/
+.serena/
+.aider*
+.playwright-mcp/
+.vscode/
+.idea/
+*.iml
+*.swp
+.DS_Store
+# notes, plans and hand-over documents from working sessions
+HANDOFF.md
+PLAN.md
+TODO.md
+NOTES.md
+# screenshots and captures from manual testing
+/screenshots/
+captures/
+*.lock
+!web/package-lock.json
+
+# ---- Build output and caches ----
+.gradle/
+.kotlin/
+build/
+.externalNativeBuild/
+.cxx/
+node_modules/
+web/dist/
+web/dist-test/
+coverage/
+*.log
+# Web build output embedded by the relay (web/ -> relay/webui/dist). Only the placeholder is committed so
+# `go vet`/`go test` work before the web client is built; `npm run build` and the Dockerfile fill it.
+relay/webui/dist/*
+!relay/webui/dist/.gitkeep
+# Relay binary built with `go build -o scrcpy-relay .`
+relay/scrcpy-relay
+
+# ---- Downloaded at build time ----
+# scrcpy-server is fetched and SHA-256-verified by relay/scripts/fetch-scrcpy-server.sh.
+relay/internal/scrcpy/scrcpy-server*
