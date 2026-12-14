@@ -192,6 +192,28 @@ func TestHelloAttachRoundTrip(t *testing.T) {
 	if len(ok) != 78+5 || ok[78] != 60 || ok[79] != 1 || ok[80] != 0x05 || ok[81] != 0x00 || ok[82] != 3 {
 		t.Fatalf("% x", ok[78:])
 	}
+	// features 는 viewers 뒤 한 바이트(0 이면 붙이지 않는다). HELLO bit6 은 attach 에서만.
+	ok = AttachOK{OK: OK{Session: 1}, MaxFps: 60, AudioCodec: 1, MaxSize: 1280, Viewers: 3, Features: OKFeatureResync}.Encode()
+	if len(ok) != 78+6 || ok[82] != 3 || ok[83] != OKFeatureResync {
+		t.Fatalf("features % x", ok[78:])
+	}
+	hb := Hello{Prefix: 2, Attach: true, Resync: true, MaxFps: 60}.Encode()
+	if hb[11]&helloFlagResync == 0 {
+		t.Fatalf("flags %08b", hb[11])
+	}
+	if got, err := DecodeHello(hb); err != nil || !got.Resync {
+		t.Fatalf("%v %+v", err, got)
+	}
+	old6 := Hello{Prefix: 2}.Encode()
+	old6[11] |= helloFlagResync
+	if got, _ := DecodeHello(old6); got.Resync {
+		t.Fatal("bit6 without attach")
+	}
+	for p, want := range map[string]string{"": "other", "\x00": "other", "\x01": "udp_loss", "\x02": "decoder", "\x03": "reattach", "\x09": "other"} {
+		if got := ResyncWhyName([]byte(p)); got != want {
+			t.Errorf("why %q = %s", p, got)
+		}
+	}
 }
 
 func TestLogFramesRoundTrip(t *testing.T) {

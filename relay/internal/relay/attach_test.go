@@ -32,12 +32,20 @@ func attachHello(t *testing.T, srv *Server, h proto.Hello) (net.Conn, *bufio.Rea
 	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
 	typ, p, err := proto.ReadFrame(r)
 	_ = c.SetReadDeadline(time.Time{})
-	if err != nil || typ != proto.TypeOK || len(p) != 83 {
+	// 83바이트(viewers 까지) + features u8(bit0 = RESYNC 를 받는다). RESYNC=off 면 features 가 0 이라 83바이트로 끝난다.
+	wantLen, resyncOn := 84, !srv.cfg.ResyncOff
+	if !resyncOn {
+		wantLen = 83
+	}
+	if err != nil || typ != proto.TypeOK || len(p) != wantLen || (resyncOn && p[83]&proto.OKFeatureResync == 0) {
 		t.Fatalf("want attach OK, got %x %q %v", typ, p, err)
 	}
 	ok := proto.AttachOK{OK: proto.OK{Session: binary.BigEndian.Uint32(p), Token: binary.BigEndian.Uint32(p[4:]), UDPPort: binary.BigEndian.Uint16(p[8:]),
 		Name: string(bytes.TrimRight(p[10:74], "\x00")), VideoCodec: binary.BigEndian.Uint32(p[74:])},
 		MaxFps: p[78], AudioCodec: p[79], MaxSize: binary.BigEndian.Uint16(p[80:]), Viewers: p[82]}
+	if len(p) > 83 {
+		ok.Features = p[83]
+	}
 	return c, r, ok
 }
 

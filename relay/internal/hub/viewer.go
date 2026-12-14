@@ -4,6 +4,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tunameatball/scrcpy-relay/relay/internal/obs"
 	"github.com/tunameatball/scrcpy-relay/relay/internal/proto"
 )
 
@@ -25,6 +26,14 @@ type Viewer struct {
 	aud       audStat
 	// 받는 동안의 원천 영상 수치(hub.mu): 창(세션 1분 줄이 비운다)과 붙은 뒤 전체(끝 줄)
 	srcWin, srcAll SrcStat
+
+	// 다시 맞추기. autoResync·pace 는 Join 전에 SetResync 가 한 번 정한다. lastResync·resyncWaitBy·resyncLog 는 hub.mu.
+	autoResync                        bool         // HELLO bit6: 넘침 때 스스로 다시 맞춘다
+	pace                              func() int64 // 이 시청자 영상 길의 보내기 속도 상한(bps, 0 은 없음: TCP·WS)
+	lastResync                        time.Time
+	resyncWaitBy                      map[string]int64 // 기다린 까닭별 수
+	resyncLog                         obs.Counter
+	resyncN, resyncWaitN, resyncBytes atomic.Int64
 }
 
 // audStat 은 시청자별 소리 지표(STATS aud_*): 받은 raw 블록마다 부호화 시간과 받은 소리 데이터 바이트. AudioStats 가 꺼내며 비운다.
@@ -67,6 +76,18 @@ func NewViewer(name string, prefix uint16, audio bool, wantAudio uint8, done <-c
 		v.aq.owner = name
 	}
 	return v
+}
+
+// SetResync 는 다시 맞추기 설정: [auto] 면(HELLO bit6) 영상 대기열이 넘칠 때 다음 키까지 건너뛰기 전에 다시 맞추기를 해 본다.
+// [pace] 는 이 시청자 영상 길의 보내기 속도 상한(bps)을 돌려준다(UDP·WT 는 PACE_MBPS, TCP·WS 는 0, nil 이면 0). hub.mu 안에서
+// 부르니 잠금을 잡지 않는 것이어야 한다. Join 전에 한 번 부른다.
+func (v *Viewer) SetResync(auto bool, pace func() int64) {
+	v.autoResync, v.pace = auto, pace
+}
+
+// ResyncCounts 는 다시 맞추기 셈(누적): 보낸 수, 기다린 수, 다시 넣은 바이트(세션 끝·1분 줄 resync_n·resync_wait_n·resync_kb).
+func (v *Viewer) ResyncCounts() (n, waitN, bytes int64) {
+	return v.resyncN.Load(), v.resyncWaitN.Load(), v.resyncBytes.Load()
 }
 
 // QueuePeak 은 지난번 부른 뒤로 대기열(실시간 패킷)이 가장 컸을 때의 KB(영상, 소리). 세션 1분 줄 q_v_max_kb·q_a_max_kb.

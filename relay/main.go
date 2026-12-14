@@ -55,8 +55,10 @@ func loadConfig() (relay.Config, error) {
 		IdleAfter:  time.Duration(envFloat("IDLE_S", 15) * float64(time.Second)),
 		SharedIdle: time.Duration(envFloat("SHARED_IDLE_S", hub.SharedIdle.Seconds()) * float64(time.Second)),
 		TestLoss:   envFloat("TEST_LOSS_PCT", 0) / 100,
+		ResyncOff:  os.Getenv("RESYNC") == "off",
 		TestSpike:  time.Duration(envFloat("TEST_SPIKE_MS", 0) * float64(time.Millisecond)),
 		TestEvery:  time.Duration(envFloat("TEST_EVERY_S", 0) * float64(time.Second)),
+		TestDrop:   time.Duration(envFloat("TEST_DROP_MS", 0) * float64(time.Millisecond)),
 		HTTPListen: env("HTTP_LISTEN", "0.0.0.0:27280"),
 		// WebTransport(UDP). "off" 면 끈다(브라우저는 모두 /ws/media). ALLOW_CIDR 밖의 UDP 는 QUIC 전에 버린다.
 		WTListen: env("WT_LISTEN", "0.0.0.0:27201"),
@@ -77,6 +79,9 @@ func loadConfig() (relay.Config, error) {
 	}
 	// 개발용: 에뮬레이터에 붙일 때 영상 인코더 이름(Redroid 의 OMX.redroid.h264.encoder 가 없다). 평소에는 넣지 않는다.
 	if err := scrcpy.SetDevVideoEncoder(os.Getenv("DEV_VIDEO_ENCODER")); err != nil {
+		return cfg, err
+	}
+	if err := scrcpy.SetDevVideoCodecOptions(os.Getenv("DEV_VIDEO_CODEC_OPTIONS")); err != nil {
 		return cfg, err
 	}
 	if cfg.HTTPListen == "off" {
@@ -163,8 +168,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("listen tcp+udp=%s adb=%s allow=%v pace_mbps=%.0f idle_s=%.0f shared_idle_s=%.0f jar_sha=%.12s test_loss=%.3f test_spike=%s/%s",
-		cfg.Listen, cfg.AdbAddr, cfg.Allow, cfg.PaceMbps, cfg.IdleAfter.Seconds(), cfg.SharedIdle.Seconds(), scrcpy.JarSHA, cfg.TestLoss, cfg.TestSpike, cfg.TestEvery)
+	log.Printf("listen tcp+udp=%s adb=%s allow=%v pace_mbps=%.0f idle_s=%.0f shared_idle_s=%.0f jar_sha=%.12s test_loss=%.3f test_spike=%s/%s resync=%s",
+		cfg.Listen, cfg.AdbAddr, cfg.Allow, cfg.PaceMbps, cfg.IdleAfter.Seconds(), cfg.SharedIdle.Seconds(), scrcpy.JarSHA, cfg.TestLoss, cfg.TestSpike, cfg.TestEvery, map[bool]string{false: "on", true: "off"}[cfg.ResyncOff])
 	log.Printf("web http=%s origins=%q files=%d dev_no_sweep=%t shared_prefix=%04x log_upload=%t wt=%s wt_port=%d", srv.HTTPAddr(), cfg.WebOrigins, srv.WebFileCount(), cfg.NoSweep, srv.SharedPrefix(), cfg.LogUpload, cfg.WTListen, srv.WTPort())
 
 	go func() {

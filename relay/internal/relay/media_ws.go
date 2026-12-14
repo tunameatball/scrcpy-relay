@@ -264,6 +264,12 @@ func (m *wsMedia) use(c *websocket.Conn) {
 			}
 		}
 	}
+	// 다시 맞추기: 다시 붙은 길(끊김 뒤·WT→WS)에 Hub 의 GOP 기억을 다시 넣어 다음 키(최대 2.5초)를 기다리지 않게 한다.
+	// 웹은 features bit0 이면 여기서 목표를 세우고 따라잡는 동안 그리지 않는다. 판단(보낼까 기다릴까)은 Hub 가 한다. 잠금: m.mu → hub.mu → 대기열.
+	// 그리기 규칙을 지키는 웹(W_HELLO resync:true = Hello.Resync)에게만: 옛 웹은 다시 넣은 GOP 를 그대로 그려 화면이 뒤로 감았다 다시 간다.
+	if v := m.ss.viewer; v != nil && m.ss.hello.Resync && !m.ss.srv.cfg.ResyncOff {
+		m.ss.srv.hub.Resync(v, "request:reattach")
+	}
 }
 
 // lost 는 지금 연결을 버린다(쓰기 실패). 다음 보내기가 다시 붙기를 기다린다.

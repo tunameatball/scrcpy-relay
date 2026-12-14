@@ -124,9 +124,10 @@ func (ss *session) Close(reason string) {
 		ss.srv.hub.Leave(v)
 		skipN, dropN := v.Counts()
 		_, src := ss.srv.hub.ViewerSrc(v)
-		ss.logf("end reason=%s mode=%s secs=%.1f pkts=%d bytes=%d key_n=%d nack_n=%d resent_n=%d age_max_ms=%d unsent_max=%d attach=1 skip_to_key_n=%d drop_n=%d gop_ms=%d %s %s",
+		rn, rw, rb := v.ResyncCounts()
+		ss.logf("end reason=%s mode=%s secs=%.1f pkts=%d bytes=%d key_n=%d nack_n=%d resent_n=%d age_max_ms=%d unsent_max=%d attach=1 skip_to_key_n=%d drop_n=%d gop_ms=%d %s %s resync_n=%d resync_wait_n=%d resync_kb=%d",
 			reason, mode, el.Seconds(), ss.pkts.Load(), ss.bytes.Load(), ss.keyN.Load(), ss.nackN.Load(), ss.resentN.Load(),
-			ageMax, unsentMax, skipN, dropN, v.GopMs(), ss.endTail(), src.Format(el))
+			ageMax, unsentMax, skipN, dropN, v.GopMs(), ss.endTail(), src.Format(el), rn, rw, rb>>10)
 	})
 }
 
@@ -150,6 +151,27 @@ func (ss *session) endTail() string {
 		ss.hello.Prefix, ce, sinceMs(ss.lastSeen.Load()), sinceMs(ss.lastCtrl.Load()), sinceMs(ss.lastUDP.Load()), ss.ctrlN.Load(),
 		ss.nackMissN.Load(), ss.nackBadN.Load(), ss.paceWaitNs.Load()/1e6, ss.udpSendErr.Total.Load(), ss.udpStray.Total.Load(),
 		ss.udpHelloBad.Total.Load(), ss.udpAddrChange.Total.Load(), ss.imeEditN.Load(), ss.imeDropN.Load()+ss.imeEditNotReady.Load())
+}
+
+// okFeatures 는 attach OK 끝 features: 다시 맞추기를 켰으면 bit0.
+func (ss *session) okFeatures() uint8 {
+	if ss.srv.cfg.ResyncOff {
+		return 0
+	}
+	return proto.OKFeatureResync
+}
+
+// resyncPaceBps 는 다시 맞추기 판단의 pace_bps: 영상이 보내기 속도 맞추기(pacer)를 거치는 길이면 PACE_MBPS, 아니면 0.
+// 앱 UDP, 웹은 지금 WT 로 보낼 때. Hub 가 hub.mu 안에서 부른다(원자 읽기만).
+func (ss *session) resyncPaceBps() int64 {
+	paced := ss.hello.UDP
+	if ss.wm != nil {
+		paced = ss.wm.mode() == "wt"
+	}
+	if !paced || ss.srv.cfg.PaceMbps <= 0 {
+		return 0
+	}
+	return int64(ss.srv.cfg.PaceMbps * 1e6)
 }
 
 func (ss *session) isClosed() bool {
@@ -218,7 +240,7 @@ func (ss *session) runAttach() {
 		port := uint16(ss.srv.udp.LocalAddr().(*net.UDPAddr).Port)
 		ok := proto.AttachOK{OK: proto.OK{Session: ss.id, Token: ss.token, UDPPort: port, Name: info.Name, VideoCodec: info.VideoCodec},
 			MaxFps: uint8(info.Params.MaxFps), AudioCodec: info.AudioCodec, MaxSize: uint16(info.Params.MaxSize),
-			Viewers: uint8(info.Viewers)}
+			Viewers: uint8(info.Viewers), Features: ss.okFeatures()}
 		okErr = ss.sendCtrl(proto.TypeOK, ok.Encode())
 	}
 	if err := okErr; err != nil {
@@ -331,6 +353,7 @@ func foldMax(ss *session, age, unsent int64) {
 // logSnap 은 1분 줄의 델타를 내려고 누적 셈을 한 번에 읽은 것.
 type logSnap struct {
 	pkts, bytes, nack, resent, nackMiss, paceMs, sendErr, stray, ctrl, skip, drop int64
+	resync, resyncWait, resyncBytes                                               int64
 }
 
 func (ss *session) snap() logSnap {
@@ -338,6 +361,7 @@ func (ss *session) snap() logSnap {
 		paceMs: ss.paceWaitNs.Load() / 1e6, sendErr: ss.udpSendErr.Total.Load(), stray: ss.udpStray.Total.Load(), ctrl: ss.ctrlN.Load()}
 	if v := ss.viewer; v != nil {
 		s.skip, s.drop = v.Counts()
+		s.resync, s.resyncWait, s.resyncBytes = v.ResyncCounts()
 	}
 	return s
 }
@@ -345,7 +369,7 @@ func (ss *session) snap() logSnap {
 // statsLog: 세션마다 1분 한 줄을 중계기 로그에(5초 STATS 는 클라이언트로만 가 조작 길이 막히면 함께 잃는다).
 // statsLoop 와 따로 돈다(STATS 쓰기가 10초 막혀도 이 줄은 제때). 칸은 지난 줄 뒤로의 델타·최대:
 // `session id=… stats mode=… secs=… kbps=… pkts=… nack_n=… resent_n=… nack_miss_n=… age_max_ms=… unsent_max=… pace_wait_ms=…
-// udp_send_err_n=… udp_stray_n=… ctrl_n=…` + attach 면 ` drop_n=… skip_to_key_n=… q_v_max_kb=… q_a_max_kb=… viewers=… src_…`.
+// udp_send_err_n=… udp_stray_n=… ctrl_n=…` + attach 면 ` drop_n=… skip_to_key_n=… q_v_max_kb=… q_a_max_kb=… viewers=… src_… resync_n=… resync_wait_n=… resync_kb=…`.
 func (ss *session) statsLog() error {
 	every := ss.srv.cfg.StatsLogEvery
 	if every <= 0 {
@@ -377,8 +401,9 @@ func (ss *session) statsLog() error {
 				qv, qa := v.QueuePeak()
 				vn, _ := ss.srv.hub.Status()
 				src, _ := ss.srv.hub.ViewerSrc(v)
-				line += fmt.Sprintf(" drop_n=%d skip_to_key_n=%d q_v_max_kb=%d q_a_max_kb=%d viewers=%d %s",
-					cur.drop-prev.drop, cur.skip-prev.skip, qv, qa, vn, src.Format(el))
+				line += fmt.Sprintf(" drop_n=%d skip_to_key_n=%d q_v_max_kb=%d q_a_max_kb=%d viewers=%d %s resync_n=%d resync_wait_n=%d resync_kb=%d",
+					cur.drop-prev.drop, cur.skip-prev.skip, qv, qa, vn, src.Format(el),
+					cur.resync-prev.resync, cur.resyncWait-prev.resyncWait, (cur.resyncBytes-prev.resyncBytes)>>10)
 			}
 			ss.logf("%s", line)
 			prev, last = cur, now

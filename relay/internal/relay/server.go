@@ -36,8 +36,13 @@ type Config struct {
 	PaceMbps  float64       // UDP 보내기 속도
 	IdleAfter time.Duration // 조용하면 세션을 닫는다
 	TestLoss  float64       // 시험용: UDP 보내기를 이 확률로 버린다(0~1, 기본 0)
+	// ResyncOff 는 다시 맞추기를 끈다(RESYNC=off): features bit0 을 알리지 않고 RESYNC 틀을 버리며 bit6 시청자도 옛 시청자처럼
+	// 넘침 때 키까지 건너뛴다. 되돌리기·전후 견주기용.
+	ResyncOff bool
 	TestSpike time.Duration // 시험용: TestEvery 마다 보내기를 이만큼 멈춘다(UDP·tcp-relay 모두)
 	TestEvery time.Duration
+	// TestDrop 는 시험용 몰린 손실: TestEvery 마다 처음 이만큼 UDP 보내기를 모두 버린다(Wi-Fi 끊김 흉내, 기본 꺼짐).
+	TestDrop time.Duration
 	// 공유 서버 끝내기·쓸기 adb shell 에 주는 시간(0 이면 3초, hub.Config.KillTimeout).
 	KillTimeout time.Duration
 	// 공유 서버: 마지막 시청자가 나간 뒤 끝내기까지(0 이면 SharedIdle = 60초).
@@ -436,6 +441,8 @@ func (s *Server) startSession(ctrl ctrlPath, h proto.Hello, web *webInfo) {
 	// 앱 HELLO 는 위에서 attach 만 받고, 웹 W_HELLO 는 늘 attach 다.
 	want, _ := h.WantAudio()
 	ss.viewer = hub.NewViewer(fmt.Sprintf("%08x", ss.id), h.Prefix, h.Audio, want, ss.closed, ss.fail)
+	// 다시 맞추기: bit6 시청자만 넘침 때 스스로. 보내기 속도 상한은 UDP·WT 길만(PACE_MBPS), TCP·WS 는 없음.
+	ss.viewer.SetResync(h.Resync && !s.cfg.ResyncOff, ss.resyncPaceBps)
 	ss.touch()
 	s.mu.Lock()
 	byPrefix := s.byPrefix

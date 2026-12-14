@@ -171,6 +171,7 @@ func (h *Hub) onVideo(s *sharedServer, p proto.Packet) {
 		h.meta = &p
 		h.vconf = nil
 		h.gop, h.gopBytes, h.gopOK = nil, 0, false
+		h.keyIntMs = 0
 		h.src.reset()
 	case p.IsConfig():
 		if !h.lastWasConfig {
@@ -181,6 +182,9 @@ func (h *Hub) onVideo(s *sharedServer, p proto.Packet) {
 		it.key = p.IsKey()
 		o := h.src.observe(s, p, it.key)
 		s.src.add(o)
+		if o.key {
+			h.observeKeyIntLocked(o.keyIntMs)
+		}
 		for v := range h.viewers {
 			if v.active {
 				v.srcWin.add(o)
@@ -205,9 +209,12 @@ func (h *Hub) onVideo(s *sharedServer, p proto.Packet) {
 		}
 	}
 	h.lastWasConfig = p.IsConfig()
+	// GOP 기억은 위에서 이 패킷까지 고쳤다: 넘친 bit6 시청자를 다시 맞추면 방금 넣은 것까지 GOP 로 간다.
 	for v := range h.viewers {
-		if v.active {
-			v.vq.push(it)
+		if v.active && v.vq.pushAsk(it, v.autoResync) {
+			if !h.resyncLocked(v, "overflow", time.Now()).Send {
+				v.vq.overflowSkip() // 기다리기: 지금까지처럼 다음 키까지 건너뛴다
+			}
 		}
 	}
 }

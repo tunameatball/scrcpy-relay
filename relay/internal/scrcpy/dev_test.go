@@ -32,3 +32,28 @@ func TestDevVideoEncoder(t *testing.T) {
 		t.Fatal("not restored")
 	}
 }
+
+// 개발용 video_codec_options: 넣으면 명령에 붙고, 빼면 운영 명령 그대로. 허용 밖 글자는 거절.
+func TestDevVideoCodecOptions(t *testing.T) {
+	t.Cleanup(func() { _ = SetDevVideoCodecOptions("") })
+	base, err := startCommandHex("7ffe0001", proto.ServerParams{MaxFps: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SetDevVideoCodecOptions("i-frame-interval:float=2.5"); err != nil {
+		t.Fatal(err)
+	}
+	cmd, _ := startCommandHex("7ffe0001", proto.ServerParams{MaxFps: 60})
+	if !strings.Contains(cmd, "video_bit_rate=8000000 video_codec_options=i-frame-interval:float=2.5 ") {
+		t.Fatalf("cmd=%q", cmd)
+	}
+	for _, bad := range []string{"a b", "x;rm", "$(id)"} {
+		if SetDevVideoCodecOptions(bad) == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	_ = SetDevVideoCodecOptions("")
+	if again, _ := startCommandHex("7ffe0001", proto.ServerParams{MaxFps: 60}); again != base {
+		t.Fatalf("not restored: %q", again)
+	}
+}

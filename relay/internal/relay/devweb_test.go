@@ -118,7 +118,9 @@ func TestDevWebServer(t *testing.T) {
 		// WebTransport: DEV_WEB_WT=127.0.0.1:27283 이면 WebTransport 입구. DEV_WEB_LOSS_PCT 는 보내기 손실(UDP·WT 모두).
 		WTListen: os.Getenv("DEV_WEB_WT"), TestLoss: float64(envInt("DEV_WEB_LOSS_PCT")) / 100,
 		// DEV_WEB_LOG_UPLOAD=1 이면 웹 로그를 가짜 Redroid 에 올린다(LOG_INFO 답·Clock 줄 시험).
-		LogUpload: os.Getenv("DEV_WEB_LOG_UPLOAD") == "1"}
+		LogUpload: os.Getenv("DEV_WEB_LOG_UPLOAD") == "1",
+		// DEV_WEB_RESYNC=off 면 다시 맞추기를 끈다(중계기 RESYNC=off 와 같다) — 전후 견주기
+		ResyncOff: os.Getenv("DEV_WEB_RESYNC") == "off"}
 	srv, err := NewServer(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -136,6 +138,23 @@ func TestDevWebServer(t *testing.T) {
 					if w := ss.wmWT(); w != nil {
 						log.Printf("devweb wt_close session=%08x", ss.id)
 						w.close("devweb_test")
+					}
+				}
+				srv.mu.Unlock()
+			}
+		}()
+	}
+	if n := envInt("DEV_WEB_MEDIA_DROP_EVERY_S"); n > 0 {
+		// 미디어 길만 끊김 흉내: n 초마다 열린 WS /ws/media 를 닫는다(조작 길은 산다) → 브라우저는 다시 ATTACH 한다(media_lost→reattach).
+		go func() {
+			for range time.Tick(time.Duration(n) * time.Second) {
+				srv.mu.Lock()
+				for _, ss := range srv.sessions {
+					if ss.wm != nil {
+						if c := ss.wm.cur.Load(); c != nil {
+							log.Printf("devweb media_drop session=%08x", ss.id)
+							c.CloseNow()
+						}
 					}
 				}
 				srv.mu.Unlock()

@@ -75,6 +75,11 @@ func (ss *session) ctrlIn() error {
 			ss.onImeSet(p)
 		case proto.TypeImeEdit:
 			ss.onImeEdit(p)
+		case proto.TypeResync:
+			// 다시 맞추기: 시청자가 붙었을 때만(RESYNC=off 면 버린다). 답 틀은 없다.
+			if ss.viewer != nil && !ss.srv.cfg.ResyncOff {
+				ss.srv.hub.Resync(ss.viewer, "request:"+proto.ResyncWhyName(p))
+			}
 		case proto.TypeWLog:
 			if ss.web != nil {
 				ss.webLog(p)

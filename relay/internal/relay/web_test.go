@@ -513,10 +513,11 @@ func TestWebAudioOffAndBadAttach(t *testing.T) {
 }
 
 // 미디어 길이 끊겨도 10초 안에 다시 ATTACH 하면 세션이 산다: 메타·설정을 다시 받고 다음 키프레임부터.
+// 다시 붙기에는 다시 맞추기(GOP 다시 넣기)가 끼므로 옛 동작은 RESYNC=off 로 본다(되돌리기 스위치 확인을 겸한다). 켜진 쪽은 TestWebMediaReattachResync.
 func TestWebMediaReattach(t *testing.T) {
 	logs := testutil.CaptureLog(t)
 	f := fakeadb.NewRedroid(t)
-	srv := startWebRelay(t, f.Addr(), Config{})
+	srv := startWebRelay(t, f.Addr(), Config{ResyncOff: true})
 	_, ok := webJoin(t, srv, 9, "off")
 	inst := f.Instance(0)
 	inst.SendVideo(proto.ScrcpyConfig, testutil.SPSPPS())
@@ -649,5 +650,90 @@ func TestLogUpload(t *testing.T) {
 	s := logs.String()
 	if !strings.Contains(s, " web 15:00:00.000 Stats render_fps=60.0\n") || !strings.Contains(s, " web 15:00:02.000 Session user_disconnect\n") || strings.Contains(s, "Audio target") {
 		t.Fatalf("relay log:\n%s", s)
+	}
+}
+
+// 미디어 길을 다시 붙이면 중계기가 Hub 의 GOP 기억을 다시 넣는다 — 다음 키(66667)를 기다리지 않고 끊기기 전 키(16667)부터 따라잡는다.
+// W_OK features bit0, W_HELLO resync:true → Hello.Resync 도 본다.
+func TestWebMediaReattachResync(t *testing.T) {
+	logs := testutil.CaptureLog(t)
+	f := fakeadb.NewRedroid(t)
+	srv := startWebRelay(t, f.Addr(), Config{})
+	_, ok := joinResync(t, srv, 10, "ws")
+	if ok.Features&proto.OKFeatureResync == 0 {
+		t.Fatalf("features %d", ok.Features)
+	}
+	inst := f.Instance(0)
+	inst.SendVideo(proto.ScrcpyConfig, testutil.SPSPPS())
+	inst.SendVideo(16667, testutil.IDRFrame(100))
+	m := webAttach(t, srv, ok)
+	for x := readMedia(t, m); x.head != 16667; x = readMedia(t, m) {
+	}
+	m.CloseNow()
+	for i := 0; i < 5; i++ {
+		inst.SendVideo(uint64(33334+i), testutil.PFrame(900))
+	}
+	testutil.WaitFor(t, "media_lost", 3*time.Second, func() bool { return strings.Contains(logs.String(), "media_lost") })
+	m2 := webAttach(t, srv, ok)
+	inst.SendVideo(50000, testutil.PFrame(900)) // 다시 붙은 길을 깨운다(보내기가 다시 붙기를 기다린다)
+	// 메타·설정 뒤에 GOP(키 16667 부터)가 다시 온다. 따라잡기 끝은 그 뒤의 실시간(50000).
+	var heads []uint64
+	for len(heads) < 12 {
+		x := readMedia(t, m2)
+		heads = append(heads, x.head)
+		if x.head == 50000 {
+			break
+		}
+	}
+	key := -1
+	for i, h := range heads {
+		if h == 16667 {
+			key = i
+		}
+	}
+	if heads[0] != proto.ScrcpySession|1536 || key < 0 || heads[len(heads)-1] != 50000 {
+		t.Fatalf("after reattach heads %x", heads)
+	}
+	testutil.WaitFor(t, "resync log", 3*time.Second, func() bool { return strings.Contains(logs.String(), "resync why=request:reattach") })
+	// W_HELLO resync:true → attach Hello bit6(Resync), 없으면 옛 웹
+	for _, c := range []struct {
+		j    string
+		want bool
+	}{{`,"resync":true`, true}, {``, false}, {`,"resync":false`, false}} {
+		wh, err := parseWHello([]byte(`{"ver":1,"prefix":7,"maxFps":60,"maxSize":0,"audio":"off","apply":false,"want":"ws","maxDatagram":0,"client":"t"` + c.j + `}`))
+		if err != nil || wh.hello.Resync != c.want {
+			t.Fatalf("resync %q: %v %v", c.j, wh.hello.Resync, err)
+		}
+	}
+}
+
+// 그리기 규칙을 모르는 옛 웹(resync 없음)은 다시 붙어도 GOP 를 다시 받지 않는다 — 옛 동작(다음 키부터) 그대로, features 는 받아도 모른다.
+func TestWebMediaReattachOldWeb(t *testing.T) {
+	logs := testutil.CaptureLog(t)
+	f := fakeadb.NewRedroid(t)
+	srv := startWebRelay(t, f.Addr(), Config{})
+	_, ok := webJoin(t, srv, 11, "off")
+	inst := f.Instance(0)
+	inst.SendVideo(proto.ScrcpyConfig, testutil.SPSPPS())
+	inst.SendVideo(16667, testutil.IDRFrame(100))
+	m := webAttach(t, srv, ok)
+	for x := readMedia(t, m); x.head != 16667; x = readMedia(t, m) {
+	}
+	m.CloseNow()
+	for i := 0; i < 5; i++ {
+		inst.SendVideo(uint64(33334+i), testutil.PFrame(900))
+	}
+	testutil.WaitFor(t, "media_lost", 3*time.Second, func() bool { return strings.Contains(logs.String(), "media_lost") })
+	m2 := webAttach(t, srv, ok)
+	inst.SendVideo(50000, testutil.PFrame(900)) // 건너뛴다
+	inst.SendVideo(66667, testutil.IDRFrame(200))
+	want := []uint64{proto.ScrcpySession | 1536, proto.ScrcpyConfig, 66667}
+	for i, h := range want {
+		if x := readMedia(t, m2); x.head != h {
+			t.Fatalf("old web after reattach %d: head %x want %x", i, x.head, h)
+		}
+	}
+	if strings.Contains(logs.String(), "resync why=request:reattach") {
+		t.Fatal("old web got a reattach resync")
 	}
 }

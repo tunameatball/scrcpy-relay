@@ -43,6 +43,9 @@ func TestConstantsMatchProtocol(t *testing.T) {
 		"OK_LEGACY": int64(len(OK{}.Encode())), "OK_ATTACH": int64(len(AttachOK{}.Encode())),
 		"HELLO_LEGACY": int64(len(Hello{}.Encode())), "HELLO_ATTACH": int64(len(Hello{Attach: true}.Encode()))})
 	check("shared", map[string]int64{"SHARED_PREFIX": SharedPrefix})
+	// 다시 맞추기: 틀·알림 비트·why. 판단 상수(MAX_BYTES·MARGIN_MS …)는 hub 패키지 시험이 본다.
+	check("resync", map[string]int64{"T_RESYNC": TypeResync, "HELLO_FLAG": helloFlagResync, "OK_FEATURE": OKFeatureResync,
+		"WHY_OTHER": ResyncWhyOther, "WHY_UDP_LOSS": ResyncWhyUDPLoss, "WHY_DECODER": ResyncWhyDecoder, "WHY_REATTACH": ResyncWhyReattach})
 
 	// 허용 목록: 목록 안은 받고 밖은 거절.
 	var sh struct {

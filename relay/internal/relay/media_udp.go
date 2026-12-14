@@ -317,6 +317,9 @@ func (ss *session) sendUDP(b []byte, paced bool) {
 	}
 	ss.pkts.Add(1)
 	ss.bytes.Add(int64(len(b)))
+	if c := ss.srv.cfg; c.TestDrop > 0 && c.TestEvery > 0 && time.Since(ss.started)%c.TestEvery < c.TestDrop {
+		return
+	}
 	if ss.srv.cfg.TestLoss > 0 && mrand.Float64() < ss.srv.cfg.TestLoss {
 		return
 	}

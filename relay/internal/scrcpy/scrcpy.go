@@ -151,6 +151,9 @@ func startCommandHex(scid string, p proto.ServerParams) (string, error) {
 	if devVideoEncoder != "" {
 		cmd = strings.Replace(cmd, "video_encoder="+redroidEncoder+" ", "video_encoder="+devVideoEncoder+" ", 1)
 	}
+	if devVideoCodecOptions != "" {
+		cmd = strings.Replace(cmd, "video_bit_rate=8000000 ", "video_bit_rate=8000000 video_codec_options="+devVideoCodecOptions+" ", 1)
+	}
 	return cmd, nil
 }
 
@@ -159,7 +162,20 @@ const redroidEncoder = "OMX.redroid.h264.encoder"
 var (
 	devVideoEncoder string
 	encoderNameRe   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+	// devVideoCodecOptions: 개발용(DEV_VIDEO_CODEC_OPTIONS). 에뮬레이터 인코더는 키 간격이 수십 초라 Redroid(150 프레임 ≈ 2.5초)를
+	// 흉내 내려고 `i-frame-interval:float=2.5` 같은 scrcpy video_codec_options 를 넣는다. 빈 글이면 기본 명령 그대로.
+	devVideoCodecOptions string
+	codecOptionsRe       = regexp.MustCompile(`^[A-Za-z0-9._:=,-]{1,128}$`)
 )
+
+// SetDevVideoCodecOptions 는 개발용 video_codec_options. 글자·숫자·. _ : = , - 만.
+func SetDevVideoCodecOptions(opts string) error {
+	if opts != "" && !codecOptionsRe.MatchString(opts) {
+		return fmt.Errorf("bad codec options %q", opts)
+	}
+	devVideoCodecOptions = opts
+	return nil
+}
 
 // SetDevVideoEncoder 는 개발용(DEV_VIDEO_ENCODER): 개발 중계기를 에뮬레이터에 붙일 때 Redroid 인코더 대신 쓸 이름
 // (예: c2.android.avc.encoder). 빈 글이면 운영 명령 그대로. 이름은 글자·숫자·점·밑줄·빼기만.

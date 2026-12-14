@@ -30,6 +30,8 @@ const (
 	// Redroid 전용 입력기(RemoteIme): 시청자 → IME_EDIT(편집 op), 중계기 → IME_INFO(한 줄 k=v: ime=up|down …).
 	TypeImeEdit = 0x1D
 	TypeImeInfo = 0x1E
+	// 다시 맞추기: 시청자 → RESYNC(payload why u8). 답 틀은 없다(따라잡기는 영상으로 온다).
+	TypeResync = 0x1F
 
 	// 로그 올리기(0.6.0): 한 연결에 요청·답 여러 번.
 	TypeLogStat   = 0x18
@@ -78,6 +80,16 @@ const (
 	helloFlagApply  = 1 << 3 // 0.6.0: attach 설정을 공유 서버에 적용(다르면 다시 띄운다)
 	helloFlagIme    = 1 << 4 // IME_STATE 를 받는다. 이 비트가 없으면 보내지 않는다
 	helloFlagRemote = 1 << 5 // 원격 입력기 길(IME_INFO 받기, IME_EDIT 보내기)
+	helloFlagResync = 1 << 6 // 따라잡기 그리기 규칙을 지킨다(중계기가 대기열 넘침 때 스스로 다시 맞춘다)
+
+	// attach OK features(viewers 뒤 u8): bit0 = RESYNC 를 받는다.
+	OKFeatureResync = 1 << 0
+
+	// RESYNC why. 0·그 밖은 other.
+	ResyncWhyOther    = 0
+	ResyncWhyUDPLoss  = 1
+	ResyncWhyDecoder  = 2
+	ResyncWhyReattach = 3
 
 	// HELLO attach audioCodec(시청자마다 받을 소리 꼴). 공유 서버는 늘 raw 로 잡는다.
 	// 0 도 raw 로 본다. flac·opus 는 Hub 부호기가 만든다. 부호기를 못 만들면 raw(OK 의 audioCodec 이 실제로 받는 꼴).
@@ -139,6 +151,7 @@ type Hello struct {
 	Apply      bool
 	Ime        bool // bit4: IME_STATE 를 받는다(웹은 W_HELLO 에서 늘 참)
 	RemoteIme  bool // bit5: IME_INFO 를 받고 IME_EDIT 를 보낸다. 웹은 늘 참
+	Resync     bool // bit6: 따라잡기 그리기 규칙을 지킨다. 중계기는 이 시청자에게만 넘침 때 스스로 다시 맞춘다
 	MaxFps     uint8
 	AudioCodec uint8 // 시청자가 바라는 소리 꼴: 1 raw, 2 flac, 3 opus(0 은 raw 로 본다)
 	MaxSize    uint16
@@ -172,6 +185,9 @@ func (h Hello) Encode() []byte {
 		if h.RemoteIme {
 			f |= helloFlagRemote
 		}
+		if h.Resync {
+			f |= helloFlagResync
+		}
 		b[12] = h.MaxFps
 		b[13] = h.AudioCodec
 		binary.BigEndian.PutUint16(b[14:], h.MaxSize)
@@ -197,6 +213,7 @@ func DecodeHello(b []byte) (Hello, error) {
 		h.Apply = b[11]&helloFlagApply != 0
 		h.Ime = b[11]&helloFlagIme != 0
 		h.RemoteIme = b[11]&helloFlagRemote != 0
+		h.Resync = b[11]&helloFlagResync != 0
 		h.MaxFps = b[12]
 		h.AudioCodec = b[13]
 		h.MaxSize = binary.BigEndian.Uint16(b[14:])
@@ -249,19 +266,40 @@ func (o OK) Encode() []byte {
 	return b
 }
 
-// AttachOK 는 attach HELLO 의 답: OK 꼴 뒤에 maxFps u8 · audioCodec u8 · maxSize u16 · viewers u8.
+// AttachOK 는 attach HELLO 의 답: OK 꼴 뒤에 maxFps u8 · audioCodec u8 · maxSize u16 · viewers u8 (· features u8).
 type AttachOK struct {
 	OK
 	MaxFps     uint8
 	AudioCodec uint8
 	MaxSize    uint16
 	Viewers    uint8
+	// Features: bit0 OKFeatureResync. 0 이면 붙이지 않는다(옛 꼴 83바이트 그대로, constants sizes.OK_ATTACH).
+	// 옛 앱은 viewers 까지만 읽어 끝 바이트를 모른다.
+	Features uint8
 }
 
 func (o AttachOK) Encode() []byte {
 	b := o.OK.Encode()
 	b = append(b, o.MaxFps, o.AudioCodec, byte(o.MaxSize>>8), byte(o.MaxSize), o.Viewers)
+	if o.Features != 0 {
+		b = append(b, o.Features)
+	}
 	return b
+}
+
+// ResyncWhyName 은 RESYNC why 바이트의 로그 이름(payload 가 비었으면 other).
+func ResyncWhyName(p []byte) string {
+	if len(p) > 0 {
+		switch p[0] {
+		case ResyncWhyUDPLoss:
+			return "udp_loss"
+		case ResyncWhyDecoder:
+			return "decoder"
+		case ResyncWhyReattach:
+			return "reattach"
+		}
+	}
+	return "other"
 }
 
 type Attach struct {

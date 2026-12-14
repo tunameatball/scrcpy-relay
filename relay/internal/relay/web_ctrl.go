@@ -104,6 +104,8 @@ type wHello struct {
 	Want        *string `json:"want"`
 	MaxDatagram *int    `json:"maxDatagram"`
 	Client      *string `json:"client"`
+	// 따라잡기 그리기 규칙을 지킨다(앱 HELLO bit6 과 같다). 없으면 옛 웹.
+	Resync *bool `json:"resync"`
 }
 
 // webHello 는 검사를 마친 W_HELLO: attach Hello 와 웹에만 있는 것.
@@ -131,7 +133,7 @@ func parseWHello(p []byte) (webHello, error) {
 	}
 	out := webHello{audio: *h.Audio, wantWT: *h.Want == "wt"}
 	// 웹은 WS 메시지가 틀 하나라 OK 뒤 바로 온 틀을 잃지 않는다: IME_STATE 를 늘 받는다.
-	ah := proto.Hello{Prefix: uint16(*h.Prefix), Attach: true, Apply: *h.Apply, Ime: true, RemoteIme: true}
+	ah := proto.Hello{Prefix: uint16(*h.Prefix), Attach: true, Apply: *h.Apply, Ime: true, RemoteIme: true, Resync: h.Resync != nil && *h.Resync}
 	switch *h.Audio {
 	case "raw":
 		ah.Audio, ah.AudioCodec = true, proto.AudioCodecRaw
@@ -177,6 +179,8 @@ type wOK struct {
 	Viewers   int    `json:"viewers"`
 	ShardSize int    `json:"shardSize"`
 	WT        *wtOK  `json:"wt,omitempty"` // want "wt" 이고 WT 입구가 켜져 있을 때만
+	// bit0 = RESYNC 를 받는다(RESYNC=off 면 0). 옛 웹은 모르는 칸을 버린다.
+	Features uint8 `json:"features"`
 }
 
 func (o wOK) encode() []byte {
@@ -191,7 +195,7 @@ func (ss *session) webOK(info hub.JoinInfo) wOK {
 		audio = proto.AudioCodecName(info.AudioCodec)
 	}
 	return wOK{Session: ss.id, Token: ss.token, Name: info.Name, Codec: info.VideoCodec, MaxFps: info.Params.MaxFps,
-		MaxSize: info.Params.MaxSize, Audio: audio, Viewers: info.Viewers, WT: ss.webWT()}
+		MaxSize: info.Params.MaxSize, Audio: audio, Viewers: info.Viewers, WT: ss.webWT(), Features: ss.okFeatures()}
 }
 
 // serveWSCtrl: Origin 검사 → WS 열기 → 10초 안에 W_HELLO → 세션. 세션이 끝날 때까지 돌아오지 않는다.

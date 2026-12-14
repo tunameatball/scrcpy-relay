@@ -2,11 +2,13 @@ package relay
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 	"github.com/quic-go/webtransport-go"
@@ -114,4 +116,57 @@ func TestWTClientClose(t *testing.T) {
 	if l := logs.String(); !strings.Contains(l, "wt end why=client_close") {
 		t.Fatalf("log:\n%s", l)
 	}
+}
+
+// WT→WS 로 내려가면 중계기가 GOP 기억을 다시 넣는다 — WS 에서 다음 키를 기다리지 않고 WT 때의 키(5000 크기 IDR, 16667)부터 이어 받는다.
+func TestWTFallbackResync(t *testing.T) {
+	logs := testutil.CaptureLog(t)
+	f := fakeadb.NewRedroid(t)
+	srv := startWTRelay(t, f.Addr(), Config{IdleAfter: 30 * time.Second})
+	_, ok := joinResync(t, srv, 0x022b, "wt")
+	inst := f.Instance(0)
+	inst.SendVideo(proto.ScrcpyConfig, testutil.SPSPPS())
+	inst.SendVideo(16667, testutil.IDRFrame(5000))
+	sess := dialOK(t, ok)
+	r := newWTRecv()
+	go r.run(sess)
+	testutil.WaitFor(t, "wt frames", 5*time.Second, r.has(func(r *wtRecv) bool { return len(r.frames) >= 2 }))
+	inst.SendVideo(33334, testutil.PFrame(700)) // WT 로 간 P
+	testutil.WaitFor(t, "wt p", 5*time.Second, r.has(func(r *wtRecv) bool { return len(r.frames) >= 3 }))
+	m := webAttach(t, srv, ok)
+	testutil.WaitFor(t, "wt switch", 5*time.Second, func() bool { return strings.Contains(logs.String(), "media_switch from=wt to=ws why=ws_attach") })
+	inst.SendVideo(50001, testutil.PFrame(701)) // WS 로 가는 첫 실시간 — 이것이 WS 로 바꾸기를 일으킨다
+	var heads []uint64
+	for len(heads) < 10 {
+		x := readMedia(t, m)
+		heads = append(heads, x.head)
+		if x.head == 50001 {
+			break
+		}
+	}
+	has := func(h uint64) bool {
+		for _, x := range heads {
+			if x == h {
+				return true
+			}
+		}
+		return false
+	}
+	if heads[0] != proto.ScrcpySession|1536 || !has(16667) || !has(33334) || heads[len(heads)-1] != 50001 {
+		t.Fatalf("ws heads %x", heads)
+	}
+	testutil.WaitFor(t, "resync log", 3*time.Second, func() bool { return strings.Contains(logs.String(), "resync why=request:reattach") })
+}
+
+// joinResync 는 webJoin·wtJoin 과 같고 W_HELLO 에 "resync":true 를 단다(그리기 규칙을 지키는 웹).
+func joinResync(t *testing.T, srv *Server, prefix int, want string) (*websocket.Conn, wOK) {
+	t.Helper()
+	c := dialWS(t, srv, "/ws")
+	h := strings.Replace(string(helloJSON(prefix, "off")), `"want":"ws"`, `"want":"`+want+`","resync":true`, 1)
+	wsSend(t, c, proto.TypeWHello, []byte(h))
+	var ok wOK
+	if err := json.Unmarshal(wsFrame(t, c, proto.TypeWOK), &ok); err != nil {
+		t.Fatal(err)
+	}
+	return c, ok
 }

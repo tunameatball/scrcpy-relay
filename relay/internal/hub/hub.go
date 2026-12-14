@@ -108,6 +108,7 @@ type Hub struct {
 	gopOverflowN  int64 // GOP 가 상한을 넘어 다음 키까지 기억하지 않은 횟수(누적)
 	gopOK         bool
 	gopAt         time.Time
+	keyIntMs      int64  // 지켜본 키 간격(ms, EWMA, 0 은 모른다). 다시 맞추기 판단
 	acodec        uint32 // 공유 서버 소리 스트림의 첫 u32(늘 raw)
 	acodecOK      bool
 	tracks        map[uint8]audioTrack // 쓰는 소리 꼴마다 하나
@@ -398,6 +399,7 @@ func (h *Hub) stopLocked() *sharedServer {
 func (h *Hub) clearCacheLocked() {
 	h.meta, h.vconf, h.lastWasConfig = nil, nil, false
 	h.gop, h.gopBytes, h.gopOK = nil, 0, false
+	h.keyIntMs = 0
 	h.acodecOK = false
 	for _, t := range h.tracks {
 		t.reset()

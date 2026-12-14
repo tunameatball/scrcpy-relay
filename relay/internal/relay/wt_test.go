@@ -361,7 +361,8 @@ func TestWTFallbackToWS(t *testing.T) {
 	logs := testutil.CaptureLog(t)
 	f := fakeadb.NewRedroid(t)
 	// 조작 길에 아무것도 보내지 않으므로 시험 기본 IdleAfter(3초)면 부하가 클 때 세션이 idle 로 닫힌다.
-	srv := startWTRelay(t, f.Addr(), Config{IdleAfter: 30 * time.Second})
+	// WT→WS 는 GOP 를 다시 넣으므로(TestWTFallbackResync) 이 시험은 옛 동작(다음 키부터)을 RESYNC=off 로 본다.
+	srv := startWTRelay(t, f.Addr(), Config{IdleAfter: 30 * time.Second, ResyncOff: true})
 	_, ok := wtJoin(t, srv, 0x0227, "off", "wt")
 	inst := f.Instance(0)
 	inst.SendVideo(proto.ScrcpyConfig, testutil.SPSPPS())
