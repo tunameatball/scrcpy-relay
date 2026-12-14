@@ -17,6 +17,7 @@ import kotlinx.coroutines.runInterruptible
 import io.github.tunameatball.scrcpyrelay.Errors
 import io.github.tunameatball.scrcpyrelay.LatencyOpts
 import io.github.tunameatball.scrcpyrelay.R
+import io.github.tunameatball.scrcpyrelay.DecoderFault
 import io.github.tunameatball.scrcpyrelay.VideoDecoder
 import io.github.tunameatball.scrcpyrelay.connect.TransportPref
 import io.github.tunameatball.scrcpyrelay.connect.TransportSelector
@@ -309,6 +310,7 @@ class SessionController(
                 meter = m,
                 opts = opts,
                 onSkipped = { pts -> frameStats.onSkipped(pts) },
+                fault = DecoderFault.fromDebugFile(a),
             )
             decoder = dec
             currentDecoder = dec
