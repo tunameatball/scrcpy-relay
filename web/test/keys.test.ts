@@ -185,7 +185,7 @@ test("queue 입력기: COMMIT 바로 뒤 키코드는 KEY_AFTER_EDIT_MS 뒤에(�
   assert.deepEqual(sent, ["commit:한글", "key0:67", "key1:67"]); // 틈이 지났으면 바로
 });
 
-test("queue 입력기: 입력기 down 이면 예전 길(클립보드), 긴 글은 4000 코드 포인트씩", () => {
+test("queue 입력기: 입력기 down 이면 클립보드 길, 긴 글은 4000 코드 포인트씩", () => {
   const c = fakeClock(); const sent: string[] = [];
   const q = new SendQueue((m) => sent.push(kind(m)), c, () => {}, editPath(false, sent));
   q.text("한글"); c.advance(TEXT_QUIET_MS);

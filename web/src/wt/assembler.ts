@@ -1,5 +1,5 @@
 // WebTransport 데이터그램(앱 UDP 꼴)을 `/ws/media` 와 같은 메시지(채널 u8 + scrcpy 12B 머리 + 데이터)로 되돌린다.
-// 앱 FrameAssembler·AudioAssembler(android …/relay/FrameAssembler.kt)를 그대로 옮긴 것이다(PROTOCOL "앱의 받기 규칙"):
+// 앱 FrameAssembler·AudioAssembler(android …/relay/FrameAssembler.kt)를 그대로 옮긴 것이다(PROTOCOL.md "App receive rules"):
 // - 블록마다 아무 샤드나 data 개가 모이면 RS 로 되살린다(데이터 샤드가 빠졌으면 fec, NACK 뒤면 nack_recovered).
 // - 프레임은 번호 순서로 낸다. 미완성 프레임은 잃었다는 증거(뒤 프레임 도착·샤드 번호 건너뜀)가 있을 때만 NACK: 10ms 뒤 한 번, 60ms 뒤 한 번 더.
 //   뒤 프레임이 완성되면 곧바로. 첫 NACK 뒤 150ms 안에 못 채우면 버리고, 증거가 없어도 처음 본 뒤 1초면 버린다. 한 샤드도 안 온 프레임은 통째로 NACK.

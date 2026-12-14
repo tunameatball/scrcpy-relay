@@ -16,7 +16,7 @@ import { IME_OP, imeText } from "../proto";
 import { injectable, planText } from "./keys";
 
 export const TEXT_QUIET_MS = 30;
-/** 붙여넣기 사이 최소 간격. [Redroid Viewer] 가 에뮬레이터에서 재면 그 값으로 맞춘다(아직 안 잼). */
+/** 붙여넣기 사이 최소 간격(어림값, 기기에서 재지 않았다). */
 export const PASTE_GAP_MS = 120;
 /** 입력기 길(COMMIT·PASTE) 뒤 키코드를 보내기까지 둘 틈. */
 export const KEY_AFTER_EDIT_MS = 60;

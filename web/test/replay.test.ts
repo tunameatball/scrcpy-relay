@@ -11,10 +11,10 @@ const f6 = (x: number) => x.toFixed(6);
 function lines(): string[] {
   const out: string[] = [];
   const series: [string, number[], number][] = [
-    ["LTE_2254", R.LTE_2254, R.LTE_JITTER_MS],
-    ["LTE_2210", R.LTE_2210, R.LTE_JITTER_MS],
-    ["WIFI_0543", R.WIFI_0543, R.WIFI_JITTER_MS],
-    ["HANDOVER", [...R.LTE_2254.slice(0, 90), ...R.WIFI_0543.slice(0, 120)], R.WIFI_JITTER_MS],
+    ["LTE_A", R.LTE_A, R.LTE_JITTER_MS],
+    ["LTE_B", R.LTE_B, R.LTE_JITTER_MS],
+    ["WIFI_A", R.WIFI_A, R.WIFI_JITTER_MS],
+    ["HANDOVER", [...R.LTE_A.slice(0, 90), ...R.WIFI_A.slice(0, 120)], R.WIFI_JITTER_MS],
   ];
   for (const [name, s, j] of series) for (const seed of [1, 2, 3]) {
     const init = name.startsWith("WIFI") ? 50 : 70;
@@ -40,7 +40,7 @@ test("replay: TS 옮김이 앱 JitterReplay 와 숫자가 같다(LTE 2개·Wi-Fi
 // 앱 JitterReplayTest 의 판단도 그대로.
 test("replay: LTE 는 덜 출렁이고 underrun 은 늘지 않는다, Wi-Fi 는 그대로", () => {
   const avg = (rs: R.ReplayResult[], k: (r: R.ReplayResult) => number) => rs.reduce((a, r) => a + k(r), 0) / rs.length;
-  for (const s of [R.LTE_2254, R.LTE_2210]) {
+  for (const s of [R.LTE_A, R.LTE_B]) {
     const arr = [1, 2, 3].map((seed) => R.arrivals(s, R.LTE_JITTER_MS, seed));
     const b = arr.map((a) => R.run(a, 70, new TargetController(70, 10, 1)));
     const a = arr.map((x) => R.run(x, 70, new TargetController(70)));
@@ -49,6 +49,6 @@ test("replay: LTE 는 덜 출렁이고 underrun 은 늘지 않는다, Wi-Fi 는 
     assert.ok(avg(a, (r) => r.underruns) <= avg(b, (r) => r.underruns));
     assert.ok(Math.max(...a.map((r) => r.peakTargetMs)) <= 150);
   }
-  const w = [1, 2, 3].map((seed) => R.run(R.arrivals(R.WIFI_0543, R.WIFI_JITTER_MS, seed), 50));
+  const w = [1, 2, 3].map((seed) => R.run(R.arrivals(R.WIFI_A, R.WIFI_JITTER_MS, seed), 50));
   assert.deepEqual(w.map((r) => [r.targetChanges, r.underruns, r.endTargetMs]), [[1, 0, 40], [1, 0, 40], [1, 0, 40]]);
 });

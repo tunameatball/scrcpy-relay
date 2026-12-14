@@ -1,6 +1,6 @@
-// 중계기 틀(protocol/PROTOCOL.md "TCP 틀")과 scrcpy 패킷 머리. 정수는 모두 빅엔디언.
+// 중계기 틀(protocol/PROTOCOL.md "TCP frames")과 scrcpy 패킷 머리. 정수는 모두 빅엔디언.
 
-// 값의 원본은 protocol/constants.json(웹 시험 constants.test.ts 가 같은지 본다).
+// 값의 원본은 protocol/constants.json(웹 시험 protocol.test.ts 가 같은지 본다).
 export const T = {
   HELLO: 0x01, OK: 0x02, ERR: 0x03, ATTACH: 0x04, HEALTH: 0x05, HEALTH_OK: 0x06,
   W_HELLO: 0x07, W_OK: 0x08,
@@ -15,7 +15,7 @@ export const MAX_FRAME = 1 << 20;
 
 export type AudioWant = "raw" | "flac" | "opus" | "off";
 
-/** W_HELLO(protocol/PROTOCOL.md "웹"). 모르는 칸은 중계기가 무시한다. */
+/** W_HELLO(protocol/PROTOCOL.md "Web"). 모르는 칸은 중계기가 무시한다. */
 export interface WHello {
   ver: 1; prefix: number; maxFps: 30 | 60; maxSize: 0 | 1280 | 960; audio: AudioWant; apply: boolean;
   want: "ws" | "wt"; maxDatagram: number; client: string;
@@ -37,7 +37,7 @@ const dec = new TextDecoder();
 
 export const wHelloFrame = (h: WHello): Uint8Array<ArrayBuffer> => encodeFrame(T.W_HELLO, enc.encode(JSON.stringify(h)));
 
-/** Redroid 의 화면 키보드(LatinIME) 상태(PROTOCOL.md "화면 키보드"). 모르는 키는 버린다. */
+/** Redroid 의 화면 키보드(LatinIME) 상태(PROTOCOL.md "On-screen keyboard"). 모르는 키는 버린다. */
 export interface ImeState { state: "on" | "off" | "unknown"; want: "on" | "off"; by: string; err: string }
 export function parseImeState(p: Uint8Array): ImeState {
   const kv: Record<string, string> = {};
@@ -46,7 +46,7 @@ export function parseImeState(p: Uint8Array): ImeState {
   return { state, want: kv.want === "on" ? "on" : "off", by: kv.by ?? "-", err: kv.err ?? "-" };
 }
 
-/** 원격 입력기 IME_INFO 한 줄 `ime=up focus=0|1 show=0|1 kind= action= sid=`(focus·show 는 포커스 알림, down 이면 `ime=down` 만). 모르는 칸은 버린다. */
+/** 원격 입력기 IME_INFO 한 줄 `ime=up focus=0|1 show=0|1 kind= action= sid= … comp=0|1`(focus·show 는 포커스 알림, down 이면 `ime=down` 만). 모르는 칸은 버린다. */
 export interface ImeInfo { up: boolean; focus: boolean; show: boolean; kind: string; action: number; sid: number; comp: boolean }
 export function parseImeInfo(p: Uint8Array): ImeInfo {
   const kv: Record<string, string> = {};

@@ -1,30 +1,30 @@
-ARR LTE_2254 1 n=40781 a10=217.454478 last=869984.082786
-RES LTE_2254 1 before changes=32 ups=11 downs=21 underruns=11 target_mean=73.637821 peak=110 level_mean=84.527664 gap_p95=28 gap_max=123 drift_ms=248 end=80 tail=73.637821
-RES LTE_2254 1 after changes=11 ups=5 downs=6 underruns=5 target_mean=95.103191 peak=120 level_mean=104.277488 gap_p95=28 gap_max=123 drift_ms=41 end=110 tail=95.103191
-ARR LTE_2254 2 n=40781 a10=223.061812 last=869984.011150
-RES LTE_2254 2 before changes=35 ups=12 downs=23 underruns=12 target_mean=79.864940 peak=110 level_mean=89.965982 gap_p95=28 gap_max=123 drift_ms=230 end=80 tail=79.864940
-RES LTE_2254 2 after changes=9 ups=4 downs=5 underruns=4 target_mean=93.770008 peak=110 level_mean=103.704782 gap_p95=28 gap_max=123 drift_ms=28 end=100 tail=93.770008
-ARR LTE_2254 3 n=40781 a10=213.859367 last=869984.035029
-RES LTE_2254 3 before changes=34 ups=12 downs=22 underruns=12 target_mean=81.778594 peak=110 level_mean=90.104910 gap_p95=28 gap_max=123 drift_ms=163 end=90 tail=81.778594
-RES LTE_2254 3 after changes=10 ups=4 downs=6 underruns=4 target_mean=88.982741 peak=100 level_mean=98.910401 gap_p95=28 gap_max=123 drift_ms=43 end=90 tail=88.982741
-ARR LTE_2210 1 n=46171 a10=222.014431 last=984970.741025
-RES LTE_2210 1 before changes=37 ups=13 downs=24 underruns=14 target_mean=96.748902 peak=140 level_mean=101.160760 gap_p95=28 gap_max=312 drift_ms=131 end=90 tail=96.748902
-RES LTE_2210 1 after changes=9 ups=4 downs=5 underruns=5 target_mean=93.144496 peak=110 level_mean=103.679794 gap_p95=28 gap_max=312 drift_ms=60 end=100 tail=93.144496
-ARR LTE_2210 2 n=46171 a10=216.957046 last=984968.955512
-RES LTE_2210 2 before changes=41 ups=15 downs=26 underruns=16 target_mean=90.672000 peak=120 level_mean=97.444653 gap_p95=28 gap_max=312 drift_ms=233 end=110 tail=90.672000
-RES LTE_2210 2 after changes=11 ups=5 downs=6 underruns=6 target_mean=110.901043 peak=130 level_mean=117.644695 gap_p95=28 gap_max=312 drift_ms=60 end=110 tail=110.901043
-ARR LTE_2210 3 n=46171 a10=214.976174 last=984962.217350
-RES LTE_2210 3 before changes=40 ups=15 downs=25 underruns=16 target_mean=94.958501 peak=130 level_mean=99.358485 gap_p95=28 gap_max=312 drift_ms=157 end=120 tail=94.958501
-RES LTE_2210 3 after changes=8 ups=4 downs=4 underruns=5 target_mean=98.695030 peak=120 level_mean=107.063266 gap_p95=28 gap_max=312 drift_ms=51 end=110 tail=98.695030
-ARR WIFI_0543 1 n=49453 a10=215.391733 last=1054978.009984
-RES WIFI_0543 1 before changes=1 ups=0 downs=1 underruns=0 target_mean=40.286735 peak=50 level_mean=51.853727 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286735
-RES WIFI_0543 1 after changes=1 ups=0 downs=1 underruns=0 target_mean=40.286735 peak=50 level_mean=51.853727 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286735
-ARR WIFI_0543 2 n=49453 a10=219.295170 last=1054977.495248
-RES WIFI_0543 2 before changes=1 ups=0 downs=1 underruns=0 target_mean=40.286735 peak=50 level_mean=51.832807 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286735
-RES WIFI_0543 2 after changes=1 ups=0 downs=1 underruns=0 target_mean=40.286735 peak=50 level_mean=51.832807 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286735
-ARR WIFI_0543 3 n=49453 a10=220.327357 last=1054982.333493
-RES WIFI_0543 3 before changes=1 ups=0 downs=1 underruns=0 target_mean=40.286734 peak=50 level_mean=46.823419 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286734
-RES WIFI_0543 3 after changes=1 ups=0 downs=1 underruns=0 target_mean=40.286734 peak=50 level_mean=46.823419 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286734
+ARR LTE_A 1 n=40781 a10=217.454478 last=869984.082786
+RES LTE_A 1 before changes=32 ups=11 downs=21 underruns=11 target_mean=73.637821 peak=110 level_mean=84.527664 gap_p95=28 gap_max=123 drift_ms=248 end=80 tail=73.637821
+RES LTE_A 1 after changes=11 ups=5 downs=6 underruns=5 target_mean=95.103191 peak=120 level_mean=104.277488 gap_p95=28 gap_max=123 drift_ms=41 end=110 tail=95.103191
+ARR LTE_A 2 n=40781 a10=223.061812 last=869984.011150
+RES LTE_A 2 before changes=35 ups=12 downs=23 underruns=12 target_mean=79.864940 peak=110 level_mean=89.965982 gap_p95=28 gap_max=123 drift_ms=230 end=80 tail=79.864940
+RES LTE_A 2 after changes=9 ups=4 downs=5 underruns=4 target_mean=93.770008 peak=110 level_mean=103.704782 gap_p95=28 gap_max=123 drift_ms=28 end=100 tail=93.770008
+ARR LTE_A 3 n=40781 a10=213.859367 last=869984.035029
+RES LTE_A 3 before changes=34 ups=12 downs=22 underruns=12 target_mean=81.778594 peak=110 level_mean=90.104910 gap_p95=28 gap_max=123 drift_ms=163 end=90 tail=81.778594
+RES LTE_A 3 after changes=10 ups=4 downs=6 underruns=4 target_mean=88.982741 peak=100 level_mean=98.910401 gap_p95=28 gap_max=123 drift_ms=43 end=90 tail=88.982741
+ARR LTE_B 1 n=46171 a10=222.014431 last=984970.741025
+RES LTE_B 1 before changes=37 ups=13 downs=24 underruns=14 target_mean=96.748902 peak=140 level_mean=101.160760 gap_p95=28 gap_max=312 drift_ms=131 end=90 tail=96.748902
+RES LTE_B 1 after changes=9 ups=4 downs=5 underruns=5 target_mean=93.144496 peak=110 level_mean=103.679794 gap_p95=28 gap_max=312 drift_ms=60 end=100 tail=93.144496
+ARR LTE_B 2 n=46171 a10=216.957046 last=984968.955512
+RES LTE_B 2 before changes=41 ups=15 downs=26 underruns=16 target_mean=90.672000 peak=120 level_mean=97.444653 gap_p95=28 gap_max=312 drift_ms=233 end=110 tail=90.672000
+RES LTE_B 2 after changes=11 ups=5 downs=6 underruns=6 target_mean=110.901043 peak=130 level_mean=117.644695 gap_p95=28 gap_max=312 drift_ms=60 end=110 tail=110.901043
+ARR LTE_B 3 n=46171 a10=214.976174 last=984962.217350
+RES LTE_B 3 before changes=40 ups=15 downs=25 underruns=16 target_mean=94.958501 peak=130 level_mean=99.358485 gap_p95=28 gap_max=312 drift_ms=157 end=120 tail=94.958501
+RES LTE_B 3 after changes=8 ups=4 downs=4 underruns=5 target_mean=98.695030 peak=120 level_mean=107.063266 gap_p95=28 gap_max=312 drift_ms=51 end=110 tail=98.695030
+ARR WIFI_A 1 n=49453 a10=215.391733 last=1054978.009984
+RES WIFI_A 1 before changes=1 ups=0 downs=1 underruns=0 target_mean=40.286735 peak=50 level_mean=51.853727 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286735
+RES WIFI_A 1 after changes=1 ups=0 downs=1 underruns=0 target_mean=40.286735 peak=50 level_mean=51.853727 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286735
+ARR WIFI_A 2 n=49453 a10=219.295170 last=1054977.495248
+RES WIFI_A 2 before changes=1 ups=0 downs=1 underruns=0 target_mean=40.286735 peak=50 level_mean=51.832807 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286735
+RES WIFI_A 2 after changes=1 ups=0 downs=1 underruns=0 target_mean=40.286735 peak=50 level_mean=51.832807 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286735
+ARR WIFI_A 3 n=49453 a10=220.327357 last=1054982.333493
+RES WIFI_A 3 before changes=1 ups=0 downs=1 underruns=0 target_mean=40.286734 peak=50 level_mean=46.823419 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286734
+RES WIFI_A 3 after changes=1 ups=0 downs=1 underruns=0 target_mean=40.286734 peak=50 level_mean=46.823419 gap_p95=26 gap_max=52 drift_ms=0 end=40 tail=40.286734
 ARR HANDOVER 1 n=49218 a10=217.116113 last=1049966.270138
 RES HANDOVER 1 before changes=21 ups=6 downs=15 underruns=6 target_mean=62.791127 peak=110 level_mean=73.388363 gap_p95=26 gap_max=122 drift_ms=103 end=40 tail=43.283498
 RES HANDOVER 1 after changes=12 ups=3 downs=9 underruns=3 target_mean=75.677210 peak=110 level_mean=87.032406 gap_p95=26 gap_max=122 drift_ms=69 end=40 tail=60.476024

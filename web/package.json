@@ -2,7 +2,7 @@
   "name": "scrcpy-relay-web",
   "private": true,
   "version": "0.1.0",
-  "description": "Redroid 웹 보기 화면(중계기가 내는 정적 파일)",
+  "description": "scrcpy-relay 웹 보기 화면(중계기가 내는 정적 파일)",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",

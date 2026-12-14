@@ -5,8 +5,8 @@
 export type Lang = "en" | "ko";
 
 const en = {
-  "title": "Redroid Web",
-  "a.screen": "Redroid Web — Redroid screen",
+  "title": "scrcpy-relay",
+  "a.screen": "scrcpy-relay — Redroid screen",
   "a.kbd": "Redroid keyboard input",
   "a.handle": "Open toolbar",
   "a.bar": "Redroid controls",
@@ -66,7 +66,7 @@ const en = {
   "health.ok": "Server is ready",
   "health.okViewers": "Server is ready · {0} watching",
   "health.adbDown": "Redroid isn't responding. It may be restarting",
-  "health.unreachable": "Can't reach the server. Check that your VPN is on",
+  "health.unreachable": "Can't reach the server. Check your network connection (and VPN, if you use one)",
 
   "step.1": "Checking the server",
   "step.2": "Starting the screen server",
@@ -80,7 +80,7 @@ const en = {
 
   "note.settingsChanged": "Another viewer changed the settings, reconnecting",
   "note.shutdown": "The relay restarted, reconnecting",
-  "note.unreachable": "Can't reach the server. Check your VPN connection",
+  "note.unreachable": "Can't reach the server. Check your network connection (and VPN, if you use one)",
   "note.mySettings": "Settings changed, reconnecting",
   "note.hidden": "Reconnects as soon as you come back to this tab",
 
@@ -95,7 +95,7 @@ const en = {
   "err.general.title": "Couldn't connect",
   "err.reconnect": "Reconnect",
   "err.watchHere": "Watch here",
-  "err.unreachable": "Can't reach the server. Check that your VPN is on.",
+  "err.unreachable": "Can't reach the server. Check your network connection (and VPN, if you use one).",
   "err.badSettings": "The server didn't accept the settings. Please reload the page.",
   "err.worker": "The part that draws the screen stopped. Please reload the page.",
   "err.fallback": "Try again. If it keeps happening, open it in the Android app.",
@@ -168,8 +168,8 @@ const en = {
 export type Key = keyof typeof en;
 
 const ko: Record<Key, string> = {
-  "title": "Redroid Web",
-  "a.screen": "Redroid Web — Redroid 의 화면",
+  "title": "scrcpy-relay",
+  "a.screen": "scrcpy-relay — Redroid 의 화면",
   "a.kbd": "Redroid 키보드 입력",
   "a.handle": "막대 열기",
   "a.bar": "Redroid 조작",
@@ -229,7 +229,7 @@ const ko: Record<Key, string> = {
   "health.ok": "서버가 기다리고 있어요",
   "health.okViewers": "서버가 기다리고 있어요 · {0}곳에서 보는 중",
   "health.adbDown": "Redroid가 응답하지 않아요. 재시작 중일 수 있어요",
-  "health.unreachable": "서버에 닿지 않아요. VPN이 켜져 있는지 봐 주세요",
+  "health.unreachable": "서버에 닿지 않아요. 네트워크 연결(VPN을 쓴다면 VPN도)을 봐 주세요",
 
   "step.1": "서버 확인",
   "step.2": "화면 서버 켜는 중",
@@ -243,7 +243,7 @@ const ko: Record<Key, string> = {
 
   "note.settingsChanged": "다른 화면이 설정을 바꿔 다시 이어요",
   "note.shutdown": "중계기가 다시 시작해서 다시 이어요",
-  "note.unreachable": "서버에 닿지 않아요. VPN 연결을 봐 주세요",
+  "note.unreachable": "서버에 닿지 않아요. 네트워크 연결(VPN을 쓴다면 VPN도)을 봐 주세요",
   "note.mySettings": "설정을 바꿔 다시 이어요",
   "note.hidden": "탭을 다시 열면 바로 이어요",
 
@@ -258,7 +258,7 @@ const ko: Record<Key, string> = {
   "err.general.title": "연결하지 못했어요",
   "err.reconnect": "다시 연결",
   "err.watchHere": "여기서 보기",
-  "err.unreachable": "서버에 닿지 않아요. VPN이 켜져 있는지 봐 주세요.",
+  "err.unreachable": "서버에 닿지 않아요. 네트워크 연결(VPN을 쓴다면 VPN도)을 봐 주세요.",
   "err.badSettings": "보낸 설정을 서버가 받지 않았어요. 페이지를 새로 고쳐 주세요.",
   "err.worker": "화면을 그리는 부분이 멈췄어요. 페이지를 새로 고쳐 주세요.",
   "err.fallback": "다시 해 보고, 계속되면 안드로이드 앱으로 열어 주세요.",

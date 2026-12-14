@@ -1,6 +1,6 @@
 // 웹 보기 화면 빌드(esbuild). 결과는 ../relay/webui/dist/(중계기가 go:embed 로 낸다):
 //   index.html(no-cache) · assets/main-<해시>.js · assets/worker-<해시>.js · assets/worklet-<해시>.js(소리) · assets/style-<해시>.css(immutable).
-// 예산: JS 합 gzip 48KB(두 언어로 45 에서 올림), CSS gzip 6KB — 넘으면 실패한다.
+// 예산: JS 합 gzip 48KB, CSS gzip 6KB — 넘으면 실패한다.
 // --tests 면 test/*.test.ts 를 dist-test/ 로.
 import { build } from "esbuild";
 import { readdirSync, rmSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -64,6 +64,6 @@ writeFileSync(`${out}/index.html`, html);
 const gz = (f) => gzipSync(readFileSync(`${out}/${f}`), { level: 9 }).length;
 const js = gz(workerFile) + gz(mainFile) + gz(workletFile), css = gz(cssFile), htmlGz = gz("index.html");
 console.log(`web: build=${BUILD} ${basename(mainFile)} ${basename(workerFile)} ${basename(workletFile)} ${basename(cssFile)} — js ${(js / 1024).toFixed(1)}KB css ${(css / 1024).toFixed(1)}KB html ${(htmlGz / 1024).toFixed(1)}KB (gzip)`);
-// 48KB: 화면 글 표가 영어·한국어 둘이 되어(i18n.ts, gzip 약 3.5KB) 45KB 에서 올렸다.
+// 48KB: 화면 글 표가 영어·한국어 둘이다(i18n.ts, gzip 약 3.5KB).
 if (js > 48 * 1024) { console.error(`JS 예산 넘음: ${js} > 48KB`); process.exit(1); }
 if (css > 6 * 1024) { console.error(`CSS 예산 넘음: ${css} > 6KB`); process.exit(1); }

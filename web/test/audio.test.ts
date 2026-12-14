@@ -134,7 +134,7 @@ test("tuning: 출력 버퍼 크기", () => {
   assert.equal(TrackBuffer.onUnderrun(cap, cap), null);
 });
 
-test("tuning: hold 문턱은 쓰는 크기·burst 에서(앱 0.6.2), 20ms 로 묶음", () => {
+test("tuning: hold 문턱은 쓰는 크기·burst 에서, 20ms 로 묶음", () => {
   const chunk = 240;
   const ms = (f: number) => Math.trunc((f * 1000) / 48_000);
   assert.equal(ms(TrackBuffer.holdMinFrames(960, 192, chunk)), 10);

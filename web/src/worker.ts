@@ -1,5 +1,5 @@
 // 미디어 워커: /ws/media 받기 → VideoDecoder(Annex B, description 없이) → OffscreenCanvas.
-// 그리기는 rAF 마다 가장 최근 프레임 하나만(앞 것은 close, 앱의 render=latest). 멈춤 판정도 여기서 하고 바뀔 때만 메인에 알린다.
+// 그리기는 기본으로 디코더가 내자마자(밀려 있으면 가장 최근 하나만, 앞 것은 close — 앱의 render=latest). ?draw=raf 면 rAF 마다. 멈춤 판정도 여기서 하고 바뀔 때만 메인에 알린다.
 // 미디어 길이 끊기면 10초 안에서 다시 ATTACH 한다(중계기가 기다린다). 그래도 안 되면 media_failed → 메인이 세션을 새로 연다.
 
 import { attachFrame, parseMedia, errReason, T } from "./proto";
@@ -45,7 +45,7 @@ let lostAt = 0; // 미디어 길이 끊긴 때(0 이면 살아 있음)
 let retry: ReturnType<typeof setTimeout> | undefined;
 let audio: AudioReceiver | null = null; // 세션마다(소리를 켰을 때만)
 
-// ── WebTransport 미디어 길(PROTOCOL "WebTransport 미디어 길") ──
+// ── WebTransport 미디어 길(PROTOCOL.md "WebTransport media path") ──
 // 데이터그램을 앱 UDP 받기 규칙으로 모아 `/ws/media` 와 같은 메시지로 바꿔 onMessage 에 넣는다(디코드·소리는 그대로).
 // 내려가기(→ /ws/media): 3초 안에 ready 가 안 되거나, ready 뒤 3초 안에 데이터그램이 없거나, 보던 중 닫히면.
 // 보던 중: 1초마다 U_PING(앱과 같다), 3초 동안 아무 데이터그램도 없으면(UDP 길이 죽음) 내려간다. QUIC 쉼 15초를 기다리지 않는다.
@@ -71,7 +71,7 @@ let hwPref: HardwareAcceleration = "prefer-hardware";
 let lowLatency = true;
 // 그리기: 기본은 디코더가 밀린 것이 없을 때(decodeQueueSize 0) 나오자마자 그린다. 합성기가 vsync 마다 최신을 가져가니 rAF 를 기다릴
 // 까닭이 없고, rAF 를 기다리면 프레임이 rAF 틈에 둘씩 몰려 약 10% 를 버렸다(맥 Chrome 가짜 서버 60fps: rAF 53.8 · 바로 60.0).
-// 밀린 것이 있으면(붙을 때 GOP 따라잡기) 최신 하나만 들고 있다가 다음 출력·rAF 에 그린다. ?draw=raf 면 예전처럼 rAF 마다.
+// 밀린 것이 있으면(붙을 때 GOP 따라잡기) 최신 하나만 들고 있다가 다음 출력·rAF 에 그린다. ?draw=raf 면 rAF 마다.
 let drawNow = true;
 let needKey = true;
 let pendingConfig: Uint8Array | null = null;
@@ -265,7 +265,7 @@ function closeWT(why: string): void {
       ` aud_lost_runs=${sound?.lostRuns ?? 0} aud_lost_run_max=${sound?.lostRunMax ?? 0}`);
   }
   wt = null; wtWriter = null; frames = null; sound = null;
-  // 까닭을 실어 닫는다: 중계기 wt end why=client_close(코드 0) — 이것이 없으면 Windows Chrome 에서 [연결 끊기] 가 why=err 로 찍혔다
+  // 까닭을 실어 닫는다: 중계기 wt end why=client_close(코드 0) — 없으면 브라우저에 따라 why=err 로 남는다
   try { t.close({ closeCode: 0, reason: why.slice(0, 40) }); } catch { /* 이미 닫힘 */ }
 }
 

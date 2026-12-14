@@ -1,4 +1,4 @@
-/* Redroid Web. 영상이 주인공, UI 는 가장자리. 영상 위의 것은 늘 어둡게.
+/* scrcpy-relay 웹. 영상이 주인공, UI 는 가장자리. 영상 위의 것은 늘 어둡게.
    움직임은 transform·opacity 뿐, 흐림·그림자 겹치기 없음. */
 :root {
   --bg: #0F1115; --surface: #181B21; --overlay: rgba(17,19,22,.92); --tile: rgba(255,255,255,.08); --tile-on: rgba(255,255,255,.16);
@@ -248,7 +248,7 @@ body[data-mode="pc"][data-layout="dock-over"] .bar {
 }
 body[data-mode="pc"][data-layout="dock-over"][data-bar="open"] .bar { transform: translate(-50%, 0); }
 
-/* 툴팁: 위로 띄운다(아래는 창 밑에서 잘렸다). 마우스를 올리거나 키보드 초점일 때 */
+/* 툴팁: 위로 띄운다(아래는 창 밑에서 잘린다). 마우스를 올리거나 키보드 초점일 때 */
 body[data-mode="pc"] [data-tip] { position: relative; }
 body[data-mode="pc"] [data-tip]:hover::after, body[data-mode="pc"] [data-tip]:focus-visible::after {
   content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);

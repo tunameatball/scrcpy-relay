@@ -1,7 +1,7 @@
 // 소리 재생 워클릿. 앱 AudioPlayer.playLoop 과 같은 차례를 render quantum(128 프레임) 마다 돈다:
 //   SAB 블록 → AudioRegulator.push → (출력 고리가 쓰는 크기보다 비면) 240 프레임씩 pull → 출력 고리 → 128 프레임을 장치로.
 // 출력 고리 = 앱 AudioTrack 큐 몫. 쓰는 크기 max(20ms, 2×burst), 비면 두 배씩 용량(100ms)까지(앱 TrackBuffer).
-// hold(앱 0.6.2): 조절기가 비어 가는데 출력 고리에 holdMinFrames 넘게 남았으면 이번엔 꺼내지 않는다(조용함을 넣어 끊김을 만들지 않는다).
+// hold: 조절기가 비어 가는데 출력 고리에 holdMinFrames 넘게 남았으면 이번엔 꺼내지 않는다(조용함을 넣어 끊김을 만들지 않는다).
 // burst = 오디오 스레드가 한 번에 몰아 부르는 process() 수 × 128(같은 ms 안에 잇달아 오면 한 묶음). BT 는 크다.
 // 2초 창에서 가장 흔한 묶음 크기를 쓴다(가장 큰 것을 쓰면 스레드가 한 번 밀려 몰아 도는 것을 burst 로 잡는다: 맥에서 256 → 768).
 import { AudioRegulator } from "./regulator";
@@ -163,7 +163,7 @@ class Player extends AudioWorkletProcessor {
     this.outN += n;
   }
 
-  /** 같은 ms 안에 잇달아 오는 부름을 한 묶음으로 센다. 2초 창의 가장 큰 묶음 × 128 = burst. 처음 정해지면 쓰는 크기·문턱을 다시 낸다. */
+  /** 같은 ms 안에 잇달아 오는 부름을 한 묶음으로 센다. 2초 창에서 가장 흔한 묶음 × 128 = burst. 처음 정해지면 쓰는 크기·문턱을 다시 낸다. */
   private measureBurst(now: number): void {
     if (now - this.lastCallMs <= 1) this.run++;
     else { if (this.run > 0) this.runCount[Math.min(this.run, 32)]!++; this.run = 1; }

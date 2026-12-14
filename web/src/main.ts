@@ -35,7 +35,7 @@ const BACKOFF_S = [1, 2, 4, 8, 15];
 const RECONNECT_GIVE_UP_MS = 30_000;
 const HELLO_TIMEOUT_MS = 20_000;
 
-// ── 로그: 줄은 `2026-12-12T15:36:13.431+09:00 <Tag> <msg>`. W_LOG 로 중계기에 보내고 콘솔에도 ──
+// ── 로그: 줄은 `2026-01-02T15:04:05.000+00:00 <Tag> <msg>`. W_LOG 로 중계기에 보내고 콘솔에도 ──
 const logLines: string[] = [];
 let unsent: string[] = []; // 아직 W_LOG 로 안 보낸 줄
 let logDropN = 0; // 보내기 줄이 넘쳐 버린 가장 오래된 줄 수
@@ -245,7 +245,7 @@ function ensureWorker(): Worker {
   const w = new Worker(WORKER_URL, { type: "module", name: "media" });
   const off = canvas.transferControlToOffscreen();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  // 진단용 주소 옵션(A/B): ?draw=raf(예전처럼 rAF 마다 최신 하나), ?hw=sw(소프트웨어 디코더 먼저), ?lat=off(optimizeForLatency 끔)
+  // 진단용 주소 옵션(A/B): ?draw=raf(rAF 마다 최신 하나), ?hw=sw(소프트웨어 디코더 먼저), ?lat=off(optimizeForLatency 끔)
   const q = new URLSearchParams(location.search);
   const drawNow = q.get("draw") !== "raf";
   const hw = decoderPref();
@@ -340,7 +340,7 @@ function onWorker(m: FromWorker): void {
   }
 }
 
-// ── 소리: 기본 opus. 설정 시트 전에는 주소 ?audio=raw|flac|opus|off 또는 저장값 ──
+// ── 소리: 기본 opus. 주소 ?audio=raw|flac|opus|off 가 저장값(설정의 "소리 방식")을 이긴다 ──
 const audioEngine = new AudioEngine(log, () => worker?.postMessage({ t: "audio_flush" } satisfies ToWorker),
   (why) => worker?.postMessage({ t: "audio_device", why } satisfies ToWorker));
 // 소리 크기(앱과 같은 규칙): 받는 쪽에서만 줄인다(0~100%, 기본 100%, localStorage 에 기억)
@@ -547,7 +547,7 @@ async function sendLog(): Promise<void> {
     requeueInflight("timeout");
   }
   if (!unsent.length) return;
-  // 줄은 실제로 보낼 때 뺀다: gzip 을 기다리는 사이 탭이 닫혀도 줄이 unsent 에 남아 저장된다(전에는 닫을 때 끝 줄을 잃었다)
+  // 줄은 실제로 보낼 때 뺀다: gzip 을 기다리는 사이 탭이 닫혀도 줄이 unsent 에 남아 저장된다
   const body = unsent.slice(0, 1999);
   // 묶음 머리: 묶음의 첫 줄로 차례·줄 수·버린 수 — 뒤에서 겹침·빠짐을 가른다
   const head = `${isoTs(new Date())} Log batch seq=${++logSeq} lines=${body.length} drop_n=${logDropN} tab=${tabId} session=${sess ? sess.session.toString(16).padStart(8, "0") : "-"}`;
@@ -595,7 +595,7 @@ function onLogInfo(p: Uint8Array): void {
 }
 /** 탭을 닫을 때 못 보낸 줄을 둔다. 다음 방문에 앞에 넣는다. */
 function saveLogQueue(): void {
-  // 답을 기다리는 묶음은 넣지 않는다: 중계기가 이미 받아 닫으면서 마저 올린다. 넣으면 다음 방문에 또 올라간다(한 세션에서 23줄이 겹쳤다).
+  // 답을 기다리는 묶음은 넣지 않는다: 중계기가 이미 받아 닫으면서 마저 올린다. 넣으면 다음 방문에 또 올라간다.
   let text = unsent.join("\n");
   if (text.length > 1_000_000) text = text.slice(-1_000_000);
   store.set("logq", text);
@@ -689,7 +689,7 @@ function disarmQuit(): void {
   delete quit.dataset.armed;
   $("quit-label").textContent = quitLabel();
 }
-/** 앱 말투: PC 는 "연결 끊기"(앱 메뉴 타일), 폰 막대는 예전 그대로 "끊기". */
+/** 앱 말투: PC 는 "연결 끊기"(앱 메뉴 타일), 폰 막대는 "끊기". */
 const quitLabel = () => t(mode === "pc" ? "quit.pc" : "quit.phone");
 
 async function disconnect(): Promise<void> {
@@ -742,7 +742,7 @@ function renderPill(): void {
 // ── 화면 정보(끔·요약·자세히): 1초에 한 번, 미리 만든 칸의 글만 바꾼다 ──
 type InfoLevel = "off" | "summary" | "detail";
 const infoLevel = (): InfoLevel => {
-  const v = store.get("info") ?? (store.get("stats") === "1" ? "summary" : "off"); // 예전 저장값(stats) 이어받기
+  const v = store.get("info") ?? "off";
   return v === "summary" || v === "detail" ? v : "off";
 };
 const detailBox = $("detail");
@@ -1008,7 +1008,7 @@ function statsLine(): void {
     ` mbps=${(sum("mbps") / n).toFixed(2)} dec_hw=${decHw === null ? "-" : decHw ? 1 : 0} dec_queue_max=${max("decQueueMax")}` +
     ` canvas_drop_n=${sum("canvasDropN")} main_long_n=${longN} main_long_ms_max=${Math.round(longMax)} main_long_ms_sum=${Math.round(longSum)}` +
     ` main_lag_max_ms=${Math.round(mainLagMax)} worker_lag_max_ms=${max("workerLagMs")} client="${clientName()}"` + udpFields() + wtStatsFields());
-  // 소리 칸은 따로 한 줄(중계기 로그가 줄을 600자에서 자른다 — 시험에서 소리 칸을 잃었다)
+  // 소리 칸은 따로 한 줄(중계기 로그는 긴 줄을 자른다, web_log.go webLogMaxLine)
   log("Stats", audioFields(tickBuf.map((t) => t.aud)));
   longN = 0; longMax = 0; longSum = 0; mainLagMax = 0;
 }
@@ -1336,7 +1336,7 @@ bar.addEventListener("keydown", (e) => {
 });
 $("handle").addEventListener("click", () => openBar("handle"));
 $("stats").hidden = true;
-// 막대 툴팁(이름 · 단축키). 위쪽에 띄운다(아래로 띄우면 창 밑에서 잘렸다).
+// 막대 툴팁(이름 · 단축키). 위쪽에 띄운다(아래로 띄우면 창 밑에서 잘린다).
 for (const [sel, key] of [["sound", "M"], ["stats", "I"], ["settings", ","], ["full", "F"], ["quit", "Q"], ["back", "B"], ["home", "H"], ["recent", "S"]] as const) {
   const b = bar.querySelector<HTMLElement>(`[data-act="${sel}"]`)!;
   const name = sel === "back" || sel === "home" || sel === "recent" ? t(`bar.${sel}`) : b.dataset.tip ?? b.getAttribute("aria-label") ?? "";

@@ -156,7 +156,7 @@ export class GapWindow {
 export const TrackBuffer = {
   CAPACITY_MS: 100,
   LOW_LATENCY_MS: 20,
-  /** hold 문턱의 위(앱 0.6.0 의 고정값). */
+  /** hold 문턱의 위. */
   HOLD_MAX_MS: 20,
 
   capacityFrames(sampleRate: number, minBufFrames: number): number {
@@ -175,7 +175,7 @@ export const TrackBuffer = {
   },
 
   /**
-   * 조절기가 비어 갈 때 출력 큐가 이만큼(프레임) 넘게 남았으면 조용함을 넣지 않고 기다린다(앱 0.6.2 hold).
+   * 조절기가 비어 갈 때 출력 큐가 이만큼(프레임) 넘게 남았으면 조용함을 넣지 않고 기다린다(앱 hold).
    * max(burst 2개, 덩어리 2개) 를 20ms 로 묶고, 쓰는 크기 − 한 덩어리를 넘지 않게, 적어도 한 덩어리.
    */
   holdMinFrames(bufFrames: number, burstFrames: number | null, chunkFrames: number, sampleRate = 48_000): number {
