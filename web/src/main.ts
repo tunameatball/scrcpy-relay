@@ -809,6 +809,7 @@ function syncSheet(): void {
   $<HTMLInputElement>("snd").checked = soundOn();
   renderVolume();
   $<HTMLInputElement>("ime-compose").checked = store.get("ime_compose") !== "0";
+  renderTripleMenu();
   renderIme();
   for (const el of sheet.querySelectorAll<HTMLInputElement>('input[name="codec"]')) el.disabled = !AudioEngine.supported();
 }
@@ -852,6 +853,7 @@ sheet.addEventListener("change", (e) => {
     case "ime": setIme(t.checked); break;
     case "vol": setVolume(Number(t.value), true); break;
     case "ime-compose": store.set("ime_compose", t.checked ? "1" : "0"); log("Config", `ime_compose=${t.checked ? 1 : 0} from=sheet`); break;
+    case "triple-menu": setTripleMenu(t.checked); break;
   }
 });
 
@@ -1046,7 +1048,7 @@ function logConfig(why: string): void {
   const failAt = Number(store.get("wt_fail_at") ?? 0);
   const q = location.search.replace(/^\?/, "").replace(/[^\w=&.-]/g, "").slice(0, 80);
   log("Config", `why=${why} fps=${fpsPref()} audio=${audioWant()} sound=${soundOn() ? 1 : 0} audio_gain=${volumePct} info=${infoLevel()} mode_pref=${modePref()}` +
-    ` mode=${mode} ime_compose=${store.get("ime_compose") !== "0" ? 1 : 0} wt_fail_age_s=${failAt ? Math.round((Date.now() - failAt) / 1000) : "-"} query="${q}"`);
+    ` mode=${mode} ime_compose=${store.get("ime_compose") !== "0" ? 1 : 0} triple_menu=${tripleMenu ? "on" : "off"} wt_fail_age_s=${failAt ? Math.round((Date.now() - failAt) / 1000) : "-"} query="${q}"`);
 }
 
 // 주 스레드 늦음: 250ms 마다 돌아야 할 것이 얼마나 늦었나
@@ -1216,7 +1218,21 @@ function holdLater(d: number, run: () => void): void {
 type HoldP = { pid: bigint; x: number; y: number; p: number };
 const hold = new TouchHold<HoldP>(HOLD_MS, (ev) => { const q = ev.payload!; sendCtrl(touchMessage(ev.action, q.pid, q.x, q.y, vw, vh, q.p)); },
   holdLater);
-const holdOn = (e: PointerEvent): boolean => e.pointerType === "touch" && mode === "phone";
+const holdOn = (e: PointerEvent): boolean => tripleMenu && e.pointerType === "touch" && mode === "phone";
+// "세 손가락 메뉴" 설정(앱과 같은 이름·설명·로그, 기본 켬): 끄면 붙잡지 않고(지연 0) 세 손가락 탭도 그대로 Redroid 로 간다.
+// 메뉴는 그래도 열 수 있다: 세로는 아래 막대가 늘 보이고, 가로는 오른쪽 가장자리를 밀면 막대가 나온다(설명 끝부분만 앱과 다르다). 바꾸면 세션 그대로 바로 적용.
+let tripleMenu = store.get("triple_menu") !== "0";
+function renderTripleMenu(): void {
+  $<HTMLInputElement>("triple-menu").checked = tripleMenu;
+}
+function setTripleMenu(on: boolean): void {
+  if (on === tripleMenu) return;
+  tripleMenu = on;
+  store.set("triple_menu", on ? "1" : "0");
+  if (!on) { triple = null; lastTripleTap = 0; } // 다음 터치부터 바로(지금 붙잡은 것은 제 시간에 나간다)
+  renderTripleMenu();
+  log("Config", `triple_menu_changed to=${on ? "on" : "off"} where=sheet`); // 앱과 같은 꼴
+}
 const holdEv = (action: number, e: PointerEvent, pid: bigint, p: number): TouchEv<HoldP> => {
   const [x, y] = toVideoXY(e.clientX, e.clientY);
   return { action, id: e.pointerId, atMs: e.timeStamp, payload: { pid, x, y, p } };
@@ -1241,7 +1257,7 @@ function onDown(e: PointerEvent): void {
   if (e.pointerType === "touch" && mode === "phone") {
     touchDown.set(e.pointerId, [e.clientX, e.clientY, performance.now()]);
     if (triple) { triple.down.set(e.pointerId, [e.clientX, e.clientY]); return; }
-    if (touchDown.size >= 3) { startTriple(e); return; }
+    if (tripleMenu && touchDown.size >= 3) { startTriple(e); return; }
   }
   let id: bigint;
   let ab = 0, bt = 0;
