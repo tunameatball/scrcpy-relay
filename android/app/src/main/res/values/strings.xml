@@ -19,6 +19,7 @@
     <string name="keyboard_first_hint">Tap an input field in the app first. Korean is sent one completed syllable at a time.</string>
     <string name="menu_disconnect_desc">Disconnect and return to the start screen</string>
     <string name="hint_menu">Double-tap with three fingers to open the menu</string>
+    <string name="hint_menu_back">Press Back to open the menu</string>
     <string name="fps_changing">Changing display settings</string>
     <string name="state_selected">Selected</string>
     <string name="audio_changing">Changing sound settings</string>

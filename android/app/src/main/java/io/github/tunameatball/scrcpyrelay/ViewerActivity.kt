@@ -48,6 +48,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
             touchTimes = { ctrl.rec.touchTimes },
             send = { action -> ctrl.sendControl(io.github.tunameatball.scrcpyrelay.stats.InputStats.Kind.TOUCH, action) },
             onMenu = { showMenu("세 손가락 더블탭") },
+            tripleMenuOn = { TripleMenuPref.on(getSharedPreferences("main", MODE_PRIVATE)) },
         )
     }
 
@@ -487,13 +488,17 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         ctrl.start()
     }
 
-    /** 메뉴가 열려 있으면 뒤로 = 메뉴 닫기. 닫혀 있으면 기본 동작(화면 닫기 = 연결 끊기). OnBackPressedDispatcher(0.3.0). */
+    /**
+     * 메뉴가 열려 있으면 뒤로 = 메뉴 닫기. 닫혀 있으면 기본 동작(화면 닫기 = 연결 끊기). OnBackPressedDispatcher.
+     * 세 손가락 메뉴를 껐으면 닫혀 있을 때의 뒤로는 메뉴를 연다 — 메뉴에 들어갈 다른 길이 없어서. 끊기는 막대의 [끊기](두 번 누름).
+     */
     private val back = object : androidx.activity.OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             when {
                 overlay.menuVisible -> overlay.backPressed()
                 keyboard.isOpen -> keyboard.close("back")
                 overlay.uploadWaitVisible -> {} // 기다리는 중엔 뒤로를 한 번 더 눌러도 [그냥 끊기] 로만 끊는다
+                !TripleMenuPref.on(getSharedPreferences("main", MODE_PRIVATE)) -> showMenu("뒤로")
                 else -> requestDisconnect()
             }
         }
@@ -630,7 +635,8 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         val shown = prefs.getInt(KEY_HINT_COUNT, 0)
         if (shown >= HINT_TIMES) return
         prefs.edit().putInt(KEY_HINT_COUNT, shown + 1).apply()
-        runOnUiThread { overlay.showHint(getString(R.string.hint_menu)) }
+        val tripleOn = TripleMenuPref.on(prefs)
+        runOnUiThread { overlay.showHint(getString(if (tripleOn) R.string.hint_menu else R.string.hint_menu_back)) }
     }
 
     companion object {
