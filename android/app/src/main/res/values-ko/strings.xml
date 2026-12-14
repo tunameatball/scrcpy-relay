@@ -20,6 +20,9 @@
     <string name="menu_disconnect_desc">연결을 끊고 처음 화면으로</string>
     <string name="hint_menu">세 손가락으로 두 번 탭하면 메뉴가 열려요</string>
     <string name="hint_menu_back">뒤로 가기를 누르면 메뉴가 열려요</string>
+    <string name="triple_menu_section">조작</string>
+    <string name="triple_menu_title">세 손가락 메뉴</string>
+    <string name="triple_menu_help">켜면 세 손가락으로 두 번 탭해 메뉴를 열고, 터치 시작이 조금(최대 0.06초) 늦어요. 끄면 터치가 바로 가고 메뉴는 뒤로 가기로 열어요.</string>
     <string name="fps_changing">화면 설정을 바꾸고 있어요</string>
     <string name="state_selected">선택됨</string>
     <string name="audio_changing">소리 설정을 바꾸고 있어요</string>

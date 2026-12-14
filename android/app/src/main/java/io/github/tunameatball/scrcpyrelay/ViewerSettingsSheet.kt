@@ -96,6 +96,16 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
         g.addView(rowNote().apply { setText(R.string.ime_compose_help) })
         showIme()
 
+        // 세 손가락 메뉴: 끄면 터치 붙잡기(60ms)가 없고 메뉴는 뒤로 가기로. 바로 적용(다음 터치부터), 세션은 그대로.
+        g = section(list, R.string.triple_menu_section)
+        val tripleSwitch = Switch(context).apply {
+            minimumHeight = dp(48)
+            isChecked = io.github.tunameatball.scrcpyrelay.TripleMenuPref.on(prefs)
+            setOnCheckedChangeListener { _, on -> TripleMenuLog.change(prefs, on, "sheet") }
+        }
+        g.addView(row(R.string.triple_menu_title, tripleSwitch, toggles = tripleSwitch))
+        g.addView(rowNote().apply { setText(R.string.triple_menu_help) })
+
         g = section(list, R.string.sheet_section_info)
         infoSwitch = switch { listener.setInfoVisible(it) }
         g.addView(row(R.string.sheet_info_overlay, infoSwitch!!, toggles = infoSwitch))

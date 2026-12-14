@@ -7,10 +7,10 @@ class ConfigSnapshotTest {
     @Test fun fixedOrder() {
         val v = ConfigSnapshot.Values(fps = 60, transport = "udp", audioOn = true, codec = "opus", gainPct = 70, compose = true,
             imeOn = null, vpnAuto = true, info = false, logUpload = false)
-        assertEquals("snapshot fps=60 transport=udp audio=on codec=opus gain=70 compose=on ime_on=- vpn_auto=on info=off log_upload=off",
+        assertEquals("snapshot fps=60 transport=udp audio=on codec=opus gain=70 compose=on ime_on=- vpn_auto=on info=off log_upload=off triple_menu=on",
             ConfigSnapshot.line(v))
-        assertEquals("snapshot fps=30 transport=tcp audio=off codec=raw gain=0 compose=off ime_on=on vpn_auto=off info=on log_upload=on",
+        assertEquals("snapshot fps=30 transport=tcp audio=off codec=raw gain=0 compose=off ime_on=on vpn_auto=off info=on log_upload=on triple_menu=off",
             ConfigSnapshot.line(v.copy(fps = 30, transport = "tcp", audioOn = false, codec = "raw", gainPct = 0, compose = false, imeOn = true,
-                vpnAuto = false, info = true, logUpload = true)))
+                vpnAuto = false, info = true, logUpload = true, tripleMenu = false)))
     }
 }

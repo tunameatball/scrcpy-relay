@@ -14,3 +14,11 @@ object TripleMenuPref {
     fun set(p: SharedPreferences, on: Boolean) { p.edit().putBoolean(KEY, on).apply() }
 }
 
+/** 세 손가락 메뉴를 바꿀 때(보는 중 시트·설정 화면 공통): 저장하고 `Config triple_menu_changed to= where=` 한 줄. */
+object TripleMenuLog {
+    fun change(p: SharedPreferences, on: Boolean, where: String) {
+        if (TripleMenuPref.on(p) == on) return
+        TripleMenuPref.set(p, on)
+        io.github.tunameatball.scrcpyrelay.log.AppLog.i("Config", "triple_menu_changed to=${if (on) "on" else "off"} where=$where")
+    }
+}

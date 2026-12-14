@@ -549,7 +549,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
             fps = ctrl.maxFps, transport = io.github.tunameatball.scrcpyrelay.connect.TransportPref.get(this), audioOn = ctrl.audioOn, codec = ctrl.audioCodec,
             gainPct = io.github.tunameatball.scrcpyrelay.audio.AppGain.current, compose = io.github.tunameatball.scrcpyrelay.input.ComposePref.on(p),
             imeOn = io.github.tunameatball.scrcpyrelay.relay.ImeRemote.lastKnown(), vpnAuto = io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.isOn(this),
-            info = overlay.infoVisible, logUpload = LogSync.isEnabled(this))))
+            info = overlay.infoVisible, logUpload = LogSync.isEnabled(this), tripleMenu = TripleMenuPref.on(p))))
     }
 
     // ── SessionController.Host ──

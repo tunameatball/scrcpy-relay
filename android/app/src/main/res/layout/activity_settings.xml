@@ -376,6 +376,30 @@
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
 
+        <!-- 세 손가락 메뉴(기본 켬). 끄면 터치 붙잡기가 없고 보는 중 메뉴는 뒤로 가기로 -->
+        <TextView
+            style="@style/SettingsHeader"
+            android:text="@string/triple_menu_section" />
+
+        <Switch
+            android:id="@+id/triple_menu_switch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="48dp"
+            android:text="@string/triple_menu_title"
+            android:textColor="@color/text"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:lineBreakWordStyle="phrase"
+            android:text="@string/triple_menu_help"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
         <TextView
             style="@style/SettingsHeader"
             android:text="@string/settings_section_app" />

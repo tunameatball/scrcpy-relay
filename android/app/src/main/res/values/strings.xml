@@ -20,6 +20,9 @@
     <string name="menu_disconnect_desc">Disconnect and return to the start screen</string>
     <string name="hint_menu">Double-tap with three fingers to open the menu</string>
     <string name="hint_menu_back">Press Back to open the menu</string>
+    <string name="triple_menu_section">Controls</string>
+    <string name="triple_menu_title">Three-finger menu</string>
+    <string name="triple_menu_help">On: double-tap with three fingers to open the menu; touches start up to 0.06 s later. Off: touches go through at once; open the menu with Back.</string>
     <string name="fps_changing">Changing display settings</string>
     <string name="state_selected">Selected</string>
     <string name="audio_changing">Changing sound settings</string>

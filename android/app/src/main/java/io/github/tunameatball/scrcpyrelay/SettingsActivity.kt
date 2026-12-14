@@ -55,6 +55,11 @@ class SettingsActivity : ComponentActivity() {
                 imeNote.setTextColor(getColor(R.color.accent))
             }
         }
+        // 세 손가락 메뉴: 바꾸면 다음 연결·다음 터치부터.
+        findViewById<android.widget.Switch>(R.id.triple_menu_switch).apply {
+            isChecked = TripleMenuPref.on(prefs)
+            setOnCheckedChangeListener { _, on -> TripleMenuLog.change(prefs, on, "settings") }
+        }
         findViewById<View>(R.id.settings_licenses_row).setOnClickListener { licenses() }
         AppLog.i("Settings", "shown")
     }

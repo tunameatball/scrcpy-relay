@@ -2,7 +2,7 @@ package io.github.tunameatball.scrcpyrelay.log
 
 /**
  * 보기 화면을 열 때 설정 한 줄: `Config snapshot fps= transport= audio= codec= gain= compose= ime_on= vpn_auto=
- * info= log_upload=`. 설정을 바꿀 때의 줄(`Config …_changed`)은 따로 있고, 이 줄은 그 사이 상태를 한눈에 보려고 둔다.
+ * info= log_upload= triple_menu=`. 설정을 바꿀 때의 줄(`Config …_changed`)은 따로 있고, 이 줄은 그 사이 상태를 한눈에 보려고 둔다.
  * 칸 차례는 고정, 뒤에만 더한다. 안드로이드 없이 시험한다(ConfigSnapshotTest).
  */
 object ConfigSnapshot {
@@ -24,11 +24,13 @@ object ConfigSnapshot {
         val info: Boolean,
         /** 진단 로그를 중계기로 보내기(설정, 기본 끔). */
         val logUpload: Boolean,
+        /** 세 손가락 메뉴(설정, 기본 켬). */
+        val tripleMenu: Boolean = true,
     )
 
     private fun onOff(b: Boolean) = if (b) "on" else "off"
 
     fun line(v: Values): String =
         "snapshot fps=${v.fps} transport=${v.transport} audio=${onOff(v.audioOn)} codec=${v.codec} gain=${v.gainPct} compose=${onOff(v.compose)} " +
-            "ime_on=${v.imeOn?.let(::onOff) ?: "-"} vpn_auto=${onOff(v.vpnAuto)} info=${onOff(v.info)} log_upload=${onOff(v.logUpload)}"
+            "ime_on=${v.imeOn?.let(::onOff) ?: "-"} vpn_auto=${onOff(v.vpnAuto)} info=${onOff(v.info)} log_upload=${onOff(v.logUpload)} triple_menu=${onOff(v.tripleMenu)}"
 }
