@@ -19,8 +19,8 @@ android {
         // (35·36 은 "returned error but continuing" 으로 넘어간다, 0.5.0 실측). 실기기 Android 17 하드웨어 디코더로 보기 전까지 36.
         targetSdk = 36
         // 시험용 덮어쓰기: ./gradlew assembleDebug -Pvc=16 -Pvn=0.1.15-test (평소엔 쓰지 않는다)
-        versionCode = (project.findProperty("vc") as String?)?.toInt() ?: 111
-        versionName = (project.findProperty("vn") as String?) ?: "1.0.11"
+        versionCode = (project.findProperty("vc") as String?)?.toInt() ?: 112
+        versionName = (project.findProperty("vn") as String?) ?: "1.0.12"
         // 내장 WireGuard(0.3.0) 의 네이티브 라이브러리는 arm64 만(요즘 폰·Apple Silicon 에뮬레이터). 크기를 줄인다.
         ndk { abiFilters += listOf("arm64-v8a") }
         // 처음 켤 때 보이는 중계기 주소(설정에서 바꿀 수 있다). 자기 서버로 굽고 싶으면 -PdefaultRelayHost=relay.example.org
