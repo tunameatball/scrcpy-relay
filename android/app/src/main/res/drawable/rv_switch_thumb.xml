@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 스위치 엄지: 28dp 칸 안에 4dp 띄운 20dp 원. layer-list 의 여백은 padding 으로 잡히지 않아 Switch 가 엄지를 트랙 안에 둔다
+     (inset 으로 하면 padding 이 되어 엄지가 트랙 밖으로 나갔다). 색은 thumbTint 가 정한다. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="28dp" android:height="28dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+    <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
+        <shape android:shape="oval">
+            <solid android:color="@android:color/white" />
+        </shape>
+    </item>
+</layer-list>

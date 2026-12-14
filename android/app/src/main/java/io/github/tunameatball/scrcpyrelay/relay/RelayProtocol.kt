@@ -1,0 +1,189 @@
+package io.github.tunameatball.scrcpyrelay.relay
+
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
+
+/** protocol/PROTOCOL.md 의 바이트 꼴(앱 쪽). 중계기 relay/proto.go 와 같아야 한다 — RelayProtocolTest 가 protocol/vectors.json 으로 본다. */
+object RelayProtocol {
+    const val VERSION = 1
+    const val PORT = 27200
+
+    const val T_HELLO = 0x01
+    const val T_OK = 0x02
+    const val T_ERR = 0x03
+    const val T_ATTACH = 0x04
+    const val T_HEALTH = 0x05
+    const val T_HEALTH_OK = 0x06
+    const val T_CTRL = 0x10
+    const val T_PING = 0x11
+    const val T_PONG = 0x12
+    const val T_STATS = 0x13
+    /** Redroid 화면 키보드: IME_SET 1바이트(0 끔·1 켬), IME_STATE 한 줄([ImeRemote.parse]). */
+    const val T_IME_SET = 0x16
+    const val T_IME_STATE = 0x17
+    /** 원격 입력기: IME_EDIT 편집 op([ImeEdit]), IME_INFO 한 줄(`ime=up|down`). */
+    const val T_IME_EDIT = 0x1D
+    const val T_IME_INFO = 0x1E
+
+    const val U_HELLO = 0x20
+    const val U_VIDEO = 0x21
+    const val U_AUDIO = 0x22
+    const val U_NACK = 0x23
+    const val U_PING = 0x24
+    const val U_PONG = 0x25
+    const val U_HELLO_ACK = 0x26
+    /** 큰 소리 프레임(raw PCM)의 조각 + RS 패리티. AAC 는 그대로 [U_AUDIO]. */
+    const val U_AUDIO_PIECE = 0x27
+
+    const val FLAG_KEY = 1
+    const val FLAG_CONFIG = 2
+    const val FLAG_RESENT = 4
+
+    const val VIDEO_HEADER = 32
+    const val AUDIO_HEADER = 36
+    const val AUDIO_PIECE_HEADER = 32
+    /** scrcpy 소리 코덱 id "raw"(소리 스트림 첫 u32). */
+    const val CODEC_RAW = 0x00726177
+    /** 블록 하나의 데이터 바이트(1200 × 200). */
+    const val BLOCK_BYTES = 1200 * 200
+    const val MAX_FRAME = 1 shl 20
+
+    /**
+     * attach 설정(0.6.0): fps 30·60·크기(0 = 원래)는 공유 서버 설정, [audioCodec] 은 **이 시청자** 가 받을 소리(raw·flac·opus).
+     * 공유 서버는 소리를 늘 raw 로 잡고 중계기가 시청자마다 바꿔 보낸다.
+     */
+    data class Shared(val maxFps: Int, val audioCodec: String, val maxSize: Int = 0)
+
+    /** attach 의 audioCodec 바이트: 1 raw, 2 flac, 3 opus(0·모름은 raw). */
+    fun audioCodecByte(c: String): Int = when (c) { "flac" -> 2; "opus" -> 3; else -> 1 }
+    fun audioCodecName(b: Int): String = when (b) { 2 -> "flac"; 3 -> "opus"; else -> "raw" }
+
+    const val FLAG_AUDIO = 1
+    const val FLAG_UDP = 2
+    const val FLAG_ATTACH = 4
+    const val FLAG_APPLY = 8
+    /** 1.0.2: IME_STATE 를 받는다(화면 키보드). 이 앱은 늘 세운다. */
+    const val FLAG_IME = 16
+    /** 원격 입력기 길(IME_INFO 받기, IME_EDIT 보내기). 이 앱은 늘 세운다. */
+    const val FLAG_REMOTE_IME = 32
+
+    /**
+     * attach HELLO(0.6.0): 서버를 띄우지 않고 중계기의 공유 서버에 붙는다. [want] 는 서버가 없을 때 띄울 값,
+     * [apply] 면 서버가 있어도 값이 다르면 그 값으로 다시 띄운다(다른 시청자는 다시 붙는다).
+     */
+    fun helloAttach(prefix: Int, audio: Boolean, udp: Boolean, want: Shared, apply: Boolean, ime: Boolean = true, remoteIme: Boolean = ime): ByteArray =
+        ByteBuffer.allocate(16).apply {
+            put("SRLY".toByteArray()); put(VERSION.toByte()); putInt(0); putShort(prefix.toShort())
+            put(((if (audio) FLAG_AUDIO else 0) or (if (udp) FLAG_UDP else 0) or FLAG_ATTACH or (if (apply) FLAG_APPLY else 0) or
+                (if (ime) FLAG_IME else 0) or (if (remoteIme) FLAG_REMOTE_IME else 0)).toByte())
+            put(want.maxFps.toByte()); put(audioCodecByte(want.audioCodec).toByte()); putShort(want.maxSize.toShort())
+        }.array()
+
+    fun hello(scid: Int, prefix: Int, audio: Boolean, udp: Boolean): ByteArray =
+        ByteBuffer.allocate(12).apply {
+            put("SRLY".toByteArray()); put(VERSION.toByte()); putInt(scid); putShort(prefix.toShort())
+            put(((if (audio) 1 else 0) or (if (udp) 2 else 0)).toByte())
+        }.array()
+
+    /** [shared]·[viewers] 는 attach OK(0.6.0)에만 있다. */
+    class Ok(val session: Int, val token: Int, val udpPort: Int, val name: String, val videoCodec: Int,
+             val shared: Shared? = null, val viewers: Int = 0)
+
+    fun decodeOk(p: ByteArray): Ok {
+        if (p.size < 78) throw IOException("OK 가 짧다: ${p.size}")
+        val b = ByteBuffer.wrap(p)
+        val session = b.int; val token = b.int; val port = b.short.toInt() and 0xffff
+        val nameBytes = ByteArray(64).also { b.get(it) }
+        val end = nameBytes.indexOf(0).let { if (it < 0) 64 else it }
+        val codec = b.int
+        val name = String(nameBytes, 0, end, Charsets.UTF_8)
+        if (b.remaining() < 5) return Ok(session, token, port, name, codec)
+        val fps = b.get().toInt() and 0xff
+        val ac = audioCodecName(b.get().toInt() and 0xff)
+        val size = b.short.toInt() and 0xffff
+        return Ok(session, token, port, name, codec, Shared(fps, ac, size), b.get().toInt() and 0xff)
+    }
+
+    fun attach(session: Int, token: Int, stream: Int): ByteArray =
+        ByteBuffer.allocate(9).putInt(session).putInt(token).put(stream.toByte()).array()
+
+    fun udpHello(session: Int, token: Int): ByteArray =
+        ByteBuffer.allocate(12).put(VERSION.toByte()).put(U_HELLO.toByte()).putShort(0).putInt(session).putInt(token).array()
+
+    fun udpPing(session: Int, t: Long): ByteArray =
+        ByteBuffer.allocate(16).put(VERSION.toByte()).put(U_PING.toByte()).putShort(0).putInt(session).putLong(t).array()
+
+    fun nack(session: Int, frame: Long, block: Int, shards: IntArray): ByteArray =
+        ByteBuffer.allocate(14 + 2 * shards.size).apply {
+            put(VERSION.toByte()); put(U_NACK.toByte()); putShort(0); putInt(session)
+            putInt(frame.toInt()); put(block.toByte()); put(shards.size.toByte())
+            shards.forEach { putShort(it.toShort()) }
+        }.array()
+
+    /** TCP 틀 하나 쓰기(부르는 쪽이 묶는다). */
+    fun writeFrame(out: DataOutputStream, type: Int, payload: ByteArray, off: Int = 0, len: Int = payload.size) {
+        out.writeByte(type); out.writeInt(len); out.write(payload, off, len); out.flush()
+    }
+
+    fun readFrame(input: DataInputStream): Pair<Int, ByteArray> {
+        val type = input.readUnsignedByte()
+        val len = input.readInt()
+        if (len < 0 || len > MAX_FRAME) throw IOException("틀이 크다: $len")
+        return type to ByteArray(len).also { input.readFully(it) }
+    }
+
+    /** VIDEO 머리(PROTOCOL.md). [b] 의 [off] 부터. */
+    class VideoHeader(b: ByteArray, off: Int = 0) {
+        private val bb = ByteBuffer.wrap(b, off, VIDEO_HEADER)
+        val flags = bb.getShort(off + 2).toInt() and 0xffff
+        val session = bb.getInt(off + 4)
+        val frame = bb.getInt(off + 8).toLong() and 0xffffffffL
+        val block = b[off + 12].toInt() and 0xff
+        val blocks = b[off + 13].toInt() and 0xff
+        val shard = b[off + 14].toInt() and 0xff
+        val data = b[off + 15].toInt() and 0xff
+        val parity = b[off + 16].toInt() and 0xff
+        val shardSize = bb.getShort(off + 18).toInt() and 0xffff
+        val frameLen = bb.getInt(off + 20)
+        val head = bb.getLong(off + 24)
+    }
+
+    /** AUDIO 패킷. */
+    class Audio(b: ByteArray, len: Int) {
+        private val bb = ByteBuffer.wrap(b, 0, len)
+        val flags = bb.getShort(2).toInt() and 0xffff
+        val session = bb.getInt(4)
+        val seq = bb.getInt(8).toLong() and 0xffffffffL
+        val codec = bb.getInt(12)
+        val head = bb.getLong(16)
+        private val n = bb.getShort(24).toInt() and 0xffff
+        private val pn = bb.getShort(26).toInt() and 0xffff
+        val prevHead = bb.getLong(28)
+        val data: ByteArray = b.copyOfRange(AUDIO_HEADER, AUDIO_HEADER + n)
+        val prev: ByteArray = b.copyOfRange(AUDIO_HEADER + n, AUDIO_HEADER + n + pn)
+
+        init { if (AUDIO_HEADER + n + pn > len) throw IOException("소리 패킷이 짧다") }
+    }
+
+    /** AUDIO_PIECE 패킷(PROTOCOL.md): 소리 프레임 하나의 데이터 조각 또는 패리티 조각. 조각 크기 = 패킷 길이 − 32. */
+    class AudioPiece(b: ByteArray, len: Int) {
+        init { if (len <= AUDIO_PIECE_HEADER) throw IOException("소리 조각이 짧다") }
+        private val bb = ByteBuffer.wrap(b, 0, len)
+        val flags = bb.getShort(2).toInt() and 0xffff
+        val session = bb.getInt(4)
+        val seq = bb.getInt(8).toLong() and 0xffffffffL
+        val codec = bb.getInt(12)
+        val head = bb.getLong(16)
+        val frameLen = bb.getInt(24)
+        val piece = b[28].toInt() and 0xff
+        val data = b[29].toInt() and 0xff
+        val parity = b[30].toInt() and 0xff
+        val payload: ByteArray = b.copyOfRange(AUDIO_PIECE_HEADER, len)
+    }
+}
+
+/** 중계기에 못 붙거나(연결·HELLO·UDP 무응답) 중계기가 거절했다. 앱은 다음 방식으로 내려간다. */
+class RelayUnavailable(val reason: String, cause: Throwable? = null, /** 중계기 자체에 닿지 않았다(tcp-relay 도 안 된다). */ val relayDown: Boolean = false) :
+    IOException("relay: $reason", cause)

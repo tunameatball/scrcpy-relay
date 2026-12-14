@@ -1,0 +1,533 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 설정 화면(0.4.0): 처음 한 번 정하는 것(연결 주소·내장 VPN·앱·정보)을 첫 화면에서 옮겼다. 칸 id 는 첫 화면과 같아
+     EndpointsSection·TunnelSection·AdvancedSection 이 그대로 붙는다. 표준 설정 목록 모양, 8dp 간격. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/settings_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="16dp">
+        <ImageButton
+            android:id="@+id/settings_back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/back"
+            android:src="@drawable/ic_back"
+            android:tint="@color/text" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:accessibilityHeading="true"
+            android:text="@string/settings_title"
+            android:textColor="@color/text"
+            android:textSize="20sp" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/settings_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="32dp">
+
+        <!-- 연결할 곳(0.2.1): 서버(adb)와 중계기 각각 [주소 | 포트]. 네 칸 모두 기본값을 채워 둔다.
+             칸 아래 한 줄(오류·중계기 상태)은 늘 자리를 차지한다(INVISIBLE) — 무엇이 보여도 [연결] 이 움직이지 않게(0.1.21 placeColumn). -->
+        <!-- 머리 줄 "연결 주소": [기본값으로] 는 두 줄(서버·중계기) 모두를 되돌린다는 것이 보이게 여기에 둔다. -->
+        <LinearLayout
+            android:tag="section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:accessibilityHeading="true"
+                android:paddingTop="24dp"
+                android:paddingBottom="8dp"
+                android:text="@string/endpoints_title"
+                android:textColor="@color/accent"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/endpoints_reset"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:contentDescription="@string/endpoints_reset_desc"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="4dp"
+                android:text="@string/endpoints_reset"
+                android:textColor="@color/accent"
+                android:textSize="13sp"
+                android:visibility="invisible" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/relay_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:labelFor="@+id/relay_host"
+            android:text="@string/relay_section"
+            android:textColor="@color/text_muted"
+            android:textSize="13sp" />
+
+        <!-- 1.0.7: "호스트:포트" 한 칸(포트를 빼면 27200). -->
+        <EditText
+            android:id="@+id/relay_host"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:imeOptions="actionGo"
+            android:inputType="textUri"
+            android:autofillHints="no"
+            android:background="@drawable/field"
+            android:fontFeatureSettings="tnum"
+            android:hint="@string/relay_addr_hint"
+            android:importantForAutofill="no"
+            android:minHeight="56dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:singleLine="true"
+            android:textColor="@color/text"
+            android:textColorHint="@color/text_muted"
+            android:textSize="17sp" />
+
+        <!-- 중계기 상태 한 줄과 중계기 칸 오류가 같은 자리를 쓴다(하나만 보인다). -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:id="@+id/relay_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="4dp">
+
+                <TextView
+                    android:id="@+id/relay_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"
+                    android:text="○"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/relay_status_text"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFeatureSettings="tnum"
+                    android:importantForAccessibility="no"
+                    android:maxLines="1"
+                    android:text=" "
+                    android:textColor="@color/text_muted"
+                    android:textSize="13sp" />
+
+                <!-- 다시 확인(↻): 터치 48dp. 확인하는 동안 돈다. 칸이 잘못됐으면 비활성. -->
+                <TextView
+                    android:id="@+id/relay_refresh"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/relay_refresh_desc"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:paddingBottom="3dp"
+                    android:text="↻"
+                    android:textColor="@color/text_muted"
+                    android:textSize="20sp" />
+            </LinearLayout>
+
+                <TextView
+                android:id="@+id/relay_error"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:text=" "
+                android:textColor="@color/error"
+                android:textSize="13sp"
+                android:visibility="invisible" />
+        </FrameLayout>
+
+        <!-- 내장 VPN(0.3.0): 상태 · 주소 · 가져오기(QR 이미지·파일·붙여넣기) 또는 고치기·지우기 -->
+        <TextView
+            android:id="@+id/vpn_heading"
+            style="@style/SettingsHeader"
+            android:text="@string/vpn_heading" />
+
+        <!-- 1.0.2: 종류(WireGuard) · VPN 자동 켜기 단추 -->
+        <TextView
+            android:id="@+id/vpn_kind"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/vpn_kind"
+            android:textColor="@color/text_muted"
+            android:textSize="13sp" />
+
+        <Switch
+            android:id="@+id/vpn_auto"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/vpn_auto"
+            android:textColor="@color/text"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/vpn_auto_help"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/vpn_auto_help"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
+        <!-- 설정 없이 켜려 할 때 안내(단추 바로 아래, 1.0.2) -->
+        <TextView
+            android:id="@+id/vpn_auto_note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/vpn_auto_needs_config"
+            android:textColor="@color/accent"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <View style="@style/SettingsDivider" />
+
+        <TextView
+            android:id="@+id/vpn_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:accessibilityLiveRegion="polite"
+            android:lineBreakWordStyle="phrase"
+            android:textColor="@color/text"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/vpn_info"
+            android:paddingBottom="12dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/text_muted"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/vpn_help"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:lineBreakWordStyle="phrase"
+            android:text="@string/vpn_help"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
+        <!-- 설정이 없을 때: 가져오기 줄들 -->
+        <LinearLayout
+            android:id="@+id/vpn_import_box"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <View style="@style/SettingsDivider" />
+            <TextView
+                android:id="@+id/vpn_import_qr"
+                style="@style/SettingsListItem"
+                android:text="@string/vpn_import_qr"
+                android:drawableEnd="@drawable/ic_chevron_right" />
+            <View style="@style/SettingsDivider" />
+            <TextView
+                android:id="@+id/vpn_import_file"
+                style="@style/SettingsListItem"
+                android:text="@string/vpn_import_file"
+                android:drawableEnd="@drawable/ic_chevron_right" />
+            <View style="@style/SettingsDivider" />
+            <TextView
+                android:id="@+id/vpn_import_paste"
+                style="@style/SettingsListItem"
+                android:text="@string/vpn_import_paste"
+                android:drawableEnd="@drawable/ic_chevron_right" />
+            <TextView
+                android:id="@+id/vpn_camera_settings"
+                style="@style/SettingsListItem"
+                android:text="@string/vpn_camera_settings"
+                android:textColor="@color/accent"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- 설정이 있을 때: 상태(위) 아래 목록 줄 -->
+        <LinearLayout
+            android:id="@+id/vpn_set_box"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <View style="@style/SettingsDivider" />
+            <TextView
+                android:id="@+id/vpn_edit"
+                style="@style/SettingsListItem"
+                android:text="@string/vpn_edit"
+                android:drawableEnd="@drawable/ic_chevron_right" />
+            <View style="@style/SettingsDivider" />
+            <TextView
+                android:id="@+id/vpn_reimport"
+                style="@style/SettingsListItem"
+                android:text="@string/vpn_reimport"
+                android:drawableEnd="@drawable/ic_chevron_right" />
+            <View style="@style/SettingsDivider" />
+            <TextView
+                android:id="@+id/vpn_clear"
+                style="@style/SettingsListItem"
+                android:text="@string/vpn_clear"
+                android:textColor="@color/error" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/vpn_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:paddingBottom="8dp"
+            android:accessibilityLiveRegion="polite"
+            android:lineBreakWordStyle="phrase"
+            android:textColor="@color/text_muted"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/vpn_scope"
+            android:tag="after_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:lineBreakWordStyle="phrase"
+            android:text="@string/vpn_scope"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
+        <!-- 1.0.2: Redroid 화면 키보드. 바꾸기는 연결 중에만(중계기가 지킨다), 여기서는 마지막 상태와 안내 -->
+        <TextView
+            style="@style/SettingsHeader"
+            android:text="@string/ime_section" />
+
+        <Switch
+            android:id="@+id/ime_switch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="48dp"
+            android:text="@string/ime_title"
+            android:textColor="@color/text"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ime_help"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/ime_note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="8dp"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/ime_settings_note"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
+        <TextView
+            style="@style/SettingsHeader"
+            android:text="@string/settings_section_app" />
+<Switch
+            android:id="@+id/audio_on"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:minHeight="48dp"
+            android:text="@string/audio_setting"
+            android:textColor="@color/text"
+            android:textSize="15sp" />
+
+        <!-- 소리 압축(0.6.0): 무압축(기본)·FLAC·Opus, 이 기기만. 중계기가 시청자마다 바꿔 보낸다 -->
+        <TextView
+            android:id="@+id/audio_codec_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/audio_codec_label"
+            android:textColor="@color/text"
+            android:textSize="15sp" />
+
+        <RadioGroup
+            android:id="@+id/audio_codec"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/audio_codec_raw"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/audio_codec_raw"
+                android:textColor="@color/text"
+                android:textSize="15sp" />
+
+            <RadioButton
+                android:id="@+id/audio_codec_flac"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/audio_codec_flac"
+                android:textColor="@color/text"
+                android:textSize="15sp" />
+
+            <RadioButton
+                android:id="@+id/audio_codec_opus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/audio_codec_opus"
+                android:textColor="@color/text"
+                android:textSize="15sp" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineBreakWordStyle="phrase"
+            android:text="@string/audio_codec_help"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
+        <!-- 진단 로그 올리기(선택, 기본 끔): 켜면 앱 로그를 중계기를 거쳐 Redroid 안에 저장한다. 끄면 중계기에 아무것도 보내지 않는다 -->
+        <Switch
+            android:id="@+id/log_upload"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="48dp"
+            android:text="@string/log_upload"
+            android:textColor="@color/text"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/log_upload_help"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineBreakWordStyle="phrase"
+            android:text="@string/log_upload_help"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
+        <TextView
+            style="@style/SettingsHeader"
+            android:text="@string/settings_section_info" />
+
+        <LinearLayout
+            android:id="@+id/settings_version_row"
+            style="@style/SettingsRow">
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_version"
+                    android:textColor="@color/text"
+                    android:textSize="16sp" />
+            <TextView
+                android:id="@+id/settings_version"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/text_muted"
+                android:textSize="14sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/settings_send_log_row"
+            style="@style/SettingsRow">
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_send_log"
+                    android:textColor="@color/text"
+                    android:textSize="16sp" />
+            <TextView
+                android:id="@+id/settings_send_log_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_send_log_desc"
+                android:textColor="@color/text_muted"
+                android:textSize="14sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/settings_licenses_row"
+            style="@style/SettingsRow">
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_licenses"
+                    android:textColor="@color/text"
+                    android:textSize="16sp" />
+            </LinearLayout>
+        </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

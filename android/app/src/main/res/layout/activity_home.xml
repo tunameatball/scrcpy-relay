@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 첫 화면(0.4.0): 매일 하는 일은 [연결] 하나. 작은 앱 바(설정), 상태 한 덩어리(누르면 설정), 연결 방식, 큰 [연결].
+     [연결] 은 화면 아래에 붙는다. 상태 덩어리의 줄 수와 상관없이 [연결] 이 움직이지 않고, 엄지가 닿는 자리다. 8dp 간격. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/home_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:orientation="vertical">
+
+    <!-- 앱 바 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="24dp"
+        android:paddingEnd="8dp">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:accessibilityHeading="true"
+            android:text="@string/app_name"
+            android:textColor="@color/text"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+        <ImageButton
+            android:id="@+id/home_settings"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/home_settings_desc"
+            android:src="@drawable/ic_settings" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:id="@+id/home_body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top"
+            android:orientation="vertical"
+            android:paddingStart="24dp"
+            android:paddingTop="24dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="24dp">
+
+            <!-- 상태 한 덩어리: 서버·중계기·VPN. 문제가 있을 때만 색과 할 일(home_status_action). 누르면 설정. -->
+            <LinearLayout
+                android:id="@+id/home_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/home_status_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="12dp">
+
+                <!-- 줄들(왼쪽) + 카드 전체가 눌린다는 표시(오른쪽 가운데 >) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                    <LinearLayout style="@style/HomeStatusRow">
+                        <TextView style="@style/HomeStatusLabel" android:text="@string/home_label_server" />
+                        <TextView
+                            android:id="@+id/home_status_server"
+                            style="@style/HomeStatusValue" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/HomeStatusRow">
+                        <TextView style="@style/HomeStatusLabel" android:text="@string/home_label_relay" />
+                        <TextView
+                            android:id="@+id/home_status_relay_dot"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:importantForAccessibility="no"
+                            android:text="@string/dot_filled"
+                            android:textColor="@color/ok"
+                            android:textSize="10sp" />
+                        <TextView
+                            android:id="@+id/home_status_relay"
+                            style="@style/HomeStatusValue" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/HomeStatusRow">
+                        <TextView style="@style/HomeStatusLabel" android:text="@string/home_label_vpn" />
+                        <TextView
+                            android:id="@+id/home_status_vpn"
+                            style="@style/HomeStatusValue" />
+                    </LinearLayout>
+
+                    <!-- 문제가 있을 때만: 결과와 영향 한 줄 -->
+                    <TextView
+                        android:id="@+id/home_status_action"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineBreakWordStyle="phrase"
+                        android:textColor="@color/warn"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+                    </LinearLayout>
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_marginStart="8dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron_right" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="@string/home_label_transport"
+                android:textColor="@color/text_muted"
+                android:textSize="14sp" />
+
+            <io.github.tunameatball.scrcpyrelay.connect.TransportChoiceView
+                android:id="@+id/transport"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:tag="connected" />
+
+            <TextView
+                android:id="@+id/transport_note"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineBreakWordStyle="phrase"
+                android:text="@string/transport_note"
+                android:textColor="@color/text_muted"
+                android:textSize="13sp" />
+
+
+            <!-- 연결 중 단계·실패 까닭 -->
+            <TextView
+                android:id="@+id/status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:accessibilityLiveRegion="polite"
+                android:gravity="center"
+                android:lineBreakWordStyle="phrase"
+                android:minHeight="24dp"
+                android:textColor="@color/text_muted"
+                android:textSize="14sp" />
+
+            <!-- 1.0.2: VPN 자동 켜기가 꺼져 있어 서버에 닿지 않을 때 설정으로 가는 길 -->
+            <TextView
+                android:id="@+id/vpn_settings_open"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:background="?android:attr/selectableItemBackground"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/vpn_open_settings"
+                android:textColor="@color/accent"
+                android:textSize="15sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- [연결]: 화면 아래에 붙는다. 위 내용(상태 줄 수·문제 안내)이 바뀌어도 자리가 그대로다(0.1.21 규칙). -->
+    <FrameLayout
+        android:id="@+id/connect_box"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="24dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="24dp">
+        <Button
+            android:id="@+id/connect"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/button_primary"
+            android:minHeight="56dp"
+            android:stateListAnimator="@null"
+            android:text="@string/connect"
+            android:textColor="@color/on_accent"
+            android:textSize="17sp" />
+        <ProgressBar
+            android:id="@+id/progress"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/on_accent"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

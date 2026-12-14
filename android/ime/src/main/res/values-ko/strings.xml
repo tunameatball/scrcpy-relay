@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ime_name">scrcpy-relay 원격 입력</string>
+    <!-- 키보드 자리에 보이는 얇은 띠(입력기가 "보이는" 상태여야 Unity 입력창이 닫히지 않는다). -->
+    <string name="ime_strip">원격 키보드로 입력하는 중</string>
+</resources>

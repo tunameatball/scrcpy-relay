@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱은 HTTP 를 쓰지 않는다(중계기와는 자체 TCP/UDP 틀). 평문 HTTP 는 막는다. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

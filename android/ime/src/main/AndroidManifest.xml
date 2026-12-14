@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Redroid 전용 입력기. uses-permission 은 하나도 없다: 밖으로 보낼 길(INTERNET 등)이 없다는 것이 보안 장치다.
+     중계기와는 abstract unix 소켓(rv-ime)으로만 말하고, 상대 uid 가 root·shell 이 아니면 끊는다. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:allowBackup="false"
+        android:label="@string/ime_name"
+        android:supportsRtl="true">
+        <service
+            android:name=".RemoteIme"
+            android:exported="true"
+            android:label="@string/ime_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+    </application>
+</manifest>

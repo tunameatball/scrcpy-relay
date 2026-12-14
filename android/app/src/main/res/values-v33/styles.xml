@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 한국어 줄바꿈(0.6.6): 낱말 가운데서 줄이 바뀌지 않게 어절(phrase) 단위로. 앱의 모든 TextView 에 테마로 건다. -->
+    <style name="RvText" parent="@android:style/Widget.DeviceDefault.TextView">
+        <item name="android:lineBreakWordStyle">phrase</item>
+    </style>
+</resources>

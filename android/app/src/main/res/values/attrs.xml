@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 켜기·끄기 스위치 색(0.5.1). 스타일(RvSwitch)·색 목록은 하나이고, 테마마다 이 네 값만 정한다. -->
+    <attr name="rvSwitchOn" format="color" />
+    <attr name="rvSwitchOff" format="color" />
+    <attr name="rvSwitchThumbOn" format="color" />
+    <attr name="rvSwitchThumbOff" format="color" />
+</resources>

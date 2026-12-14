@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 칸 오류(0.2.1): 테두리만 오류색. 크기·안쪽 여백은 field 와 같다. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/surface" />
+    <stroke android:width="2dp" android:color="@color/error" />
+    <corners android:radius="14dp" />
+</shape>
