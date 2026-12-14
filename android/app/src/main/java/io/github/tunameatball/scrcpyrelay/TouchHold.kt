@@ -16,7 +16,8 @@ data class TouchEv(val action: Int, val id: Long, val x: Int, val y: Int, val pr
  * 대가: 터치 시작이 min(holdMs, 누른 시간) 늦는다. [holdMs] 가 0 이면 아무것도 붙잡지 않는다.
  */
 class TouchHold(
-    private val holdMs: Long,
+    /** 붙잡는 시간. 터치 사이에 바꿀 수 있다(세 손가락 메뉴 끄기 → 0). 바꾼 값은 다음 [down] 부터. */
+    var holdMs: Long,
     private val out: (TouchEv) -> Unit,
     private val later: (delayMs: Long, run: () -> Unit) -> Unit,
 ) {

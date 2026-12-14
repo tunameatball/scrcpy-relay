@@ -18,11 +18,15 @@ class TouchRouter(
     private val send: (action: (ControlWriter) -> Unit) -> Unit,
     private val onMenu: () -> Unit,
     /** 터치 시작을 붙잡는 시간. 0 이면 붙잡지 않는다(셋째가 오면 늘 CANCEL·UP 으로 거둔다). */
-    holdMs: Long = HOLD_MS,
+    private val holdMs: Long = HOLD_MS,
+    /** 세 손가락 메뉴가 켜져 있나. 끄면 붙잡지도, 세 손가락을 가로채지도 않는다. 터치가 시작될 때 읽는다. */
+    private val tripleMenuOn: () -> Boolean = { true },
     /** 메인 스레드에서 [delayMs] 뒤 [run](시험에서는 바꿔 넣는다). */
     later: (delayMs: Long, run: () -> Unit) -> Unit = { d, r -> mainHandler.postDelayed(r, d) },
 ) {
     private val hold = TouchHold(holdMs, ::emit, later)
+    /** 이번 터치의 세 손가락 메뉴 켬(첫 DOWN 에서 정한다: 터치 도중에 바뀌어도 그 터치는 그대로). */
+    private var tripleOnNow = true
     // 세 손가락 더블탭 감지
     private var tripleGesture = false      // 이번 터치에 손가락이 셋 이상 닿았다 → Redroid 로 보내지 않는다
     private var tripleStartAt = 0L
@@ -38,7 +42,11 @@ class TouchRouter(
     private var tripleSpreadMs = 0L
 
     fun onVideoTouch(e: MotionEvent) {
-        if (handleTripleTap(e)) return
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            tripleOnNow = tripleMenuOn()
+            hold.holdMs = if (tripleOnNow) holdMs else 0
+        }
+        if (tripleOnNow && handleTripleTap(e)) return
         val (vw, vh) = videoSize()
         val surfaceView = surface()
         if (vw <= 0 || vh <= 0 || surfaceView.width <= 0) return

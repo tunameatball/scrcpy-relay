@@ -112,4 +112,18 @@ class TouchHoldTest {
         assertEquals(0, h.discard()) // TouchRouter 는 이때 CANCEL·UP 으로 거둔다
         assertEquals(1, sent.size)
     }
+
+    /** 세 손가락 메뉴를 끄면 붙잡기 0 — 다음 터치부터 DOWN 이 그 자리에서 간다. 앞 터치의 남은 UP 은 먼저. */
+    @Test fun turningHoldOffAppliesFromNextTouch() {
+        val h = hold()
+        h.down(ev(DOWN, 0, 0))
+        clock.advance(20); h.event(ev(UP, 0, 20), last = true) // 빠른 탭: UP 은 40 에 갈 참
+        h.holdMs = 0
+        clock.advance(30); h.down(ev(DOWN, 0, 30))
+        assertEquals(listOf(DOWN to 20L, UP to 30L, DOWN to 30L), sent.map { it.second.action to it.first })
+        assertFalse(h.isHolding)
+        clock.advance(35); h.event(ev(UP, 0, 35), last = true)
+        assertEquals(35L, sent.last().first)
+        assertEquals(UP, sent.last().second.action)
+    }
 }
