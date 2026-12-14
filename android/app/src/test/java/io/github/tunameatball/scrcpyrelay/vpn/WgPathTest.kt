@@ -9,8 +9,8 @@ import org.junit.Test
 import java.net.SocketTimeoutException
 
 /**
- * 닿는지 보기([WgPath], VPN 자동 켜기가 꺼져 있을 때의 길)를 부르는 쪽마다(연결·다시 연결·업데이트 확인) 본다.
- * 1.0.2 부터 이 길은 VPN 을 켜지 않는다. 길 데우기([Warmup])는 가짜 시계로 본다.
+ * 닿는지 보기([WgPath], VPN 자동 켜기가 꺼져 있을 때의 길)를 부르는 쪽마다(연결·다시 연결) 본다.
+ * 이 길은 VPN 을 켜지 않는다. 길 데우기([Warmup])는 가짜 시계로 본다.
  */
 class WgPathTest {
     /** [rtts] 는 데우기 한 번에 걸릴 ms 를 차례로(다 쓰면 마지막 값). 시간 초과보다 길면 실패(null). */
@@ -19,14 +19,14 @@ class WgPathTest {
         var vpnUp: Boolean = reachable, // 닿으면 보통 VPN 으로 닿는다
         var sinceUp: Pair<Long, String>? = null,
         val rtts: List<Long> = listOf(50),
-        /** 안 닿을 때 시간 초과 대신 연결 거절(ECONNREFUSED)을 낸다(사내 Wi-Fi·중계기만 내려감). */
+        /** 안 닿을 때 시간 초과 대신 연결 거절(ECONNREFUSED)을 낸다(사설 주소에 거절을 돌려주는 망·중계기만 내려감). */
         val refuse: Boolean = false,
     ) : WgPath.Port {
         val events = mutableListOf<String>()
         val logs = mutableListOf<String>()
         var now = 0L
         private var probes = 0
-        override val target = "host=h port=5555"
+        override val target = "host=h port=27200"
         override fun reach(): Throwable? {
             events += "reach"
             return when {
@@ -66,7 +66,7 @@ class WgPathTest {
         assertEquals(listOf("reach"), p.events) // VPN 이 막 올라온 게 아니면 데우지 않는다
         assertEquals("skipped", r.warm!!.result)
         assertTrue(stages.isEmpty())
-        assertTrue(p.logs.first(), p.logs.first().startsWith("Connect reach ok host=h port=5555 who=connect ms=0 result=ok"))
+        assertTrue(p.logs.first(), p.logs.first().startsWith("Connect reach ok host=h port=27200 who=connect ms=0 result=ok"))
     }
 
     /** 안 닿으면 켜지 않고 처음 예외를 돌려준다(부르는 쪽이 auto_off 로 안내한다). */
@@ -81,7 +81,7 @@ class WgPathTest {
         assertNull(r.warm)
         assertEquals(listOf("reach"), p.events)
         assertTrue(stages.isEmpty())
-        assertTrue(p.logs.single(), p.logs.single().startsWith("Connect reach fail host=h port=5555 err=SocketTimeoutException who=connect ms=0 result="))
+        assertTrue(p.logs.single(), p.logs.single().startsWith("Connect reach fail host=h port=27200 err=SocketTimeoutException who=connect ms=0 result="))
     }
 
     @Test
@@ -188,8 +188,8 @@ class WgPathTest {
         assertEquals(listOf("reach", "probe", "probe"), p.events)
     }
 
-    // ── 0.6.1: 거절은 VPN 이 켜져 있을 때만 닿음 ──
-    /** 사내 Wi-Fi 같은 망이 VPN 없이 10.0.0.1 에 거절을 돌려줬다. VPN 꺼짐 + 거절 → 안 닿음. */
+    // ── 거절은 VPN 이 켜져 있을 때만 닿음 ──
+    /** 일부 회사·공용 Wi-Fi 처럼 VPN 없이 사설 주소에 거절을 돌려주는 망. VPN 꺼짐 + 거절 → 안 닿음. */
     @Test fun refusedWithVpnOffIsUnreachable() {
         val p = FakePort(refuse = true, vpnUp = false)
         val r = WgPath.ensure(p, reconnect())

@@ -55,13 +55,13 @@ object PingParse {
 /**
  * 연결 중 폰 쪽 구간별 핑(0.1.20). 영상 화면이 앞에 있는 동안 5초 남짓마다 세 곳을 동시에 핑해 한 줄:
  * `Path gw=lan 0% 3.1/9.8 inet=1.1.1.1 4% 12.0/30.1 path_inet=wifi srv=10.0.0.1 8% 15.2/40.3 transport=wifi+vpn`.
- * - gw: 밑단 망이 Wi-Fi·유선일 때의 기본 게이트웨이(셀룰러면 none, 0.1.21). 주소는 남기지 않는다(README: IP 는 남기지 않는다). 있으면 `lan`, 없으면 `none`,
+ * - gw: 밑단 망이 Wi-Fi·유선일 때의 기본 게이트웨이(셀룰러면 none, 0.1.21). 주소는 남기지 않는다(LogRedact: IP 는 남기지 않는다). 있으면 `lan`, 없으면 `none`,
  *   망·게이트웨이가 바뀌면 그 줄에 `gw_changed=true`.
  * - inet: 1.1.1.1. VPN 경로표가 1.1.1.1 을 품지 않으면(나눈 터널) 그대로 밑단 망으로 ICMP(path_inet=wifi|cell).
  *   품으면(전체 터널) 밑단 망에 묶은 UDP DNS 질의로 잰다(path_inet=wifi_udp53). 묶기가 막히면(우회 안 되는 VPN) 재지 않고
  *   path_inet=vpn_no_bypass, 다음부터는 터널로 ICMP(path_inet=vpn).
- * - gw 도 VPN 경로표가 품으면 터널로 가 엉뚱한(집) 쪽을 재므로 재지 않는다: gw=lan not_measured_vpn_routed.
- * - srv: 접속 중인 서버(터널 안). 앱의 adb RTT 와 별개인 ICMP.
+ * - gw 도 VPN 경로표가 품으면 터널로 가 엉뚱한(VPN 너머) 쪽을 재므로 재지 않는다: gw=lan not_measured_vpn_routed.
+ * - srv: 접속 중인 중계기. Stats 의 rtt_ms(중계기 PING)와 별개인 ICMP.
  * 읽는 법: gw 손실 → 무선·그 망 안. gw 0 인데 inet 손실 → 그 망의 인터넷 출입구. 둘 다 0 인데 srv 손실 → 서버 쪽·터널.
  * ping 은 -c 25 -i 0.2 -W 1(권한 없는 최소 간격 0.2초), 셋을 동시에 돌린다.
  */

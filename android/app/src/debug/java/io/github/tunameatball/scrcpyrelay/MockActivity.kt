@@ -112,7 +112,7 @@ class MockActivity : Activity() {
         findViewById<TextView>(R.id.relay_status_text).text = getString(R.string.relay_ok, 23)
         findViewById<TextView>(R.id.relay_dot).apply { text = "●"; setTextColor(getColor(R.color.ok)) }
         findViewById<TextView>(R.id.vpn_status).text = getString(R.string.vpn_status_on_hs, 12)
-        findViewById<TextView>(R.id.vpn_info).apply { visibility = View.VISIBLE; text = getString(R.string.vpn_info, "10.0.0.6/32", "home.example:51820", "AbCdEf12") }
+        findViewById<TextView>(R.id.vpn_info).apply { visibility = View.VISIBLE; text = getString(R.string.vpn_info, "10.0.0.6/32", "vpn.example.com:51820", "AbCdEf12") }
         for (id in intArrayOf(R.id.vpn_import_box, R.id.vpn_help))
             findViewById<View>(id).visibility = View.GONE
         findViewById<View>(R.id.vpn_set_box).visibility = View.VISIBLE

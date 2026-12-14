@@ -1,6 +1,6 @@
 package io.github.tunameatball.scrcpyrelay.stats
 
-/** adb 왕복(echo) 표본을 모아 5초마다 중앙값·최댓값을 낸다. 여러 스레드가 부른다. */
+/** 중계기 왕복(조작 연결 PING→PONG) 표본을 모아 5초마다 중앙값·최댓값을 낸다. 여러 스레드가 부른다. */
 class RttWindow {
     private val samples = ArrayList<Long>()
 

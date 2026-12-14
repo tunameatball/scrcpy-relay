@@ -10,7 +10,7 @@
         <item name="android:colorPrimary">@color/accent</item>
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorSecondary">@color/text_muted</item>
-        <!-- 체크박스·라디오·스위치(0.5.1): 삼성 기본 색 대신 강조색 -->
+        <!-- 체크박스·라디오·스위치(0.5.1): 기기 기본 색 대신 강조색 -->
         <item name="android:colorControlActivated">@color/accent</item>
         <item name="android:switchStyle">@style/RvSwitch</item>
         <item name="rvSwitchOn">@color/accent</item>

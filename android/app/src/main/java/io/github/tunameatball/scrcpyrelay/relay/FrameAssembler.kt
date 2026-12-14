@@ -281,7 +281,7 @@ class FrameAssembler(
 }
 
 /**
- * UDP 소리 패킷: seq 로 중복을 버리고, 한 개 빠졌으면 다음 패킷에 실린 직전 프레임으로 채운다. 설정 패킷(AAC csd)은 한 번만.
+ * UDP 소리 패킷: seq 로 중복을 버리고, 한 개 빠졌으면 다음 패킷에 실린 직전 프레임으로 채운다. 설정 패킷(FLAC STREAMINFO·OpusHead)은 seq 마다 한 번만.
  * 코덱(소리 스트림 첫 u32)은 패킷마다 실려 온다.
  */
 class AudioAssembler(private val emit: (VideoPacket) -> Unit) {

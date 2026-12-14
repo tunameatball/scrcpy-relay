@@ -1,7 +1,7 @@
 package io.github.tunameatball.scrcpyrelay.session
 
 /**
- * 세션이 끝난 뒤 다음에 무엇을 할지(0.5.1 에서 connectLoop 에서 떼어 냄, 판단은 그대로).
+ * 세션이 끝난 뒤 다음에 무엇을 할지.
  * 순서: 사용자가 끊음 → 화면을 벗어남 → 전송 길 바꿈 → 설정 바꿈(fps·소리·방식) → 짧은 세션 연속 상한 → 캡처 다시 시작 → 기다렸다 다시.
  */
 object ReconnectPolicy {
@@ -42,7 +42,7 @@ object ReconnectPolicy {
 
     /**
      * [prev] 는 이 세션 전의 셈. 돌려주는 State 는 다음 세션에 쓸 셈이다(바로 다시 붙는 경우 attempt 를 0 으로).
-     * 전송 길·설정 바꿈은 짧은 세션 셈을 건드리지 않는다(0.5.0 까지와 같다).
+     * 전송 길·설정 바꿈은 짧은 세션 셈을 건드리지 않는다.
      */
     fun decide(
         prev: State,

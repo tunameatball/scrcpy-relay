@@ -8,7 +8,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * 서버에 닿는지 보기와 VPN 이 올라온 때 기록(1.0.2 부터 VPN 은 앱의 내장 터널로만 켠다, WireGuard 앱에 부탁하지 않는다).
+ * 서버에 닿는지 보기와 VPN 이 올라온 때 기록(앱은 VPN 을 내장 터널로만 켠다).
  * 판단 기준은 'VPN 이 켜져 있나' 가 아니라 '서버에 닿나' 다(다른 VPN 이 켜져 있을 수 있다).
  * 내장 터널 길([io.github.tunameatball.scrcpyrelay.vpn.tunnel.EmbeddedPath])·VPN 감시([VpnWatch])·세션이 쓴다.
  */
@@ -17,7 +17,7 @@ object WireGuard {
 
     /**
      * TCP 로 닿는지만 본다. 닿으면 null, 아니면 그 예외(거절도 그대로 낸다). 거절을 "길은 닿음" 으로 볼지는 VPN 이 켜져 있을 때만
-     * [ReachRule] 이 정한다(0.6.1: 사내 Wi-Fi 처럼 VPN 없이도 10.0.0.1 에 거절을 돌려주는 망에서 0.6.0 이 터널을 켜지 않았다).
+     * [ReachRule] 이 정한다(일부 회사·공용 Wi-Fi 처럼 VPN 없이도 사설 주소에 거절을 돌려주는 망에서 터널을 켜지 않는 일이 없게).
      */
     fun reach(host: String, port: Int, timeoutMs: Int = QUICK_CHECK_MS): Throwable? =
         runCatching { Socket().use { it.connect(InetSocketAddress(host, port), timeoutMs) } }.exceptionOrNull()

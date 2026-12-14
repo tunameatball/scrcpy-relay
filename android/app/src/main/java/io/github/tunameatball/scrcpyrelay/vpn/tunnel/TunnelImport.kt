@@ -14,7 +14,7 @@ import io.github.tunameatball.scrcpyrelay.R
 import io.github.tunameatball.scrcpyrelay.log.AppLog
 
 /**
- * 내장 VPN 설정 가져오기(0.3.0): QR 이미지(사진 고르기)·.conf 파일·붙여넣기. 권한이 필요 없다.
+ * 내장 VPN 설정 가져오기(0.3.0): QR(카메라·앨범)·.conf 파일·붙여넣기. 카메라로 찍을 때만 카메라 권한을 묻는다.
  * 원문·키는 로그에 남기지 않는다. 성공하면 `Tunnel config_imported from= addr=`.
  */
 object TunnelImport {

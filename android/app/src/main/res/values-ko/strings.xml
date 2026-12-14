@@ -29,7 +29,6 @@
     <string name="audio_codec_opus">Opus(기본, 데이터 적게)</string>
     <string name="audio_codec_help">기본은 Opus예요. 데이터를 크게 줄여요. 무압축은 가장 덜 늦지만 데이터를 많이 쓰고, FLAC은 소리 그대로 데이터를 조금 줄여요. 다음 연결부터 이 기기에만 바뀌어요.</string>
     <string name="relay_section">중계기</string>
-    <string name="relay_host_name">중계기 주소</string>
     <string name="relay_addr_hint">호스트:포트 (예: relay.example.com:27200)</string>
     <string name="endpoints_reset">기본값으로</string>
     <string name="endpoints_reset_desc">연결 주소 모두 기본값으로 되돌리기</string>
@@ -68,7 +67,7 @@
     <string name="upload_skip">그냥 끊기</string>
     <!-- 내장 VPN(0.3.0) -->
     <string name="vpn_heading">VPN</string>
-    <!-- 1.0.2: 종류 표시(지금 지원하는 것은 WireGuard 하나). 화면 문구에 '내장' 을 쓰지 않는다. -->
+    <!-- VPN 종류(지원하는 것은 WireGuard 하나) -->
     <string name="vpn_kind">WireGuard</string>
     <!-- 1.0.2: Redroid 화면 키보드(AOSP) 켜기·끄기. 중계기가 지킨다(기본 꺼짐). -->
     <string name="ime_section">Redroid</string>
@@ -130,7 +129,7 @@
     <string name="vpn_cleared">VPN 설정을 지웠어요.</string>
     <string name="vpn_consent_title">VPN 연결을 허용해 주세요</string>
     <string name="vpn_consent_message">서버에 닿으려면 이 앱이 자체 VPN을 켜야 해요. 다음 창에서 [확인]을 누르세요.\n이 VPN은 이 앱의 서버 통신에만 쓰이고, 다른 앱의 인터넷은 그대로예요.</string>
-    <string name="vpn_consent_denied">VPN 연결을 허용하지 않아 서버에 닿을 수 없어요. 다시 [연결]을 누르면 다시 물어요.\n허용 창이 뜨지 않으면 설정 › 연결 › 기타 연결 설정 › VPN에서 다른 앱의 \'항상 켜진 VPN\'을 꺼 주세요.</string>
+    <string name="vpn_consent_denied">VPN 연결을 허용하지 않아 서버에 닿을 수 없어요. 다시 [연결]을 누르면 다시 물어요.\n허용 창이 뜨지 않으면 휴대폰 설정의 VPN 메뉴에서 다른 앱의 \'항상 켜진 VPN\'을 꺼 주세요.</string>
     <string name="vpn_switch_title">다른 VPN이 켜져 있어 바꿔야 해요</string>
     <string name="vpn_switch_message">지금 켜진 VPN으로는 서버에 닿지 않아요. 폰은 VPN을 하나만 켤 수 있어서, 이 앱의 VPN을 켜면 그 VPN은 꺼져요.</string>
     <string name="vpn_switch_ok">바꾸기</string>
@@ -164,7 +163,8 @@
     <string name="vpn_new_keys_title">키 쌍을 새로 만들까요?</string>
     <string name="vpn_new_keys_message">새 키로 저장하면 WireGuard 서버에 이 기기의 새 공개키를 바꿔 넣어야 해요. 바꿔 넣기 전에는 연결되지 않아요.</string>
     <string name="vpn_new_keys_done">새 키를 만들었어요. 저장한 뒤 WireGuard 서버에 이 공개키를 바꿔 넣어야 해요.</string>
-    <string name="vpn_allowed_all">0.0.0.0/0은 모든 주소예요. 그래도 이 VPN은 보기 앱의 통신에만 쓰여요. VPN 안의 서버만 쓰려면 10.0.0.0/24로 두세요.</string>
+    <string name="vpn_allowed_all">0.0.0.0/0은 모든 주소예요. 그래도 이 VPN은 보기 앱의 통신에만 쓰여요. VPN 안의 서버만 쓰려면 그 VPN 의 대역만 두세요(예: 10.0.0.0/24).</string>
+    <string name="vpn_allowed_hint">예: 10.0.0.0/24</string>
     <string name="vpn_text_help">wg-quick 형식 그대로 고쳐요. 키 줄은 (가림)으로 보이고, 그대로 두면 지금 키를 써요. 바꾼 값만 반영해요.</string>
     <string name="vpn_save">저장</string>
     <string name="vpn_revert">되돌리기</string>
@@ -214,15 +214,15 @@
     <string name="settings_log_relay_off">중계기가 로그를 받지 않아요(LOG_UPLOAD 꺼짐)</string>
     <string name="home_settings_desc">설정</string>
     <string name="dot_filled">●</string>
-    <string name="home_label_server">중계기</string>
-    <string name="home_label_relay">상태</string>
+    <string name="home_label_relay_addr">중계기</string>
+    <string name="home_label_relay_status">상태</string>
     <string name="home_label_vpn">VPN</string>
     <string name="home_label_transport">연결 방식</string>
     <string name="home_vpn_embedded_on">WireGuard · 켜짐</string>
     <string name="home_vpn_embedded_off">WireGuard · 앱을 열 때 켜요</string>
     <string name="home_vpn_off">꺼짐</string>
     <string name="home_vpn_other_on">켜짐 · 다른 앱</string>
-    <string name="home_vpn_wg_app">꺼짐 · 설정 없음</string>
+    <string name="home_vpn_no_config">꺼짐 · 설정 없음</string>
     <string name="home_action_relay_down">중계기가 응답하지 않아요 · 잠시 뒤 다시 연결해 주세요</string>
     <!-- 보기 화면: 중계기가 연결을 거절하는 동안(다시 뜨는 중일 수 있다) 2초마다 다시 붙는다. -->
     <string name="relay_down_retrying">중계기가 응답하지 않아요 · 다시 연결하는 중이에요</string>
@@ -235,11 +235,11 @@
     <string name="sheet_title">보기 설정</string>
     <string name="sheet_section_view">보기</string>
     <string name="sheet_section_info">정보</string>
-    <string name="sheet_fps">화질</string>
+    <string name="sheet_fps">프레임 수</string>
     <string name="sheet_fps_60">60</string>
     <string name="sheet_fps_30">30</string>
     <string name="sheet_transport">연결 방식</string>
-    <string name="sheet_reconnect_note">소리 크기 말고는 바꾸면 바로 다시 연결해요. 화질은 함께 보는 다른 화면에도 같이 바뀌어요</string>
+    <string name="sheet_reconnect_note">소리 크기 말고는 바꾸면 바로 다시 연결해요. 프레임 수는 함께 보는 다른 화면에도 같이 바뀌어요</string>
     <string name="sheet_sound">소리</string>
     <!-- 1.0.8: 앱 자체 소리 크기(웹과 같은 이름·눈금) -->
     <string name="sheet_volume">소리 크기</string>
@@ -247,7 +247,7 @@
     <string name="sheet_info_overlay">화면 정보 표시</string>
     <string name="sheet_send_log">로그 보내기</string>
 
-    <!-- 영어·한국어 화면 문구(코드에 있던 글을 옮김) -->
+    <!-- 연결 오류·보기 화면 문구 -->
     <string name="err_relay_down">중계기가 응답하지 않아요.\n잠시 뒤 다시 연결해요.</string>
     <string name="err_unknown_host">주소를 찾지 못했어요.\n주소를 확인해 주세요.</string>
     <string name="err_unreachable">서버에 연결할 수 없어요.\nWireGuard가 켜져 있는지 확인해 주세요.</string>

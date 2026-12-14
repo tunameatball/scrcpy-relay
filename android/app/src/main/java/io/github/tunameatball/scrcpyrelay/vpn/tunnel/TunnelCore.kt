@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicLong
  * - up·down 은 한 자물쇠로 줄 세운다: 켜는 중에 온 끄기는 켜기가 끝난 뒤 바로 돈다(`why=pending_after_up req=`).
  * - 거의 같이 온 두 번째 up 은 첫 시도를 기다려 그 결과를 그대로 쓴다(setState(UP) 을 두 번 부르지 않는다).
  * - 켜기가 끝나면 [afterUp] 으로 수명 규칙을 다시 본다(켜는 동안 뒤로 끝·홈이 왔을 수 있다).
- * 로그 줄은 예전 그대로: `up ms= result= why=`, `down ms= result= why=`.
+ * 로그 줄: `up ms= result= why=`, `down ms= result= why=`.
  */
 class TunnelCore(
     private val backend: Backend,

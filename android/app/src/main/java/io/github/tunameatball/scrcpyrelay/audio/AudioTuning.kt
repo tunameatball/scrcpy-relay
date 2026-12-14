@@ -133,7 +133,7 @@ class GapWindow(private val windowMs: Long = 10_000) {
 
 /**
  * AudioTrack 버퍼 크기. 용량은 늘 100ms 로 만들고, 저지연(perf=1)이면 쓰는 크기(setBufferSizeInFrames)를 ~20ms 로 줄인다.
- * 테스트 폰은 getMinBufferSize 가 19240바이트 = 100ms 라 "그 두 배" 는 200ms 가 된다 — 그래서 하드웨어 한 번 분량(burst,
+ * 기기에 따라 getMinBufferSize 가 19240바이트 = 100ms 라 "그 두 배" 는 200ms 가 된다 — 그래서 하드웨어 한 번 분량(burst,
  * PROPERTY_OUTPUT_FRAMES_PER_BUFFER)의 두 배와 20ms 중 큰 것을 쓴다. underrun 이 나면 두 배씩 늘려 용량까지.
  */
 object TrackBuffer {
@@ -153,9 +153,9 @@ object TrackBuffer {
     /**
      * 조절기가 비어 갈 때 AudioTrack 큐가 이만큼(프레임) **넘게** 남았으면 조용함을 넣지 않고 기다린다(0.6.2, hold).
      * 출력이 다음에 가져갈 한 번(burst 2개)이나 재생 스레드 두 덩어리 중 큰 것을 남기면 AudioTrack 자신은 비지 않는다.
-     * 큐는 쓰는 크기까지만 차므로 쓰는 크기 − 한 덩어리를 넘지 않게 한다(그래야 켜질 수 있다). 0.6.0 의 20ms([HOLD_MAX_MS])보다 높이지 않는다:
+     * 큐는 쓰는 크기까지만 차므로 쓰는 크기 − 한 덩어리를 넘지 않게 한다(그래야 켜질 수 있다). 20ms([HOLD_MAX_MS])보다 높이지 않는다:
      * 쓰는 크기 100ms·burst 22.7ms 인 에뮬레이터에서 20ms 로 track underrun 0 이었고, 45ms 로 올리니 hold 가 덜 켜져 underrun 이 늘었다(A/B).
-     * 0.6.0 의 고정 20ms 는 쓰는 크기가 20ms 인 테스트 폰(BT·스피커)에서 큐가 늘 18~20ms 라 한 번도 켜지지 않았다(aud_hold_ms 늘 0).
+     * 고정 20ms 로는 쓰는 크기가 20ms 인 기기(BT·스피커)에서 큐가 늘 18~20ms 라 한 번도 켜지지 않는다(aud_hold_ms 늘 0).
      */
     fun holdMinFrames(bufFrames: Int, burstFrames: Int?, chunkFrames: Int, sampleRate: Int = 48_000): Int =
         maxOf(2 * (burstFrames ?: 0), 2 * chunkFrames)
@@ -163,7 +163,7 @@ object TrackBuffer {
             .coerceAtMost(bufFrames - chunkFrames)
             .coerceAtLeast(chunkFrames)
 
-    /** hold 문턱의 위(0.6.0 의 고정값). */
+    /** hold 문턱의 위. */
     const val HOLD_MAX_MS = 20
 }
 

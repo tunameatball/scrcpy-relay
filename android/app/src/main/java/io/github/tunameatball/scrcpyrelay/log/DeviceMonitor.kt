@@ -21,7 +21,7 @@ import android.telephony.TelephonyManager
  * 네트워크·기기 상태를 바뀔 때와 30초마다 남긴다(영상 화면이 보이는 동안만).
  * - net: 전송 방식(wifi/cellular/vpn…), Wi-Fi 주파수·RSSI·링크 속도, 셀룰러 종류(LTE/NR)·레벨·dBm, VPN 여부.
  * - dev: 배터리 온도, 열 상태(PowerManager.getCurrentThermalStatus).
- * 권한은 일반 권한(ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE)만 쓴다. SSID/BSSID·IP·위치는 남기지 않는다.
+ * 권한은 ACCESS_NETWORK_STATE 만 쓴다(Wi-Fi 정보는 NetworkCapabilities.transportInfo 로 읽는다). SSID/BSSID·IP·위치는 남기지 않는다.
  * 셀룰러 정보는 TelephonyManager.getSignalStrength() 로만 얻는다(권한 없이). 실패하면 `cell=-`.
  */
 class DeviceMonitor(private val context: Context) {
@@ -286,13 +286,13 @@ class DeviceMonitor(private val context: Context) {
         return sb.toString()
     }
 
+    /** 기본 네트워크의 인터페이스 이름(tun0·wlan0·rmnet…). VPN 여부는 같은 줄의 vpn= 이 보인다. DNS 서버는 남기지 않는다. */
+    private fun pathState(active: Network): String = "iface=${cm.getLinkProperties(active)?.interfaceName ?: "-"}"
+
     /**
      * 셀룰러: TelephonyManager.getSignalStrength() 만 쓴다(권한 없음). 있는 신호 종류 목록(예 LTE+NR = NSA 로 짐작),
      * LTE 의 rsrp/rsrq/rssnr, NR 의 ss_rsrp/ss_rsrq/ss_sinr. 실제 NR 상태(ServiceState)는 READ_PHONE_STATE 가 필요해 뺐다.
      */
-    /** 기본 네트워크의 인터페이스 이름(tun0·wlan0·rmnet…). VPN 여부는 같은 줄의 vpn= 이 보인다. DNS 서버는 남기지 않는다. */
-    private fun pathState(active: Network): String = "iface=${cm.getLinkProperties(active)?.interfaceName ?: "-"}"
-
     private fun cellState(): String = runCatching {
         val tm = context.getSystemService(TelephonyManager::class.java)
         val ss = tm.signalStrength ?: return "cell=-"

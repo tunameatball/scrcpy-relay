@@ -4,8 +4,7 @@ import android.content.Context
 import io.github.tunameatball.scrcpyrelay.log.AppLog
 
 /**
- * 보기 세션의 멈춤 줄과 세션 요약(0.1.15~, 0.3.1 에서 ViewerActivity 에서 나눔). 줄 이름·칸은 그대로다(Stall kind=·detail,
- * Session summary). 연결 고리는 패킷·출력·5초 창마다 알려 주고, 세션 끝에 [logSummary] 를 부른다.
+ * 보기 세션의 멈춤 줄(Stall kind=·detail)과 세션 요약(Session summary). 연결 고리는 패킷·출력·5초 창마다 알려 주고, 세션 끝에 [logSummary] 를 부른다.
  */
 class SessionRecorder(
     private val ctx: Context,
@@ -127,7 +126,7 @@ class SessionRecorder(
         AppLog.i("Session", "summary length_ms=$lengthMs frames=$frames net=$net fps_avg=${if (fpsN > 0) f(fpsSum / fpsN) else "-"} " +
             "fps_min=${if (fpsN > 0) f(fpsMin) else "-"} $stalls stall_render_in_net_n=${synchronized(stallCount) { stallCount["render_in_net"] ?: 0 }} bytes=$bytesTotal src_gap_n=$srcGapTotal " +
             "render_gap_p50_ms=${g?.first ?: "-"} render_gap_p95_ms=${g?.second ?: "-"} render_gap_max_ms=${g?.third ?: "-"} " +
-            "rssi=${AppLog.q(rssiAcc.text())} dbm=${AppLog.q(dbmAcc.text())} fps_setting=${maxFps()} adb_open_n=0 ${tunnelSummary()} $video $audio relay_id=${relayId()}")
+            "rssi=${AppLog.q(rssiAcc.text())} dbm=${AppLog.q(dbmAcc.text())} fps_setting=${maxFps()} ${tunnelSummary()} $video $audio relay_id=${relayId()}")
     }
 
     /** 내장 터널 통계 기준(보기 시작 때). */

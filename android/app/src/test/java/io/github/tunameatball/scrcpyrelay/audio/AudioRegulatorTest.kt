@@ -8,7 +8,7 @@ import org.junit.Test
 
 class AudioRegulatorTest {
     private val sr = 48_000
-    /** AAC 한 프레임(1024) 크기의 상수 소리. */
+    /** 1024 샘플 한 덩어리 크기의 상수 소리. */
     private fun pkt(frames: Int = 1024, v: Short = 1000) = ShortArray(frames * 2) { v }
     private fun ms(frames: Int) = frames * 1000L / sr
     private val chunk = ShortArray(240 * 2) // 5ms
@@ -267,10 +267,9 @@ class AudioRegulatorTest {
         assertEquals(0L, AudioHeader.opusPreSkipNs(ByteArray(5)))
     }
 
-    /** capture_reset 으로 세션이 닫힐 때 dadb 가 던지는 예외는 닫힘이지 소리 고장이 아니다. */
+    /** 세션 소켓이 닫혀 받은 예외(IOException)는 닫힘이지 소리 고장이 아니다. */
     @Test fun closedStreamIsNotFailure() {
         assertTrue(AudioHeader.isStreamClosed(java.io.EOFException()))
-        assertTrue(AudioHeader.isStreamClosed(IllegalStateException("Not listening for localId: 2113368116")))
         assertFalse(AudioHeader.isStreamClosed(IllegalStateException("codec in wrong state")))
         assertFalse(AudioHeader.isStreamClosed(RuntimeException("x")))
     }

@@ -132,7 +132,7 @@ object LogSync {
     @Volatile private var pendingConnectFail = false
 
     /**
-     * 연결이 첫 화면 없이 끝났다: 전에는 다음에 성공할 때까지 폰에만 있었다(그사이 지워진 적도 있다). 중계기가 답한 적이 있으면
+     * 연결이 첫 화면 없이 끝났다: 다음 성공까지 폰에만 두지 않는다. 중계기가 답한 적이 있으면
      * [delayMs] 뒤 올리고, 아니면(DNS·VPN·닿지 않음) 첫 화면의 중계기 상태가 정상이 될 때([onRelayOk]) 올린다.
      */
     fun onConnectFail(relayReached: Boolean, delayMs: Long = 0) {
@@ -181,7 +181,7 @@ object LogSync {
     private val connectSync = Runnable { if (connected) runSync("connect") }
 
     /**
-     * 중계기 왕복 표본(조작 연결의 1초 PING→PONG, 0.6.0 — 전엔 adb echo). Stats 가 5초마다 꺼낸다(rtt_ms 칸 이름 그대로).
+     * 중계기 왕복 표본(조작 연결의 1초 PING→PONG). Stats 가 5초마다 꺼낸다(rtt_ms 칸 이름 그대로).
      * 영상 지터와 순수 네트워크 왕복을 가르려고.
      */
     val rtt = io.github.tunameatball.scrcpyrelay.stats.RttWindow()
@@ -209,7 +209,7 @@ object LogSync {
         handler.post { if (!busy) closeConn() }
     }
 
-    /** 메뉴 "로그 전송"(0.1.20 까지 "지금 이상함"): 표시 한 줄을 marks.log 에 덧붙이고 곧바로 올리기를 한 번 한다. */
+    /** 메뉴 "로그 전송": 표시 한 줄을 marks.log 에 덧붙이고 곧바로 올리기를 한 번 한다. */
     fun mark(line: String, onDone: (Boolean) -> Unit) {
         // 설정이 꺼져 있으면 중계기에 아무것도 보내지 않는다(화면은 이 단추를 숨긴다).
         if (!::app.isInitialized || !isEnabled(app)) { onDone(false); return }
@@ -227,9 +227,8 @@ object LogSync {
 
     /**
      * 앱을 끝낸다(첫 화면 뒤로, 0.2.1): 올리는 중이면 최대 [waitMs] 기다린 뒤, 세션 밖 중계기 연결을 닫는다. 부르는 스레드에서 막힌다(UI 스레드 말고).
-     * 0.6.0 부터 adb 를 쓰지 않아 남는 adb 연결은 늘 0 이다(로그 칸 adb_open_n 은 그대로 둔다).
      */
-    fun closeForExit(waitMs: Long = 1_000): Int {
+    fun closeForExit(waitMs: Long = 1_000) {
         val until = SystemClock.elapsedRealtime() + waitMs
         while (busy && SystemClock.elapsedRealtime() < until) Thread.sleep(20)
         if (busy) cancel("app_exit")
@@ -237,7 +236,6 @@ object LogSync {
         val done = java.util.concurrent.CountDownLatch(1)
         if (::handler.isInitialized) handler.post { closeConn(); done.countDown() } else done.countDown()
         done.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-        return 0
     }
 
     /** [그냥 끊기]: 하던 올리기를 멈춘다. lastUploadedSeq 는 그대로라 다음 연결 때 다시 올린다. */
@@ -281,8 +279,8 @@ object LogSync {
         val rtt = SystemClock.elapsedRealtime() - t0
         val offset = remote - (wall0 + rtt / 2)
         AppLog.rememberClockOffset(offset)
-        // 0.6.0: 시계는 중계기(같은 호스트) 것. adb 왕복 칸은 없어져 `-`, 대신 relay_rtt_ms.
-        AppLog.i("Clock", "offset_ms=$offset adb_rtt_ms=- relay_rtt_ms=$rtt remote_ms=$remote")
+        // 시계는 중계기(같은 호스트) 것. 왕복은 relay_rtt_ms.
+        AppLog.i("Clock", "offset_ms=$offset relay_rtt_ms=$rtt remote_ms=$remote")
     }
 
     /** 지금 연결(쉰 지 오래면 새로). [t] 는 [target] 과 같다(연결은 [target] 으로 연다). */

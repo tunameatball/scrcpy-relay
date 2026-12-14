@@ -222,7 +222,7 @@ class FrameAssemblerTest {
 
     /**
      * 실기기에서 본 경우: LTE 가 2초 멈춘 동안 블록 0 의 앞 샤드만 온 프레임들을 버렸고, 멈춤이 풀리자 나머지 샤드가
-     * 몰려 왔다(late_shard 1496). 늦은 샤드를 받은 수에 넣던 0.6.1 은 udp_loss_pct=-18.51 이었다. 늦음으로만 세고 0~100 안이어야 한다.
+     * 몰려 왔다(late_shard 1496). 늦은 샤드는 늦음으로만 세고 손실률은 0~100 안이어야 한다.
      */
     @Test fun lateShardsAfterSpikeNeverMakeLossNegative() {
         val r = Rig()
@@ -286,7 +286,7 @@ class FrameAssemblerTest {
         a.onPacket(pkt(1, 100, null, config = true))
         a.onPacket(pkt(2, 2, null)); a.onPacket(pkt(3, 3, 2))
         a.onPacket(pkt(4, 101, null, config = true)) // 중간 설정
-        a.onPacket(pkt(5, 5, 3)) // 옛 중계기는 설정 앞 프레임(3)을 prev 로 싣는다
+        a.onPacket(pkt(5, 5, 3)) // 설정 앞 프레임(3)을 prev 로 실어 와도 된다
         a.onPacket(pkt(4, 101, null, config = true)) // 설정 다시 보냄(50·200ms)
         a.onPacket(pkt(6, 6, 5))
         val data = out.filterIsInstance<VideoPacket.Frame>().filter { !it.config }.map { it.data[0] }

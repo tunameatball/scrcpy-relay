@@ -10,7 +10,6 @@ import io.github.tunameatball.scrcpyrelay.log.AppLog
  * - 켬: 앱을 열 때(launch)와 나갔다 돌아왔는데 꺼져 있을 때(resume) 앱의 WireGuard 터널을 켠다. 연결 때 안 켜져 있으면 연결이 켠다.
  * - 끔: 앱이 VPN 을 켜지 않는다(다른 VPN 앱은 사용자 몫). 연결이 안 닿으면 "VPN 이 꺼져 있어요" 와 [설정 열기].
  * - 끄는 때는 그대로([io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelLifecycle]: 뒤로 = 바로, 홈 = 60초 뒤).
- * 예전의 "연결 때 안 닿으면 켜기(WireGuard 앱에 부탁하기 포함)" 판단은 이 단추로 대신한다.
  * 판단은 안드로이드와 떨어져 있어 단위 시험으로 본다(VpnAutoTest).
  */
 object VpnAuto {
@@ -46,8 +45,8 @@ object VpnAuto {
 
     fun isOn(ctx: Context): Boolean = effective(prefs(ctx).getBoolean(KEY, false), hasConfig(ctx))
 
-    /** 앱 시작(RedroidApp): 처음이면 기본값을 정한다. 설정 가져오기(1.0.0 이전)가 끝난 뒤 부른다. */
-    fun migrateOnce(ctx: Context) {
+    /** 앱 시작(RedroidApp): 처음이면 기본값(끔)을 정한다. */
+    fun initDefaultOnce(ctx: Context) {
         val p = prefs(ctx)
         val has = hasConfig(ctx)
         initial(if (p.contains(KEY)) p.getBoolean(KEY, false) else null)?.let {
@@ -67,10 +66,6 @@ object VpnAuto {
     }
 
     /**
-     * 첫 화면이 보일 때. [why] = launch(이 프로세스에서 처음)·resume. 켜야 하면 켜고(막히는 호출, 일하는 스레드에서) 결과를 남긴다.
-     * 로그: `Vpn auto_up why= result=ok|fail ms=` 또는 `Vpn auto_skip why= reason=`(끔·설정 없음은 남기지 않는다).
-     */
-    /**
      * 첫 화면이 보일 때 자동 켜기가 아직 결정·켜는 중이다(1.0.10). 첫 화면의 중계기 상태 확인은 그동안 하지 않는다:
      * 터널이 오르기 전에 보면 잠깐 "꺼져 있음"(빨강)이 떴다(실기기: refused → 0.09초 뒤 Tunnel up).
      * 화면 스레드가 [onAppVisible] 을 띄우기 직전에 [markPending], 끝나면 풀고 [io.github.tunameatball.scrcpyrelay.vpn.tunnel.EmbeddedPath.onReady] 로 다시 보게 한다.
@@ -84,6 +79,10 @@ object VpnAuto {
     /** 결정·켜기가 끝나지 않았다(10초가 넘으면 기다리지 않는다 — 막혀도 상태 확인이 멈추지 않게). */
     val pending: Boolean get() = pendingAt != 0L && SystemClock.elapsedRealtime() - pendingAt < PENDING_MAX_MS
 
+    /**
+     * 첫 화면이 보일 때. [why] = launch(이 프로세스에서 처음)·resume. 켜야 하면 켜고(막히는 호출, 일하는 스레드에서) 결과를 남긴다.
+     * 로그: `Vpn auto_up why= result=ok|fail ms=` 또는 `Vpn auto_skip why= reason=`(끔·설정 없음은 남기지 않는다).
+     */
     fun onAppVisible(ctx: Context, why: String) {
         val wasPending = pendingAt != 0L
         try { onAppVisibleBody(ctx, why) } finally {

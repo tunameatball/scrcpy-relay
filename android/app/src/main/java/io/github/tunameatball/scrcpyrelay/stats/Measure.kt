@@ -1,8 +1,8 @@
 package io.github.tunameatball.scrcpyrelay.stats
 
 /**
- * 분위수 한 규칙(0.1.25 에서 모음): 정렬된 n 개에서 ⌊(n−1)·pct/100⌋ 번째. FrameStats·GapWindow·AudioPlayer 가
- * 같은 규칙을 따로 갖고 있었다. 정수로 셈해 부동소수 끝자리로 한 칸 밀리는 일이 없다.
+ * 분위수 한 규칙: 정렬된 n 개에서 ⌊(n−1)·pct/100⌋ 번째. FrameStats·GapWindow·AudioPlayer 가
+ * 같은 규칙을 쓴다. 정수로 셈해 부동소수 끝자리로 한 칸 밀리는 일이 없다.
  */
 object Quantile {
     fun index(n: Int, pct: Int): Int = ((n - 1).toLong() * pct / 100).toInt()

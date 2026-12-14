@@ -60,21 +60,18 @@ android {
         jniLibs.excludes += listOf("**/libwg.so", "**/libwg-quick.so")
     }
     lint {
-        // AndroidX(0.3.0)를 켜자 core-ktx 의 Kotlin 확장을 쓰라는 제안(UseKtx)이 기존 코드에 39개 생겼다. 이 저장소는 플랫폼 API 를
-        // 그대로 쓰는 쪽이라 끈다(동작과 무관한 문체 제안).
+        // 이 저장소는 플랫폼 API 를 그대로 쓴다: core-ktx 확장 제안(UseKtx)은 끈다(동작과 무관한 문체 제안).
         disable += "UseKtx"
     }
     testOptions {
         unitTests.all {
-            // 실제 중계기에 붙는 시험은 -Plive=<호스트>:27200 을 줄 때만 돈다(예: -Plive=192.0.2.10:27200).
-            it.systemProperty("live", (project.findProperty("live") ?: "").toString())
             it.testLogging { showStandardStreams = true; events("passed", "skipped", "failed") }
         }
     }
 }
 
 dependencies {
-    // 0.6.0: adb(dadb)를 쓰지 않는다(서버·로그는 중계기가). scrcpy 스트림 읽기에 okio 만 쓴다.
+    // scrcpy 스트림 읽기에 okio 만 쓴다(서버 띄우기·로그 쓰기는 중계기가 한다).
     implementation("com.squareup.okio:okio:3.18.2")
     // 내장 WireGuard(0.3.0): 공식 wireguard-android 의 tunnel 라이브러리(GoBackend, VpnService).
     implementation("com.wireguard.android:tunnel:1.0.20260102")

@@ -83,7 +83,7 @@ class AudioTuningTest {
         val changes = ArrayList<TargetController.Change>()
         // 빈틈 100ms 가 1분마다: 바닥이 조용함으로 사라지지 않는다
         while (t < 300_000) { t += 250; c.tick(t, null, if (t % 60_000 == 0L) 100 else 30)?.let { changes += it } }
-        assertEquals(listOf(80), changes.map { it.toMs }) // 90 → 80 에서 멈춘다(예전엔 40 까지)
+        assertEquals(listOf(80), changes.map { it.toMs }) // 90 → 80 에서 멈춘다(40 까지 내려가지 않는다)
         // 배운 지 5분: 바닥 70, 30초 뒤 한 번 더 내린다
         while (t < 340_000) { t += 250; c.tick(t, null, if (t % 60_000 == 0L) 100 else 30)?.let { changes += it } }
         assertEquals(70, c.learnedFloorMs)
@@ -134,7 +134,7 @@ class AudioTuningTest {
 
     @Test fun trackBufferSizes() {
         val sr = 48_000
-        val cap = TrackBuffer.capacityFrames(sr, 4810) // 테스트 폰 min 19240 바이트
+        val cap = TrackBuffer.capacityFrames(sr, 4810) // 실기기 예: min 19240 바이트
         assertEquals(4810, cap)
         assertEquals(cap, TrackBuffer.initialFrames(0, sr, 192, cap)) // perf=0: 그대로 100ms
         assertEquals(960, TrackBuffer.initialFrames(1, sr, 192, cap)) // perf=1: 20ms
@@ -145,16 +145,16 @@ class AudioTuningTest {
         assertNull(TrackBuffer.onUnderrun(cap, cap))
     }
 
-    /** hold 문턱은 쓰는 크기·burst 에서 나온다: 테스트 폰의 20ms 버퍼에서도 큐 18~20ms 면 켜진다(0.6.0 고정 20ms 는 꺼져 있었다). */
+    /** hold 문턱은 쓰는 크기·burst 에서 나온다: 쓰는 크기 20ms 인 기기에서도 큐 18~20ms 면 켜진다(고정 20ms 면 꺼져 있다). */
     @Test fun holdThresholdFollowsTrackBuffer() {
         val chunk = AudioPlayer.CHUNK_FRAMES // 5ms
         fun ms(f: Int) = f * 1000 / 48_000
-        val phone = TrackBuffer.holdMinFrames(960, 192, chunk) // 테스트 폰 BT·스피커: 20ms, burst 4ms
+        val phone = TrackBuffer.holdMinFrames(960, 192, chunk) // 실기기 예(BT·스피커): 20ms, burst 4ms
         assertEquals(10, ms(phone))
         assertTrue(18 > ms(phone)) // underrun 때의 track_q_ms=18~20 이 문턱을 넘는다
         assertEquals(10, ms(TrackBuffer.holdMinFrames(960, null, chunk))) // burst 모름
         assertEquals(15, ms(TrackBuffer.holdMinFrames(960, 512, chunk))) // burst 2개가 버퍼보다 크면 버퍼 − 한 덩어리
-        assertEquals(20, ms(TrackBuffer.holdMinFrames(4800, 1088, chunk))) // 에뮬레이터: perf=none 100ms, burst 22.7ms → 0.6.0 의 20ms 그대로
+        assertEquals(20, ms(TrackBuffer.holdMinFrames(4800, 1088, chunk))) // 에뮬레이터: perf=none 100ms, burst 22.7ms → 20ms(위 한도)
         assertEquals(10, ms(TrackBuffer.holdMinFrames(1920, 192, chunk))) // track underrun 으로 40ms 가 돼도 같다
         assertEquals(5, ms(TrackBuffer.holdMinFrames(240, 192, chunk))) // 버퍼가 한 덩어리뿐이면 한 덩어리
     }

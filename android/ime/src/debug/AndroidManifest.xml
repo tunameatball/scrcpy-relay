@@ -6,7 +6,7 @@
             android:name=".MockUnityActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode"
             android:exported="true"
-            android:label="Unity 흉내"
+            android:label="Mock Unity input"
             android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

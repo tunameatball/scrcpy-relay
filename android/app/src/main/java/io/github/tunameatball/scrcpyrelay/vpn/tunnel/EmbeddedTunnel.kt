@@ -17,7 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * 내장 WireGuard 설정 보관(0.3.0): Android Keystore 의 AES-GCM 키로 감싸 files/ 에 둔다(지금 것과 직전 것 하나).
- * 키는 기기 밖으로 나가지 않으므로 백업에서도 뺀다(backup_rules·data_extraction_rules). 원문·키는 로그에 남기지 않는다.
+ * 키는 기기 밖으로 나가지 않으므로 백업에서도 뺀다(allowBackup=false·data_extraction_rules). 원문·키는 로그에 남기지 않는다.
  */
 object TunnelStore {
     private const val ALIAS = "redroid_wg_config"
@@ -66,20 +66,6 @@ object TunnelStore {
     fun load(ctx: Context): WgConf? = read(file(ctx, CUR))?.let { runCatching { WgConf.parse(it) }.getOrNull() }
 
     fun loadPrevious(ctx: Context): WgConf? = read(file(ctx, PREV))?.let { runCatching { WgConf.parse(it) }.getOrNull() }
-
-    /** 앱 아이디 바꾸기(0.6.6): 이 앱의 키로 푼 원문(지금 것). 넘겨주기 provider 만 쓴다(파일·로그에 남기지 않는다). */
-    fun loadText(ctx: Context): String? = read(file(ctx, CUR))
-
-    /** 같은 일, 직전 것. */
-    fun loadPreviousText(ctx: Context): String? = read(file(ctx, PREV))
-
-    /** 앱 아이디 바꾸기(1.0.0): 옛 앱에서 받은 원문을 이 앱의 키로 감싸 둔다. 맞는 wg-quick 이 아니면 저장하지 않고 false. */
-    fun importTexts(ctx: Context, cur: String, prev: String?): Boolean {
-        if (runCatching { WgConf.parse(cur) }.isFailure) return false
-        write(file(ctx, CUR), cur)
-        if (prev != null && runCatching { WgConf.parse(prev) }.isSuccess) write(file(ctx, PREV), prev)
-        return true
-    }
 
     /** 새 설정을 저장한다. 지금 것은 직전 것으로 옮긴다(하나만). */
     fun save(ctx: Context, conf: WgConf) {

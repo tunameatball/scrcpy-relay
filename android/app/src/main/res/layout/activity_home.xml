@@ -51,7 +51,7 @@
             android:paddingEnd="24dp"
             android:paddingBottom="24dp">
 
-            <!-- 상태 한 덩어리: 서버·중계기·VPN. 문제가 있을 때만 색과 할 일(home_status_action). 누르면 설정. -->
+            <!-- 상태 한 덩어리: 중계기 주소·중계기 상태·VPN. 문제가 있을 때만 색과 할 일(home_status_action). 누르면 설정. -->
             <LinearLayout
                 android:id="@+id/home_status"
                 android:layout_width="match_parent"
@@ -77,14 +77,14 @@
                         android:layout_weight="1"
                         android:orientation="vertical">
                     <LinearLayout style="@style/HomeStatusRow">
-                        <TextView style="@style/HomeStatusLabel" android:text="@string/home_label_server" />
+                        <TextView style="@style/HomeStatusLabel" android:text="@string/home_label_relay_addr" />
                         <TextView
                             android:id="@+id/home_status_server"
                             style="@style/HomeStatusValue" />
                     </LinearLayout>
 
                     <LinearLayout style="@style/HomeStatusRow">
-                        <TextView style="@style/HomeStatusLabel" android:text="@string/home_label_relay" />
+                        <TextView style="@style/HomeStatusLabel" android:text="@string/home_label_relay_status" />
                         <TextView
                             android:id="@+id/home_status_relay_dot"
                             android:layout_width="wrap_content"
@@ -183,7 +183,7 @@
         </LinearLayout>
     </ScrollView>
 
-    <!-- [연결]: 화면 아래에 붙는다. 위 내용(상태 줄 수·문제 안내)이 바뀌어도 자리가 그대로다(0.1.21 규칙). -->
+    <!-- [연결]: 화면 아래에 붙는다. 위 내용(상태 줄 수·문제 안내)이 바뀌어도 자리가 그대로다. -->
     <FrameLayout
         android:id="@+id/connect_box"
         android:layout_width="match_parent"

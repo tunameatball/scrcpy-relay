@@ -81,7 +81,7 @@ class TunnelEditActivity : androidx.activity.ComponentActivity() {
 
     private fun lp(top: Int = 0) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(top) }
 
-    private fun field(key: String, label: Int, f: WgConf.Field?, secret: Boolean = false, number: Boolean = false, into: LinearLayout): Row {
+    private fun field(key: String, label: Int, f: WgConf.Field?, secret: Boolean = false, number: Boolean = false, hint: String? = null, into: LinearLayout): Row {
         val l = text(getString(label), 13f, R.color.text_muted)
         val e = EditText(this).apply {
             id = View.generateViewId()
@@ -96,6 +96,7 @@ class TunnelEditActivity : androidx.activity.ComponentActivity() {
                 else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
             if (secret) typeface = Typeface.MONOSPACE
+            if (hint != null) this.hint = hint
         }
         l.labelFor = e.id
         val err = text("", 13f, R.color.error).apply { visibility = View.GONE; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
@@ -137,7 +138,7 @@ class TunnelEditActivity : androidx.activity.ComponentActivity() {
         field("psk", R.string.vpn_f_psk, WgConf.Field.PRESHARED_KEY, secret = true, into = fieldsBox)
         fieldsBox.addView(revealLink("psk"), lp())
         field("endpoint", R.string.vpn_f_endpoint, WgConf.Field.ENDPOINT, into = fieldsBox)
-        field("allowed", R.string.vpn_f_allowed, WgConf.Field.ALLOWED_IPS, into = fieldsBox)
+        field("allowed", R.string.vpn_f_allowed, WgConf.Field.ALLOWED_IPS, hint = getString(R.string.vpn_allowed_hint), into = fieldsBox)
         allowedWarn = text(getString(R.string.vpn_allowed_all), 13f, R.color.warn).apply { visibility = View.GONE }
         fieldsBox.addView(allowedWarn, lp(4))
         field("keepalive", R.string.vpn_f_keepalive, WgConf.Field.KEEPALIVE, number = true, into = fieldsBox)

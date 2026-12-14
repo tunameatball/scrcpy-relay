@@ -22,15 +22,15 @@ import io.github.tunameatball.scrcpyrelay.log.AppLog
 import io.github.tunameatball.scrcpyrelay.log.Bg
 
 /**
- * 연결 화면: 서버 주소와 "연결" 버튼. 마지막 주소를 기억한다.
- * 영상 화면으로 넘어가기 전에 TCP 로 닿는지만 먼저 본다(3초). 안 닿으면 이유를 여기서 보여 준다.
+ * 첫 화면: 중계기 상태와 [연결]. 주소는 설정 화면(EndpointsSection)이 저장한다.
+ * 보기 화면으로 넘어가기 전에 TCP 로 닿는지 먼저 본다(1.5초). 안 닿으면 이유를 여기서 보여 준다.
  */
 class MainActivity : androidx.activity.ComponentActivity() {
     private lateinit var connect: Button
     private lateinit var progress: ProgressBar
     private lateinit var status: TextView
 
-    /** 연결 확인(닿는지 보기). 앱 범위: VPN 동의 창에 다녀오거나 화면을 돌려도 끝까지 간다(0.6.4 까지의 Thread 와 같다). */
+    /** 연결 확인(닿는지 보기). 앱 범위: VPN 동의 창에 다녀오거나 화면을 돌려도 끝까지 간다. */
     @Volatile private var checking: Job? = null
 
     /** 네트워크 바뀜 모으기의 미뤄 둔 일. */
@@ -59,7 +59,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         super.onCreate(savedInstanceState)
         onBackPressedDispatcher.addCallback(this, backExit)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
-        // 첫 화면(0.4.0): 매일 하는 일은 [연결] 하나. 주소·내장 VPN·앱 설정은 설정 화면(SettingsActivity).
+        // 첫 화면: 매일 하는 일은 [연결] 하나. 주소·내장 VPN·앱 설정은 설정 화면(SettingsActivity).
         setContentView(R.layout.activity_home)
         val root = findViewById<View>(R.id.home_root)
         root.setOnApplyWindowInsetsListener { v, insets ->
@@ -67,8 +67,8 @@ class MainActivity : androidx.activity.ComponentActivity() {
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        // 높이가 낮은 창(폰 가로·접힌 폴더블 가로): 아래에 붙인 [연결] 이 위 항목을 가렸다(0.6.4 부터).
-        // 그때는 [연결] 을 내용 끝으로 옮겨 함께 스크롤되게 한다. 넓은 창: 상태·[연결] 을 같은 폭으로 가운데에(0.6.5).
+        // 높이가 낮은 창(폰 가로·접힌 폴더블 가로): 아래에 붙인 [연결] 이 위 항목을 가린다.
+        // 그때는 [연결] 을 내용 끝으로 옮겨 함께 스크롤되게 한다. 넓은 창: 상태·[연결] 을 같은 폭으로 가운데에.
         val body = findViewById<android.view.ViewGroup>(R.id.home_body)
         val bottom = listOf<View>(findViewById(R.id.connect_box))
         if (Adaptive.isShort(resources)) {
@@ -118,7 +118,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             if (io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelImport.debugImport(this@MainActivity) is io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelImport.Result.Ok)
                 io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.onAppVisible(applicationContext, "config_added")
         }
-        // VPN 자동 켜기가 아래에서 결정·켜기를 마칠 때까지 중계기 상태 확인을 미룬다(1.0.10 — 터널 전 "꺼져 있음" 깜빡임).
+        // VPN 자동 켜기가 아래에서 결정·켜기를 마칠 때까지 중계기 상태 확인을 미룬다(터널 전 "꺼져 있음" 깜빡임 막기).
         io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.markPending(this)
         // 설정 화면에서 돌아왔을 수 있다: 저장 값으로 다시 그리고, 중계기 상태는 보일 때 바로·15초마다(onPause 에서 멈춘다).
         home.resume()
@@ -132,7 +132,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         io.github.tunameatball.scrcpyrelay.log.VpnWatch.logState(this, "main_resume")
     }
 
-    /** 저장된 중계기 주소(host, port). 닿는지 확인·VPN 이 쓴다(0.6.0 부터 adb 없음). */
+    /** 저장된 중계기 주소(host, port). 닿는지 확인·VPN 이 쓴다. */
     private fun savedEndpoints(): Endpoints = EndpointPrefs.load(getSharedPreferences("main", MODE_PRIVATE))
 
     override fun onPause() {
@@ -152,7 +152,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
     private fun start() {
         if (checking != null) return
-        // 주소는 설정 화면이 검사해 저장한다(0.4.0). 0.6.0 부터 늘 중계기로 붙는다.
+        // 주소는 설정 화면이 검사해 저장한다. 늘 중계기로 붙는다.
         val ep = savedEndpoints()
         AppLog.setServerHost(ep.host)
         val host = ep.host
@@ -181,7 +181,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     private var pendingHost = ""
-    private var pendingPort = 5555
+    private var pendingPort = io.github.tunameatball.scrcpyrelay.relay.RelayProtocol.PORT
 
     /** 내장 VPN(0.3.0): 동의 창 전에 왜 묻는지 한 번 알리고, 시스템 동의 창을 띄운다. 결과는 [vpnConsent]. */
     private fun askVpnConsent() {
@@ -275,7 +275,6 @@ class MainActivity : androidx.activity.ComponentActivity() {
         // host 는 이미 풀린 IP 다(runCheck). 보기 화면은 다시 풀지 않는다.
         startActivity(Intent(this, ViewerActivity::class.java)
             .putExtra(ViewerActivity.EXTRA_HOST, host)
-            .putExtra(ViewerActivity.EXTRA_PORT, port)
             .putExtra(ViewerActivity.EXTRA_RELAY_HOST, host)
             .putExtra(ViewerActivity.EXTRA_RELAY_PORT, port)
             .putExtra(ViewerActivity.EXTRA_CONNECT_T0, connectT0)
@@ -300,7 +299,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         status.text = message
     }
 
-    /** 설정 화면(0.4.0). [from] 은 어디서 열었나(app_bar·status). */
+    /** 설정 화면(0.4.0). [from] 은 어디서 열었나(app_bar·status·vpn_off). */
     private fun openSettings(from: String) {
         AppLog.i("Settings", "open from=$from")
         startActivity(Intent(this, SettingsActivity::class.java))

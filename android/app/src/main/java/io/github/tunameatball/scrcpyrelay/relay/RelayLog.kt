@@ -12,7 +12,7 @@ import java.net.Socket
 import java.nio.ByteBuffer
 
 /**
- * 중계기로 로그 올리기(0.6.0, protocol/PROTOCOL.md "로그 올리기"). 앱이 adb 로 하던 `viewer-logs/<접두>/` 쓰기를 중계기가 대신한다.
+ * 중계기로 로그 올리기(0.6.0, protocol/PROTOCOL.md "로그 올리기"). Redroid `viewer-logs/<접두>/` 쓰기는 중계기가 한다.
  * 연결 하나에 요청·답을 차례로 주고받는다(한 스레드에서만 쓴다). [close] 는 다른 스레드에서 불러도 된다(막힌 읽기를 깨운다).
  */
 class RelayLog private constructor(private val sock: Socket) : Closeable {

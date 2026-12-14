@@ -80,7 +80,7 @@ object HostResolver {
         catch (e: java.util.concurrent.ExecutionException) { null to (if (e.cause is java.net.UnknownHostException) "unknown_host" else (e.cause?.javaClass?.simpleName ?: "error")) }
         val ms = (System.nanoTime() - t0) / 1_000_000
         if (ip != null) { if (g == gen) remember(host, ip); return Res(host, ip, How.OK, ms) }
-        // 실패: 마지막으로 풀린 주소, 없으면 기본 이름만 옛 주소.
+        // 실패: 마지막으로 풀린 주소, 없으면 기본 이름만 FALLBACK_IP(-PfallbackRelayIp).
         hit(host)?.let { return Res(host, it.first, How.CACHE, ms, why) }
         return if (host == Endpoints.DEFAULT_HOST && Endpoints.FALLBACK_IP.isNotEmpty()) Res(host, Endpoints.FALLBACK_IP, How.FALLBACK, ms, why) else Res(host, null, How.FAIL, ms, why)
     }
@@ -110,8 +110,8 @@ object HostResolver {
         store?.put(host, ip, at)
     }
 
-    /** 시험용. */
     /** 지우기 세대: 지우기 전에 시작한 풀기는 결과를 캐시에 넣지 않는다(시험 사이 섞임). */
     @Volatile private var gen = 0
+    /** 시험용. */
     fun clearForTest() { gen++; mem.clear(); refreshing.clear(); lastTry.clear() }
 }

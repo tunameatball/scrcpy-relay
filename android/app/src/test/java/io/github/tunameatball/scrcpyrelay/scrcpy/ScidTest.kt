@@ -12,7 +12,7 @@ class ScidTest {
         assertEquals("0000abcd", ScrcpyServer.scidHex(0xabcd))
     }
 
-    /** 중계기 공유 서버 접두(0x7fff)는 기기 접두가 되지 않는다(0.5.x 앱의 killOwn 이 공유 서버를 건드리지 않게, 0.6.0). */
+    /** 중계기 공유 서버 접두(0x7fff)는 기기 접두가 되지 않는다(중계기가 접두로 시청자를 가를 때 공유 서버와 섞이지 않게). */
     @Test
     fun neverSharedPrefix() {
         repeat(200_000) { i -> assertNotEquals(ScrcpyServer.SHARED_PREFIX, ScrcpyServer.devicePrefix("id-$i")) }

@@ -7,7 +7,7 @@ import io.github.tunameatball.scrcpyrelay.log.AppLog
 import io.github.tunameatball.scrcpyrelay.log.LogSync
 
 /**
- * 설정 화면의 '앱' 묶음(0.3.1 에서 MainActivity 에서 나눔): 소리·소리 압축, 진단 로그를 중계기로 보내기(기본 끔).
+ * 설정 화면의 '앱' 묶음: 소리·소리 압축, 진단 로그를 중계기로 보내기(기본 끔).
  * 진단 로그 보내기가 꺼져 있으면 정보 묶음의 [로그 보내기] 줄도 숨긴다.
  */
 class AdvancedSection(private val a: ComponentActivity, private val prefs: SharedPreferences) {

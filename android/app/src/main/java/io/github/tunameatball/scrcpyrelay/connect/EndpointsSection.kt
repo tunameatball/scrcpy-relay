@@ -20,8 +20,8 @@ import io.github.tunameatball.scrcpyrelay.relay.RelayCheckScheduler
 import io.github.tunameatball.scrcpyrelay.relay.RelayStatus
 
 /**
- * 설정 화면의 "연결 주소" 묶음(0.2.1, 0.6.0 부터 중계기 주소·포트 하나): 칸별 검사, [기본값으로], 중계기 상태 확인(15초마다·고친 뒤 0.6초·↻).
- * 상태 줄 그리기는 [RelayStatusRow](0.6.5 에서 나눔). 화면은 [validateForConnect]·[setEnabled]·[resume]·[pause] 만 부른다.
+ * 설정 화면의 "연결 주소" 묶음(중계기 주소·포트 하나): 칸별 검사, [기본값으로], 중계기 상태 확인(15초마다·고친 뒤 0.6초·↻).
+ * 상태 줄 그리기는 [RelayStatusRow]. 화면은 [validateForConnect]·[setEnabled]·[resume]·[pause] 만 부른다.
  * [canCheck] 가 false 면(화면이 뒤에 있음·연결 중) 중계기를 확인하지 않는다.
  */
 class EndpointsSection(
@@ -221,7 +221,7 @@ class EndpointsSection(
         val prefs = a.getSharedPreferences("main", android.content.Context.MODE_PRIVATE)
         val before = saved()
         if (before != ep) {
-            AppLog.i("Config", "endpoints_changed adb=- relay=${before.relay}>${ep.relay} where=settings")
+            AppLog.i("Config", "endpoints_changed relay=${before.relay}>${ep.relay} where=settings")
             EndpointPrefs.save(prefs, ep)
             AppLog.setServerHost(ep.host)
         }

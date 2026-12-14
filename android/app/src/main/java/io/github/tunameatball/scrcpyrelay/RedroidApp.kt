@@ -37,9 +37,7 @@ class RedroidApp : Application() {
         val prefs = getSharedPreferences("main", MODE_PRIVATE)
         AppLog.init(this, segmentKb = prefs.getInt(KEY_DEBUG_SEGMENT_KB, 0))
         // VPN 자동 켜기(1.0.2): 처음 한 번 기본값(늘 끔, 사용자가 설정에서 켠다).
-        runCatching { io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.migrateOnce(this) }.onFailure { AppLog.caught("vpn_auto_default", it) }
-        // IP 가리기에서 사용자가 넣은 서버 주소는 남긴다.
-        // 앱이 처음 뜰 때 옛 칸(0.5.x 서버(adb)·중계기)을 옮긴다(0.6.0). 옮겼으면 그 줄을 남긴다.
+        runCatching { io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.initDefaultOnce(this) }.onFailure { AppLog.caught("vpn_auto_default", it) }
         // 이름 풀기(1.0.7): 풀린 주소는 저장해 다음에 기다리지 않고 쓴다. 뒤에서 푼 결과가 바뀌거나 실패하면 Dns 한 줄.
         io.github.tunameatball.scrcpyrelay.connect.HostResolver.store = object : io.github.tunameatball.scrcpyrelay.connect.HostResolver.Store {
             override fun get(host: String) = prefs.getString("dns_$host", null)?.split('@')?.takeIf { it.size == 2 }

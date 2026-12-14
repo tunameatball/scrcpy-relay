@@ -9,7 +9,7 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 
 /**
- * 첫 화면의 중계기 상태 한 줄(0.2.1). HEALTH 를 한 번 보내 판정한다. 판정은 안드로이드 없이 시험한다(RelayStatusTest).
+ * 첫 화면·설정 화면의 중계기 상태 판정. HEALTH 를 한 번 보내 판정한다. 판정은 안드로이드 없이 시험한다(EndpointsTest.relayStatusClassification).
  */
 object RelayStatus {
     enum class State(val logName: String) {
@@ -51,7 +51,7 @@ object RelayStatus {
                 when {
                     proto != null && proto != RelayProtocol.VERSION -> Status(State.VERSION, probe.ms)
                     kv["adb"] != null && kv["adb"] != "ok" -> Status(State.ADB_DOWN, probe.ms)
-                    else -> Status(State.OK, probe.ms) // 0.2.0 중계기는 proto·adb 가 없다: 응답했으니 정상으로
+                    else -> Status(State.OK, probe.ms) // proto·adb 칸이 없어도 응답했으니 정상으로
                 }
             }
             Probe.Refused -> Status(State.REFUSED) // 거부는 그 호스트가 답한 것이다: VPN 과 상관없이 "꺼져 있음"

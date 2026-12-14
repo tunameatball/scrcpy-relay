@@ -18,8 +18,8 @@ import io.github.tunameatball.scrcpyrelay.quietly
  */
 object Bg {
     /**
-     * 앱 수명 범위: 화면이 닫혀도 이어 가야 하는 일(터널 끄기, VPN 놓기). 0.6.4 까지의 Thread 와 같다
-     * (화면이 없어져도 끝까지 돈다). 화면에 묶인 일은 그 화면의 lifecycleScope 를 넘긴다.
+     * 앱 수명 범위: 화면이 닫혀도 이어 가야 하는 일(터널 끄기, VPN 놓기). 화면이 없어져도 끝까지 돈다.
+     * 화면에 묶인 일은 그 화면의 lifecycleScope 를 넘긴다.
      */
     val app: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

@@ -77,7 +77,7 @@ class RelayLink private constructor(
     }
 
     companion object {
-        /** 연결·HELLO·OK 까지. 중계기는 서버 소켓을 8초까지 기다려 열므로 OK 는 그보다 넉넉히. */
+        /** attach(영상·소리) 소켓 연결 시간 초과. HELLO→OK 는 [RelayControl.handshake] 의 12초. */
         private const val CONNECT_TIMEOUT_MS = 3_000
         /** UDP 첫 패킷을 이만큼 못 받으면 tcp-relay 로 내려간다. */
         const val UDP_FIRST_PACKET_MS = 3_000L
@@ -126,8 +126,7 @@ class RelayLink private constructor(
 /** 중계기 조작 연결: HELLO·OK, 조작 바이트(CTRL), 1초 PING, 중계기 STATS. */
 class RelayControl private constructor(private val sock: Socket, val ok: RelayProtocol.Ok,
     private val out: DataOutputStream, private val input: DataInputStream) {
-    // 1.0.2: HELLO·OK 를 읽은 그 스트림을 그대로 쓴다. 전에는 OK 를 따로 감싼 버퍼로 읽어, OK 바로 뒤에 온 틀(IME_STATE)을 그 버퍼가 삼키면
-    // 틀 경계가 어긋났다(옛 앱에는 중계기가 HELLO bit4 가 없으면 보내지 않는다).
+    // HELLO·OK 를 읽은 그 스트림을 그대로 쓴다: OK 바로 뒤 틀(IME_STATE)을 다른 버퍼가 삼키지 않게.
     @Volatile private var closed = false
     @Volatile private var lastStats: String? = null
     /** 닫은 쪽: read(읽기 끊김·EOF)·ping_write(PING 쓰기 실패)·err(중계기 ERR)·local(우리가 닫음). 닫히기 전엔 null. */
@@ -158,7 +157,7 @@ class RelayControl private constructor(private val sock: Socket, val ok: RelayPr
                         RelayProtocol.T_IME_STATE -> ImeRemote.parse(String(p, Charsets.UTF_8))?.let { ImeRemote.received(this, it) }
                         RelayProtocol.T_IME_INFO -> ImeRemote.info(this, String(p, Charsets.UTF_8))
                         RelayProtocol.T_ERR -> { closeReason = String(p, Charsets.UTF_8); io.github.tunameatball.scrcpyrelay.log.AppLog.w("Relay", "err reason=${io.github.tunameatball.scrcpyrelay.log.AppLog.q(closeReason)}"); close(BY_ERR, null) }
-                        // PONG: 보낸 시각을 그대로 돌려받아 왕복을 잰다(0.6.0, Stats 의 rtt_ms — 전엔 adb echo).
+                        // PONG: 보낸 시각을 그대로 돌려받아 왕복을 잰다(Stats 의 rtt_ms).
                         RelayProtocol.T_PONG -> if (p.size >= 8) {
                             lastPongAt = android.os.SystemClock.elapsedRealtime()
                             val rtt = System.currentTimeMillis() - java.nio.ByteBuffer.wrap(p).long
@@ -204,7 +203,7 @@ class RelayControl private constructor(private val sock: Socket, val ok: RelayPr
 
     /**
      * 닫는다. 처음 닫는 쪽만 한 줄을 남긴다: `Relay ctl_closed by= err= msg= since_pong_ms= last_rtt_ms= age_ms= transport=`.
-     * 전에는 읽기 끊김·PING 실패를 줄 없이 닫아, 영상 쪽의 `Session error … msg="udp closed"` 만 남았다.
+     * 읽기 끊김·PING 실패도 이 줄로 남는다(영상 쪽 `Session error … msg="udp closed"` 만으로는 까닭을 모른다).
      */
     private fun close(by: String, t: Throwable?) {
         synchronized(this) {

@@ -10,8 +10,8 @@ import io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelStore
 
 /**
  * 서버에 닿는 길의 입구 하나(0.3.1). 화면·통계는 이것만 부르고 WireGuard·WgPath·tunnel 을 직접 부르지 않는다.
- * 길은 둘이다(README 구조 절): 이미 켠 시스템 VPN 그대로(external), 내장 터널(embedded, 설정이 있을 때).
- * 1.0.2 부터 WireGuard 앱에 켜 달라고 부탁하는 길은 없다(VPN 자동 켜기가 꺼져 있으면 닿는지만 본다).
+ * 길은 둘이다: 이미 켠 시스템 VPN 그대로(external), 내장 터널(embedded, 설정이 있을 때).
+ * 앱이 VPN 을 켜는 길은 내장 터널 하나다(VPN 자동 켜기가 꺼져 있으면 닿는지만 본다).
  */
 object VpnPath {
     /** 내장 터널을 켜고 닿기를 보는 중(0.3.2). */
@@ -22,7 +22,7 @@ object VpnPath {
 
     /**
      * 연결·다시 연결: 닿게 한다. VPN 자동 켜기([VpnAuto], 1.0.2)가 켜져 있으면 앱의 터널을 켜서라도(지금처럼),
-     * 꺼져 있으면 닿는지만 본다(앱이 VPN 을 켜지 않는다, WireGuard 앱에 부탁하지도 않는다). 안 닿으면 route=auto_off.
+     * 꺼져 있으면 닿는지만 본다(앱이 VPN 을 켜지 않는다). 안 닿으면 route=auto_off.
      */
     fun ensure(ctx: Context, host: String, port: Int, req: WgPath.Request): WgPath.Result =
         // 자동 켜기가 켜져 있으면 내장 설정이 있다([VpnAuto.isOn]).
@@ -46,7 +46,7 @@ object VpnPath {
     fun lifecycle(event: TunnelLifecycle.Event) = TunnelKeeper.on(event)
 
     /**
-     * 앱 끝(뒤로): 내장 터널은 바로 끈다. 그리고 배경에서 올리는 중이면 최대 1초 기다리고 세션 밖 adb 를 닫는다.
+     * 앱 끝(뒤로): 내장 터널은 바로 끈다. 그리고 배경에서 올리는 중이면 최대 1초 기다리고 세션 밖 중계기 로그 연결을 닫는다.
      * 사용자가 켰거나 다른 앱이 켠 VPN 은 건드리지 않는다.
      */
     fun exitCleanup() {
@@ -55,8 +55,8 @@ object VpnPath {
     }
 
     private fun exitCleanupBody() {
-        val adbLeft = io.github.tunameatball.scrcpyrelay.log.LogSync.closeForExit(1_000)
-        AppLog.i("Vpn", "exit_cleanup adb_open_n=$adbLeft")
+        io.github.tunameatball.scrcpyrelay.log.LogSync.closeForExit(1_000)
+        AppLog.i("Vpn", "exit_cleanup")
         AppLog.flush()
     }
 

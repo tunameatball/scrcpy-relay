@@ -4,7 +4,7 @@ package io.github.tunameatball.scrcpyrelay.audio
  * 소리 버퍼 다스리기(0.1.22, scrcpy 클라이언트 audio regulator 를 본뜸). 받은 PCM 을 쌓고, 재생 쪽이 일정한 크기로 꺼내 간다.
  * 안드로이드 API 를 쓰지 않아 JVM 시험에서 돈다. 모든 메서드는 동기화된다(디코더 스레드가 넣고 재생 스레드가 꺼낸다).
  *
- * - 처음과 빈 뒤에는 목표([targetMs], Wi-Fi 60·셀룰러 100ms)만큼 찰 때까지 조용함을 낸다.
+ * - 처음과 빈 뒤에는 목표([targetMs], 시작 Wi-Fi 50·셀룰러 70ms, TargetController 가 옮긴다)만큼 찰 때까지 조용함을 낸다.
  * - 목표+150ms 를 넘게 몰려 오면 오래된 것을 목표까지 버린다(이어지는 소리는 짧게 키운다).
  * - 비면 있는 만큼 줄여 내고 나머지는 조용함, underrun 하나를 센다.
  * - 1초 이동 평균이 목표와 ±20ms 이상 벌어지면 0.5% 이하로 덜 내거나(버림) 더 낸다(끼움).
@@ -377,15 +377,10 @@ object AudioHeader {
     fun opusPreSkipNs(head: ByteArray): Long =
         if (head.size >= 12) (((head[10].toInt() and 0xff) or ((head[11].toInt() and 0xff) shl 8)).toLong() * 1_000_000_000L / 48_000) else 0
 
-    /**
-     * 소리 읽기가 받은 예외가 '세션이 닫힘' 인지. IOException(소켓 끝) 과, dadb 가 닫힌 스트림을 읽을 때 던지는
-     * IllegalStateException("Not listening for localId …") 은 닫힘이다 — 고장(`Audio disabled`)으로 남기지 않는다.
-     * 에뮬레이터 capture_reset 에서 세션이 먼저 닫혀 `Audio disabled reason=exception:IllegalStateException` 이 남았다.
-     */
-    fun isStreamClosed(t: Throwable): Boolean =
-        t is java.io.IOException || (t is IllegalStateException && t.message?.startsWith("Not listening") == true)
+    /** 소리 읽기 예외가 '세션 닫힘'(IOException)인지. 고장(`Audio disabled`)으로 남기지 않는다. */
+    fun isStreamClosed(t: Throwable): Boolean = t is java.io.IOException
 
-    /** null 이면 그 코덱(AAC·raw)으로 시작한다. 아니면 끈 까닭. */
+    /** null 이면 그 코덱으로 시작한다(aac·raw·flac·opus). 아니면 끈 까닭. */
     fun disabledReason(code: Int): String? = when (code) {
         CODEC_AAC, CODEC_RAW, CODEC_FLAC, CODEC_OPUS -> null
         0 -> "server_disabled"

@@ -57,7 +57,7 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
         list.addView(head)
 
-        // 보기: 화질·연결 방식·소리를 한 묶음에(줄마다 묶음 제목을 두면 같은 말이 되풀이됐다, 0.4.0 시안).
+        // 보기: 프레임 수·연결 방식·소리를 한 묶음에(줄마다 묶음 제목을 두면 같은 말이 되풀이됐다, 0.4.0 시안).
         var g = section(list, R.string.sheet_section_view)
         g.addView(row(R.string.sheet_fps, segmented(listOf(60 to R.string.sheet_fps_60, 30 to R.string.sheet_fps_30), fpsButtons) { listener.setFps(it) }))
         g.addView(divider())
@@ -81,7 +81,7 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
         // 설명은 스위치마다 바로 아래에(두 문단이 묶음 아래 한 덩어리면 어느 줄 설명인지 헷갈렸다).
         imeNote = rowNote().apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         g.addView(imeNote)
-        // ③ 조합 중 글자를 앱 입력칸에 바로 보이기(기본 끔, 설정은 이 기기에만).
+        // ③ 조합 중 글자를 앱 입력칸에 바로 보이기(기본 켬, 설정은 이 기기에만).
         val prefs = context.getSharedPreferences("main", Context.MODE_PRIVATE)
         val composeSwitch = Switch(context).apply {
             minimumHeight = dp(48)
@@ -163,7 +163,6 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
         setPadding(0, dp(16), 0, dp(4))
     }
 
-    /** 한 줄: 이름(왼쪽) + 조작(오른쪽). [toggles] 면 줄 어디를 눌러도 스위치를 바꾼다. */
     /**
      * 소리 크기(1.0.8): "소리 크기 ……… 70%" 줄과 그 아래 슬라이더(0~100%, 5% 단위). 끄는 동안 바로 들리고(다시 연결 없음),
      * 손을 뗄 때 기억하고 `Audio gain pct= db=` 한 줄. 소리 끄기와 따로 기억한다. 곡선은 [io.github.tunameatball.scrcpyrelay.audio.AppGain].
@@ -226,6 +225,7 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
         setPadding(0, 0, dp(8), dp(12))
     }
 
+    /** 한 줄: 이름(왼쪽) + 조작(오른쪽). [toggles] 면 줄 어디를 눌러도 스위치를 바꾼다. */
     private fun row(label: Int, control: View?, toggles: Switch? = null, onClick: (() -> Unit)? = null) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL

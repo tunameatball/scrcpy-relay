@@ -3,7 +3,7 @@ package io.github.tunameatball.scrcpyrelay.scrcpy
 import okio.Buffer
 
 /**
- * 글 넣기 메시지 바이트(scrcpy 5.0.1 control_msg). 웹(web/src/coords.ts textMessage·clipboardMessage)과 바이트가 같다(시험 ControlTextTest).
+ * 글 넣기 메시지 바이트(scrcpy 5.0.1 control_msg). 웹(web/src/coords.ts textMessage·clipboardMessage)과 바이트가 같다(시험 KeyboardTextTest.messageBytesMatchWeb).
  */
 object Control {
     /** type 1 INJECT_TEXT: u8 1 · u32 길이 · UTF-8. */

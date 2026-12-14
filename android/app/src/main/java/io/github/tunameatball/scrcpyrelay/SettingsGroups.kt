@@ -3,7 +3,7 @@ package io.github.tunameatball.scrcpyrelay
 import android.widget.LinearLayout
 
 /**
- * 설정 목록 묶음 그릇(0.4.0 다듬은 판, One UI 설정처럼): 묶음 제목(tag=section) 아래 줄들을 둥근 그릇(settings_group_bg) 안으로 옮긴다.
+ * 설정 목록 묶음 그릇(0.4.0 다듬은 판, 휴대폰 설정 앱처럼): 묶음 제목(tag=section) 아래 줄들을 둥근 그릇(settings_group_bg) 안으로 옮긴다.
  * tag=after_group 인 뷰는 그릇 밖(묶음 아래 설명). 칸 id 와 순서는 그대로라 붙은 코드(Section 들)는 모른다.
  */
 object SettingsGroups {

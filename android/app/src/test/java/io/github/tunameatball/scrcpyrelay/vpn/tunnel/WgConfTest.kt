@@ -24,7 +24,7 @@ class WgConfTest {
         [Peer]
         PublicKey = $pub
         PresharedKey = $psk
-        Endpoint = home.example.net:51820
+        Endpoint = vpn.example.com:51820
         AllowedIPs = 10.0.0.0/24
         PersistentKeepalive = 25
     """.trimIndent()
@@ -33,7 +33,7 @@ class WgConfTest {
         val c = WgConf.parse(text)
         assertEquals(listOf("10.0.0.7/32"), c.addresses)
         assertEquals(listOf("10.0.0.1"), c.dns)
-        assertEquals("home.example.net:51820", c.endpoint)
+        assertEquals("vpn.example.com:51820", c.endpoint)
         assertEquals(25, c.keepalive)
         assertTrue(c.validate().isEmpty())
         // 원문 → 칸 → 원문 → 칸 이 같다(칸 편집과 원문 편집이 같은 결과)
@@ -60,6 +60,16 @@ class WgConfTest {
         assertTrue(ok.copy(allowedIps = listOf("0.0.0.0/0")).routesEverything)
     }
 
+    /** AllowedIPs 가 없으면 아무 대역도 채우지 않고 필수 칸 오류로 낸다(가져오기가 막힌다). */
+    @Test fun missingAllowedIpsIsRequiredError() {
+        val noAllowed = text.lines().filterNot { it.startsWith("AllowedIPs") }.joinToString("\n")
+        val c = WgConf.parse(noAllowed)
+        assertTrue(c.allowedIps.isEmpty())
+        assertEquals(Error.REQUIRED, c.validate()[Field.ALLOWED_IPS])
+        assertEquals(setOf(Field.ALLOWED_IPS), c.validate().keys)
+        assertEquals(Error.REQUIRED, WgConf.parse(text.replace("AllowedIPs = 10.0.0.0/24", "AllowedIPs =")).validate()[Field.ALLOWED_IPS])
+    }
+
     @Test fun badQrTextIsRejectedWithoutLeakingKeys() {
         for (bad in listOf("", "hello", "[Interface]\nPrivateKey = $priv", "[Peer]\nPublicKey = $pub", "PrivateKey = $priv\n[Interface]",
                 "[Interface]\nnot a pair\n[Peer]", "[Interface]\nMTU = x\n[Peer]\nPublicKey = $pub", "$text\n[Peer]\nPublicKey = $pub")) {
@@ -78,7 +88,7 @@ class WgConfTest {
         val r = WgConf.redact(text)
         assertFalse(r.contains(priv)); assertFalse(r.contains(psk))
         assertTrue(r.contains("PrivateKey = (가림)"))
-        assertTrue(r.contains("Endpoint = home.example.net:51820")) // 가리는 것은 키 줄만
+        assertTrue(r.contains("Endpoint = vpn.example.com:51820")) // 가리는 것은 키 줄만
     }
 
     @Test fun changedFieldsNamesOnly() {
@@ -130,11 +140,11 @@ class WgFormTest {
     private val pub = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { (it * 3 + 2).toByte() })
     private val psk = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { (it + 9).toByte() })
     private val base = WgConf(privateKey = priv, addresses = listOf("10.0.0.7/32"), peerPublicKey = pub, presharedKey = psk,
-        endpoint = "home.example.net:51820", keepalive = 25)
+        endpoint = "vpn.example.com:51820", allowedIps = listOf("10.0.0.0/24"), keepalive = 25)
 
     @Test fun fieldsAndTextGiveSameResult() {
         val (fromFields, e1) = WgForm.toConf(WgForm.fieldsOf(base).copy(endpoint = "h2.example:51821", mtu = "1420"), base)
-        val text = WgForm.maskedText(base).replace("home.example.net:51820", "h2.example:51821").replace("[Peer]", "MTU = 1420\n[Peer]")
+        val text = WgForm.maskedText(base).replace("vpn.example.com:51820", "h2.example:51821").replace("[Peer]", "MTU = 1420\n[Peer]")
         val (fromText, e2) = WgForm.fromText(text, base)
         org.junit.Assert.assertTrue(e1.isEmpty()); org.junit.Assert.assertTrue(e2.isEmpty())
         org.junit.Assert.assertEquals(fromFields, fromText)

@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
  * Redroid 전용 입력기. 글은 폰·PC 키보드에서 오고(중계기 → [ImeLink]),
  * 이 입력기는 그것을 지금 입력칸에 넣기만 한다.
  *
- * 화면: 아래에 얇은 띠 하나(약 24dp, "폰 키보드로 입력하는 중"). 창이 없는(높이 0) 입력기는 시스템이 "보이지 않음" 으로 보아
+ * 화면: 아래에 얇은 띠 하나(24dp, R.string.ime_strip). 창이 없는(높이 0) 입력기는 시스템이 "보이지 않음" 으로 보아
  * Unity 앱의 입력 다이얼로그가 1.6초 뒤 닫혔다(logcat: SHOW_STATE_ALWAYS_VISIBLE → onCancelled PHASE_SERVER_WAIT_IME).
  * 띠는 보이는 키보드로 인정받을 만큼만 있고, 띠 밖 터치는 앱으로 간다(touchable = 띠).
  *

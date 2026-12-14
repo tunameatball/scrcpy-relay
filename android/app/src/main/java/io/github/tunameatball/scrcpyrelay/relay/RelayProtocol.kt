@@ -5,7 +5,7 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 
-/** protocol/PROTOCOL.md 의 바이트 꼴(앱 쪽). 중계기 relay/proto.go 와 같아야 한다 — RelayProtocolTest 가 protocol/vectors.json 으로 본다. */
+/** protocol/PROTOCOL.md 의 바이트 꼴(앱 쪽). 중계기 relay/internal/proto/proto.go 와 같아야 한다 — RelayProtocolTest 가 protocol/vectors.json 으로 본다. */
 object RelayProtocol {
     const val VERSION = 1
     const val PORT = 27200
@@ -34,7 +34,7 @@ object RelayProtocol {
     const val U_PING = 0x24
     const val U_PONG = 0x25
     const val U_HELLO_ACK = 0x26
-    /** 큰 소리 프레임(raw PCM)의 조각 + RS 패리티. AAC 는 그대로 [U_AUDIO]. */
+    /** 큰 소리 프레임(raw PCM)의 조각 + RS 패리티. 압축 소리(FLAC·Opus)는 그대로 [U_AUDIO]. */
     const val U_AUDIO_PIECE = 0x27
 
     const val FLAG_KEY = 1

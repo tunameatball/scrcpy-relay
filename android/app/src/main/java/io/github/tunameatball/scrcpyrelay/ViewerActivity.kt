@@ -40,7 +40,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
     private lateinit var overlay: ViewerOverlay
     /** 키보드 입력칸(1.0.0). */
     private lateinit var keyboard: io.github.tunameatball.scrcpyrelay.input.KeyboardDock
-    /** 영상 위 터치 → Redroid, 세 손가락 더블탭 → 메뉴(0.3.2 에서 TouchRouter 로 나눔). */
+    /** 영상 위 터치 → Redroid, 세 손가락 더블탭 → 메뉴([TouchRouter]). */
     private val touch by lazy {
         TouchRouter(
             videoSize = { frame.videoWidth to frame.videoHeight },
@@ -56,7 +56,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
     private var lastStatFrames = 0L
     private var lastStatBytes = 0L
 
-    /** 이 기기의 scid 접두(ANDROID_ID 에서). 연결 때 이 접두의 서버만 정리한다. */
+    /** 이 기기의 접두(ANDROID_ID 에서). 중계기가 같은 접두의 옛 시청자를 닫고, 로그 폴더 이름에 쓴다. */
     private val devicePrefix: Int by lazy { RedroidApp.devicePrefix(this) }
 
     /** 메뉴의 연결 방식(TCP/UDP). 고른 방식부터 다시 연결한다. */
@@ -83,14 +83,14 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         overlay.setFpsSelected(fps)
         AppLog.i("Config", "fps_setting_changed to=$fps")
         // 서버 max_fps 는 실행 인자라, 바꾸려면 다시 연결한다. 공유 서버라 다른 시청자에게도 걸린다(0.6.0).
-        ctrl.restartForSetting("화질 설정 변경(max_fps=$fps)", getString(R.string.fps_changing), shared = true)
+        ctrl.restartForSetting("프레임 수 설정 변경(max_fps=$fps)", getString(R.string.fps_changing), shared = true)
     }
 
-    /** 메뉴 "로그 전송"(0.1.20 까지 "지금 이상함"): 표시를 남기고(로그·서버 marks.log) 곧바로 올리기를 한 번 한다. */
+    /** 메뉴 "로그 전송": 표시를 남기고(로그·서버 marks.log) 곧바로 올리기를 한 번 한다. */
     private fun markNow() {
         // 진단 로그 보내기가 꺼져 있으면 메뉴에 없다(설정에서 켠다). 중계기에 아무것도 보내지 않는다.
         if (!LogSync.isEnabled(this)) return
-        // 10초 안에 다시 누르면 무시한다(0.1.18: 실기기에서 1초 사이 두 번 잘못 눌렸다).
+        // 10초 안에 다시 누르면 무시한다(두 번 눌림 막기).
         val nowMs = android.os.SystemClock.elapsedRealtime()
         if (lastMarkAt > 0 && nowMs - lastMarkAt < MARK_REPEAT_MS) {
             AppLog.i("Mark", "ignored_repeat since_ms=${nowMs - lastMarkAt}")
@@ -113,8 +113,8 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
      * 사용자가 끊으려 할 때(뒤로·연결 끊기). 진단 로그 보내기가 꺼져 있으면(기본) 바로 닫는다.
      * 켜져 있으면 바로 끊지 않고 "로그 전송 중… N/M KB" 와 [그냥 끊기] 를 보이고, 올리기가 끝나면 저절로 끊는다.
      *
-     * 끊는 순서(0.1.15): 영상·조작을 멈춘다 → 연결 고리가 Session end·Session summary 를 남긴다 → 그 줄까지 담아 올린다 →
-     * adb 를 닫는다(onStop). 끝 줄이 다음 연결이 아니라 이번에 서버에 닿게.
+     * 끊는 순서: 영상·조작을 멈춘다 → 연결 고리가 Session end·Session summary 를 남긴다 → 그 줄까지 담아 올린다 →
+     * 세션을 닫는다(onStop). 끝 줄이 다음 연결이 아니라 이번에 중계기에 닿게.
      */
     private fun requestDisconnect() {
         if (ctrl.disconnectRequested) return
@@ -323,14 +323,13 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         }
     }
 
-    /** 입력칸의 글·키 → 조작 메시지. 입력 통계는 키로 센다. */
-    /**
-     * 키보드 칸이 내보낸 것. 원격 입력기가 붙어 있으면 글은 COMMIT, 키는 DELETE·ACTION·KEY 로(IME_EDIT, 조작 연결 차례 그대로).
-     * 아니면(또는 보내다 끊기면) 예전 길: INJECT_TEXT·SET_CLIPBOARD·키코드.
-     */
     /** 키보드 칸의 마지막 키 누름이 원격 입력기로 갔나(조작 스레드만). */
     private var keyDownViaIme = false
 
+    /**
+     * 키보드 칸이 내보낸 것. 원격 입력기가 붙어 있으면 글은 COMMIT, 키는 DELETE·ACTION·KEY 로(IME_EDIT, 조작 연결 차례 그대로).
+     * 아니면(또는 보내다 끊기면) INJECT_TEXT·SET_CLIPBOARD·키코드.
+     */
     private fun sendKeyboard(o: io.github.tunameatball.scrcpyrelay.input.SendQueue.Out) = ctrl.sendControl { w ->
         // 조작 스레드에서(CTRL 과 같은 차례, 화면 스레드에서 소켓을 쓰지 않는다).
         val ime = io.github.tunameatball.scrcpyrelay.relay.ImeRemote
@@ -374,7 +373,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
 
     /**
      * 키보드가 떠 있으면 입력칸을 그 위에 둔다. 세로는 영상을 입력칸 위 남은 자리로 줄이고, 가로는 영상을 원래 크기로 두고 칸 위로
-     * 밀어 올린다(가로 키보드는 화면 절반 넘게 차지해 줄이면 화면을 볼 수 없다 — 1.0.5 부터 덮지 않고 민다). 닫히면 처음대로.
+     * 밀어 올린다(가로 키보드는 화면 절반 넘게 차지해 줄이면 화면을 볼 수 없다). 닫히면 처음대로.
      */
     private fun fitVideoToKeyboard() {
         val open = keyboard.isOpen
@@ -533,7 +532,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         // 홈·최근 앱으로 백그라운드로 갈 때(끊기 버튼·뒤로가 아닐 때): 대기 화면 없이 스냅숏을 올려 본다(실패하면 로그만).
         if (!isFinishing && ctrl.everConnected) LogSync.requestSync("background")
         LogSync.onDisconnected()
-        // 백그라운드로 가면 끊는다. 소켓이 닫히면 서버가 스스로 끝난다.
+        // 백그라운드로 가면 끊는다. 소켓이 닫히면 중계기가 이 시청자를 뗀다(공유 서버는 중계기가 관리).
         ctrl.stop("화면을 벗어남(onStop)")
         super.onStop()
     }
@@ -616,7 +615,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        // Surface 가 사라지기 전에 디코더를 먼저 멈추고 놓는다(동기). 안 그러면 실기기(퀄컴 c2.qti)에서 codec_error_out error_neg_19,
+        // Surface 가 사라지기 전에 디코더를 먼저 멈추고 놓는다(동기). 안 그러면 퀄컴 디코더(c2.qti) 기기에서 codec_error_out error_neg_19,
         // "rendering to non-initialized(obsolete) surface", BufferQueueProducer E 줄들이 났다.
         val ms = ctrl.onSurfaceDestroyed()
         AppLog.i("Life", "surface_destroyed decoder_shutdown_ms=$ms")
@@ -642,8 +641,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         private const val KEY_HINT_COUNT = "hint_count"
         private const val HINT_TIMES = 3
         const val EXTRA_HOST = "host"
-        const val EXTRA_PORT = "port"
-        /** 중계기 주소(0.2.1). 빈 글이면 중계기를 쓰지 않는다(바로 tcp-adb). 없으면(옛 호출) 서버 주소의 27200. */
+        /** 중계기 주소·포트. 비었거나 포트가 틀리면 [EXTRA_HOST](없으면 기본 주소)의 27200. */
         const val EXTRA_RELAY_HOST = "relay_host"
         const val EXTRA_RELAY_PORT = "relay_port"
         /** 첫 화면에서 [연결] 을 누른 elapsedRealtime·닿는지 확인에 든 ms(0.2.2 Connect done total_ms). */
@@ -657,7 +655,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         /** 시험용 지연 옵션(LatencyOpts.parseDebug 꼴). 다시 연결한다. */
         const val EXTRA_DEBUG_LATENCY = "debug_latency"
         private const val TAG = "RV.Viewer"
-        /** `adb logcat -s RedroidStats` 로 5초마다 진단을 뽑는다. */
+        /** `adb logcat -s RV.RedroidStats` 로 5초마다 진단을 뽑는다. */
         const val STATS_TAG = SessionController.STATS_TAG
         const val MARK_REPEAT_MS = 10_000L
         /** 첫 화면 없이 닫힌 보기의 로그 올리기를 이만큼 미룬다: 연결 고리가 Session end·summary 를 마저 쓰게. */
@@ -666,12 +664,12 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         /** 키보드 첫 안내를 보였나(한 번만). */
         private const val KEY_KEYBOARD_HINT = "keyboard_hint_shown"
         private const val KEY_KEYBOARD_AUTO_HINT = "keyboard_auto_hint_shown"
-        /** 소리 켜기(0.1.22, 기본 켬). 연결 화면 고급 설정과 영상 메뉴가 같이 쓴다. */
+        /** 소리 켜기(기본 켬). 설정 화면과 보기 화면 시트가 같이 쓴다. */
         const val KEY_AUDIO = "audio_on"
-        /** 소리 압축: raw·flac·opus(0.6.4 부터 기본 opus). 설정 화면이 바꾸고 다음 연결부터 쓴다. */
+        /** 소리 압축: raw·flac·opus(기본 opus). 설정 화면이 바꾸고 다음 연결부터 쓴다. */
         const val KEY_AUDIO_CODEC = "audio_codec"
 
-        /** 이 기기가 받을 소리 코덱(raw·flac·opus). 없거나 모르는 값(0.5.x 의 aac 포함)은 기본 Opus([io.github.tunameatball.scrcpyrelay.audio.AudioCodecDefault]). */
+        /** 이 기기가 받을 소리 코덱(raw·flac·opus). 없거나 모르는 값은 기본 Opus([io.github.tunameatball.scrcpyrelay.audio.AudioCodecDefault]). */
         fun audioCodecPref(p: android.content.SharedPreferences): String =
             io.github.tunameatball.scrcpyrelay.audio.AudioCodecDefault.normalize(p.getString(KEY_AUDIO_CODEC, null))
     }

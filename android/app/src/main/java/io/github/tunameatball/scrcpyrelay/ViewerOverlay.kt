@@ -19,7 +19,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 
 /**
- * 영상 위에 뜨는 것들: 연결 상태 알약, 가운데 메뉴, 정보 칩. 원격 화면 위에 잠깐 뜨는 도구라 조용하게 —
+ * 영상 위에 뜨는 것들: 연결 상태 알약, 아래 빠른 막대·오른쪽 설정 시트, 정보 칩. 원격 화면 위에 잠깐 뜨는 도구라 조용하게 —
  * 어두운 반투명, 강조색은 쓰지 않고, 연결 끊기만 붉게 구분한다.
  */
 class ViewerOverlay(private val context: Context, private val actions: Actions) : FrameLayout(context) {
@@ -305,7 +305,7 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
         sheet.showIme()
         io.github.tunameatball.scrcpyrelay.relay.ImeRemote.onChange = { post { sheet.showIme() } }
         val avail = (if (scrim.width > 0) scrim.width else resources.displayMetrics.widthPixels) - scrim.paddingLeft - scrim.paddingRight
-        // 세로 보기(1.0.0 부터 영상 방향을 따른다)에서는 42% 가 약 165dp 라 줄이 깨졌다: 적어도 320dp(창이 더 좁으면 창 폭).
+        // 세로 보기(영상 방향을 따른다)에서는 42% 가 약 165dp 라 줄이 깨진다: 적어도 320dp(창이 더 좁으면 창 폭).
         sheetView.layoutParams = (sheetView.layoutParams as LayoutParams).apply { width = minOf(dp(400), maxOf((avail * 0.42f).toInt(), minOf(dp(320), avail))) }
         barView.visibility = GONE
         sheetView.visibility = VISIBLE

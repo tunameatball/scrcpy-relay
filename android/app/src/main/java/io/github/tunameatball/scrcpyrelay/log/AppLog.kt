@@ -10,8 +10,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * 앱 로그 파일(filesDir/logs/: active.log + 닫힌 조각 seg-<seq>-<시각>.log 최대 4개, 조각 5MB). 연결되면 LogSync 가 Redroid 에 자동으로 올리고
- * 서버 쪽에서 읽는다.
+ * 앱 로그 파일(filesDir/logs/: active.log + 닫힌 조각 seg-<seq>-<시각>.log 최대 4개, 조각 5MB). "진단 로그를 중계기로 보내기"(기본 끔)를
+ * 켜면 연결 중 LogSync 가 중계기를 거쳐 Redroid 에 올린다.
  * 한 줄 = `ISO 시각(ms) 태그 key=value …`. 쓰기는 백그라운드 스레드 하나에서만 한다(메인·디코드 스레드를 막지 않는다). 줄마다 flush.
  * 터치 좌표·입력 내용·SSID/BSSID·IP·위치는 남기지 않는다. IP 는 쓰기 직전에 [LogRedact] 로 한 번 더 가린다(서버 주소·1.1.1.1 만 남긴다).
  */
@@ -34,8 +34,6 @@ object AppLog {
             }
         }
         val dir = File(context.filesDir, "logs")
-        // 0.1.8 개발판의 viewer-N.log 는 쓰지 않는다.
-        dir.listFiles()?.filter { it.name.matches(Regex("""viewer-\d\.log""")) }?.forEach { it.delete() }
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         val app = "${info.versionName} code=${info.longVersionCode}"
         log = SegmentLog(dir).apply {
@@ -99,8 +97,8 @@ object AppLog {
     }
 
     /**
-     * logcat 에 쓰는 이 앱 태그의 머리(0.1.16). LogcatTap 이 이 머리로 시작하는 줄을 통째로 뺀다 — 전엔 태그 목록에 없는
-     * Connect 등의 예외 스택이 `Logcat line=` 으로 30줄씩 되돌아 들어왔다. 앱 로그 파일의 태그는 그대로(머리 없음).
+     * logcat 에 쓰는 이 앱 태그의 머리(0.1.16). LogcatTap 이 이 머리로 시작하는 줄을 통째로 뺀다: 우리 줄(예외 스택 포함)이
+     * `Logcat line=` 으로 되돌아 들어오지 않게. 앱 로그 파일의 태그에는 머리가 없다.
      */
     const val LOGCAT_PREFIX = "RV."
 
@@ -134,7 +132,7 @@ object AppLog {
         executor.execute { quietly { l.append(LogRedact.redact(line, keepHosts)) } }
     }
 
-    /** IP 가리기에서 남길 주소: 사용자가 넣은 서버 주소(연결 화면이 바꾼다)와 빌드 때 정한 FALLBACK_IP. */
+    /** IP 가리기에서 남길 주소: 사용자가 넣은 서버 주소(설정 화면이 바꾼다)와 빌드 때 정한 FALLBACK_IP. */
     @Volatile var keepHosts: Set<String> = setOfNotNull(io.github.tunameatball.scrcpyrelay.connect.Endpoints.FALLBACK_IP.ifEmpty { null })
 
     fun setServerHost(host: String) {

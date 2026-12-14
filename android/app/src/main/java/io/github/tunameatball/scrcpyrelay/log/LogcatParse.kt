@@ -10,7 +10,6 @@ object LogcatParse {
 
     /**
      * 우리 앱이 logcat 에 쓰는 줄인가. 모든 우리 태그는 [AppLog.LOGCAT_PREFIX] 로 시작한다(AppLog·android.util.Log 직접 호출 둘 다).
-     * 태그를 하나하나 적던 0.1.15 까지는 빠진 태그가 되돌아 들어왔다.
      */
     fun isOwn(line: String): Boolean = parse(line)?.let { it.tag.startsWith(AppLog.LOGCAT_PREFIX) } ?: false
 }

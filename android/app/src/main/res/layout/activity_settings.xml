@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 설정 화면(0.4.0): 처음 한 번 정하는 것(연결 주소·내장 VPN·앱·정보)을 첫 화면에서 옮겼다. 칸 id 는 첫 화면과 같아
-     EndpointsSection·TunnelSection·AdvancedSection 이 그대로 붙는다. 표준 설정 목록 모양, 8dp 간격. -->
+<!-- 설정 화면: 연결 주소·VPN·Redroid 키보드·앱·정보. EndpointsSection·TunnelSection·AdvancedSection 이 칸 id 로 붙는다.
+     표준 설정 목록 모양, 8dp 간격. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/settings_root"
     android:layout_width="match_parent"
@@ -47,9 +47,9 @@
             android:paddingEnd="16dp"
             android:paddingBottom="32dp">
 
-        <!-- 연결할 곳(0.2.1): 서버(adb)와 중계기 각각 [주소 | 포트]. 네 칸 모두 기본값을 채워 둔다.
-             칸 아래 한 줄(오류·중계기 상태)은 늘 자리를 차지한다(INVISIBLE) — 무엇이 보여도 [연결] 이 움직이지 않게(0.1.21 placeColumn). -->
-        <!-- 머리 줄 "연결 주소": [기본값으로] 는 두 줄(서버·중계기) 모두를 되돌린다는 것이 보이게 여기에 둔다. -->
+        <!-- 연결 주소: 중계기 "호스트:포트" 한 칸. 칸 아래 한 줄(오류·중계기 상태)은 늘 자리를 차지한다(INVISIBLE):
+             무엇이 보여도 아래 칸이 움직이지 않게. -->
+        <!-- 머리 줄 "연결 주소" 와 [기본값으로]. -->
         <LinearLayout
             android:tag="section"
             android:layout_width="match_parent"
@@ -389,7 +389,7 @@
             android:textColor="@color/text"
             android:textSize="15sp" />
 
-        <!-- 소리 압축(0.6.0): 무압축(기본)·FLAC·Opus, 이 기기만. 중계기가 시청자마다 바꿔 보낸다 -->
+        <!-- 소리 압축: 무압축·FLAC·Opus(기본), 이 기기만. 중계기가 시청자마다 바꿔 보낸다 -->
         <TextView
             android:id="@+id/audio_codec_label"
             android:layout_width="match_parent"

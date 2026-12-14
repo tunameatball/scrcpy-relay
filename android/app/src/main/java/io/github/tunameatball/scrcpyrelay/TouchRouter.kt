@@ -6,7 +6,7 @@ import android.view.SurfaceView
 import io.github.tunameatball.scrcpyrelay.scrcpy.ControlWriter
 
 /**
- * 영상 위 터치 길(0.3.2 에서 ViewerActivity 에서 나눔, 코드는 그대로): 손가락을 영상 좌표로 바꿔 Redroid 로 보내고,
+ * 영상 위 터치 길: 손가락을 영상 좌표로 바꿔 Redroid 로 보내고,
  * 세 손가락 더블탭이면 메뉴를 연다. 손가락이 셋 이상 닿은 터치는 끝날 때까지 보내지 않고, 셋째가 닿기 전에 보낸 손가락은
  * CANCEL·UP 으로 거둔다. 좌표는 로그에 남기지 않는다.
  */

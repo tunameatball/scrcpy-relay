@@ -26,7 +26,7 @@ import io.github.tunameatball.scrcpyrelay.R
 import io.github.tunameatball.scrcpyrelay.log.AppLog
 
 /**
- * 보기 화면 아래 키보드 입력칸(1.0.0). 빠른 막대 [키보드] 로 열면 폰 키보드(삼성 키보드 등)가 뜨고, 친 글을 바로 Redroid 로 보낸다.
+ * 보기 화면 아래 키보드 입력칸(1.0.0). 빠른 막대 [키보드] 로 열면 폰 키보드가 뜨고, 친 글을 바로 Redroid 로 보낸다.
  *
  * 입력칸은 잠깐 머무는 자리다: 키보드가 확정한 글(commitText)은 보내고 칸에서 지운다. 조합 중인 글(한글 음절 등)은 칸에 보이고
  * 확정되면 보낸다. 칸이 비었을 때 지우기·Enter·방향키·Tab 등은 키코드로 보낸다(지우기는 Redroid 입력칸의 글을 지운다).

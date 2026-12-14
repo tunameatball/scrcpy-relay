@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
 
-/** protocol/constants.json(규약 상수의 원본)과 앱 상수가 같은지 본다. 중계기(constants_test.go)·웹(constants.test.ts)도 같은 파일을 본다. */
+/** protocol/constants.json(규약 상수의 원본)과 앱 상수가 같은지 본다. 중계기(constants_test.go)·웹(web/test/protocol.test.ts)도 같은 파일을 본다. */
 class ProtocolConstantsTest {
     private val c = JSONObject(File("../../protocol/constants.json").readText())
 

@@ -8,7 +8,7 @@ import io.github.tunameatball.scrcpyrelay.log.AppLog
 import io.github.tunameatball.scrcpyrelay.relay.RelayStatus
 
 /**
- * 설정 화면 중계기 상태 한 줄(점·글·↻)의 그리기(0.6.5 에서 EndpointsSection 에서 나눔). 언제 확인하는지는 EndpointsSection 이 정한다.
+ * 설정 화면 중계기 상태 한 줄(점·글·↻)의 그리기. 언제 확인하는지는 EndpointsSection 이 정한다.
  * 글이 바뀔 때만 바꿔 라이브 영역이 같은 값을 15초마다 다시 읽지 않게 한다.
  */
 class RelayStatusRow(private val a: ComponentActivity) {

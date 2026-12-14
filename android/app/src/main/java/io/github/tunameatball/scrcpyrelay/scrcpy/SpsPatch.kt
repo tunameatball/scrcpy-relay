@@ -3,12 +3,12 @@ package io.github.tunameatball.scrcpyrelay.scrcpy
 /**
  * H.264 SPS 고치기(0.1.25, Moonlight 방식): VUI 의 bitstream_restriction 에 max_num_reorder_frames=0,
  * max_dec_frame_buffering=max_num_ref_frames 를 넣는다. 이 값이 없으면 디코더는 레벨 최대(수 프레임)만큼 출력을 쌓아 두고
- * 순서를 맞추느라 늦게 낸다(실기기 c2.qti 출력 지연 p95 53~90ms). Redroid 인코더는 B 프레임을 쓰지 않아 순서 바꿈이 없다.
+ * 순서를 맞추느라 늦게 낸다(퀄컴 디코더 c2.qti 기기의 출력 지연 p95 53~90ms). Redroid 인코더는 B 프레임을 쓰지 않아 순서 바꿈이 없다.
  *
  * SPS 를 처음부터 읽으며 같은 비트를 그대로 옮겨 쓰고, VUI 의 끝(bitstream_restriction)만 바꾼다. VUI 가 없으면 새로 붙인다.
  * 에뮬레이션 방지 바이트(00 00 03)는 읽을 때 빼고 쓸 때 다시 넣는다. 모르는 꼴이면 예외를 던진다(부르는 쪽이 원래 SPS 를 쓴다).
  *
- * 0.1.25 부터 기본 꺼짐(sps_patch=off): Redroid 인코더 SPS 가 이미 reorder=0·max_dec_frame_buffering=1 이다. 인코더가 바뀌면
+ * 기본 꺼짐(sps_patch=off): Redroid 인코더 SPS 가 이미 reorder=0·max_dec_frame_buffering=1 이다. 인코더가 바뀌면
  * 다시 켜 볼 수 있게 남겨 둔다(시험 옵션 sps=on).
  */
 object SpsPatch {

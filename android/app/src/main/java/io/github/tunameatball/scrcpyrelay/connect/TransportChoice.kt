@@ -15,8 +15,8 @@ import android.widget.TextView
 import io.github.tunameatball.scrcpyrelay.scrcpy.Transport
 
 /**
- * 사용자가 고르는 연결 방식(0.2.0): TCP 또는 UDP(0.4.0 부터 기본 UDP). 첫 화면과 보기 화면 메뉴가 같은 값(prefs "transport")을 쓴다.
- * TCP 를 고르면 중계기 TCP(tcp-relay)부터, UDP 면 udp 부터 시도하고, 안 되면 tcp-relay → tcp-adb 로 내려간다(ViewerActivity).
+ * 사용자가 고르는 연결 방식(0.2.0): TCP 또는 UDP(기본 UDP). 첫 화면과 보기 화면 메뉴가 같은 값(prefs "transport")을 쓴다.
+ * TCP 를 고르면 중계기 TCP(tcp-relay)부터, UDP 면 udp 부터 시도한다. UDP 가 안 되면 tcp-relay 로 내려간다(TransportSelector). tcp-relay 가 끝이다.
  */
 object TransportPref {
     const val KEY = "transport"
@@ -28,7 +28,7 @@ object TransportPref {
     fun get(c: Context): String = resolve(prefs(c).getString(KEY, null))
 
     /**
-     * 저장값 → 연결 방식. 0.4.0 부터 기본은 UDP. 사용자가 고른 값(TCP 포함)이 있으면 그대로 둔다.
+     * 저장값 → 연결 방식. 기본은 UDP. 사용자가 고른 값(TCP 포함)이 있으면 그대로 둔다.
      */
     fun resolve(stored: String?): String = when (stored) {
         TCP -> TCP

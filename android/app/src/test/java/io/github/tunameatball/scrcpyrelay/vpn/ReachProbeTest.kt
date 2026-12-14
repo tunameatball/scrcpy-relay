@@ -10,7 +10,7 @@ class ReachProbeTest {
     private fun probe() = ReachProbe(now = { clock }, sleep = { clock += it })
 
     @Test fun succeedsAfterDroppedFirstTries() {
-        // 처음 두 번은 300ms 시간 초과, 세 번째는 20ms 만에 붙는다: 0.3.1 의 1초 시도면 3초, 이제 약 0.9초.
+        // 처음 두 번은 300ms 시간 초과, 세 번째는 20ms 만에 붙는다: 약 0.9초.
         var n = 0
         val tries = mutableListOf<String>()
         val r = probe().run(8_000, { false }, connect = { t -> n++; if (n < 3) { clock += t; "SocketTimeoutException" } else { clock += 20; null } },

@@ -8,7 +8,7 @@ import io.github.tunameatball.scrcpyrelay.log.AppLog
 import io.github.tunameatball.scrcpyrelay.log.VpnWatch
 
 /**
- * 내장 설정이 있을 때 서버에 닿게 하는 길(0.3.0, 1.0.2 부터 VPN 을 켜는 유일한 길). [TunnelRoute] 로 정한다:
+ * 내장 설정이 있을 때 서버에 닿게 하는 길(0.3.0, VPN 을 켜는 유일한 길). [TunnelRoute] 로 정한다:
  * 닿으면 그대로(이미 켠 시스템 VPN 이면 external, VPN 없이 닿으면 direct), 다른 VPN 이 켜져 있는데 안 닿으면 바꿀지 묻게,
  * VPN 이 없으면 내장 터널을 켠다(동의가 없으면 묻게). 앱이 켠 것이 분명하니 누가 켰나 판단이 없다.
  */

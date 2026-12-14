@@ -16,7 +16,7 @@ import io.github.tunameatball.scrcpyrelay.log.AppLog
 import io.github.tunameatball.scrcpyrelay.relay.RelayStatus
 
 /**
- * 첫 화면 상태 한 덩어리(0.4.0, 0.6.0 부터 중계기 주소·상태·VPN 세 줄 — 앱은 늘 중계기로 붙는다). 문제가 있을 때만 색과 할 일 한 줄(결과와 영향).
+ * 첫 화면 상태 한 덩어리(0.4.0): 중계기 주소·상태·VPN 세 줄(앱은 늘 중계기로 붙는다). 문제가 있을 때만 색과 할 일 한 줄(결과와 영향).
  * 중계기는 보일 때 바로, 15초마다, 네트워크가 바뀌면([recheck]) 본다(한 번에 하나). 카드 전체를 누르면 설정 화면.
  * 주소를 고치는 것은 설정 화면(EndpointsSection)이 한다. 여기는 저장된 주소만 읽는다.
  */
@@ -76,7 +76,7 @@ class HomeStatus(
             io.github.tunameatball.scrcpyrelay.log.VpnWatch.isUp(a) -> R.string.home_vpn_other_on
             io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.isOn(a) -> R.string.home_vpn_embedded_off
             io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelStore.has(a) -> R.string.home_vpn_off
-            else -> R.string.home_vpn_wg_app
+            else -> R.string.home_vpn_no_config
         })
     }
 
@@ -121,7 +121,7 @@ class HomeStatus(
     }
 
     companion object {
-        /** 문제일 때 할 일 한 줄(결과와 영향). 문제가 아니면 null. 0.6.0 부터 중계기가 안 되면 연결할 길이 없다. */
+        /** 문제일 때 할 일 한 줄(결과와 영향). 문제가 아니면 null. 중계기가 안 되면 연결할 길이 없다. */
         fun actionFor(state: RelayStatus.State): Int? = when (state) {
             RelayStatus.State.NO_RESPONSE, RelayStatus.State.REFUSED, RelayStatus.State.VERSION -> R.string.home_action_relay_down
             RelayStatus.State.ADB_DOWN -> R.string.home_action_adb_down

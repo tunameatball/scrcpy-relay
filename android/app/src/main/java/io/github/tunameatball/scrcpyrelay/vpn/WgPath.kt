@@ -1,7 +1,7 @@
 package io.github.tunameatball.scrcpyrelay.vpn
 
 /**
- * 서버에 닿는지 보기와 그 결과 꼴(0.1.24, 1.0.2 부터 닿는지만). VPN 을 켜는 길은 내장 터널([io.github.tunameatball.scrcpyrelay.vpn.tunnel.EmbeddedPath])
+ * 서버에 닿는지 보기와 그 결과 꼴(0.1.24). VPN 을 켜는 길은 내장 터널([io.github.tunameatball.scrcpyrelay.vpn.tunnel.EmbeddedPath])
  * 하나이고, 여기 [ensure] 는 VPN 자동 켜기가 꺼져 있을 때([VpnPath]) 켜지 않고 닿는지만 본다. 화면 일(동의 묻기, 안내)은
  * 부르는 쪽이 [Result] 를 보고 한다. 안드로이드와 떨어져 있어 [Port] 를 가짜로 바꿔 단위 시험으로 순서를 본다.
  *
@@ -139,8 +139,8 @@ object Warmup {
 
 /**
  * 연결 거절(ECONNREFUSED)을 "길은 닿음" 으로 볼지(0.6.1). 거절은 누군가 답했다는 뜻이지만 그게 우리 서버인지는 VPN 이 켜져 있을 때만
- * 믿는다. VPN 이 켜져 있으면 중계기만 내려간 것(0.6.0: 다시 연결이 VPN 을 켜려 8초를 기다리던 것)이라 닿음으로,
- * 꺼져 있으면 지금 망(사내 Wi-Fi 의 10.x·방화벽 등)이 답한 것이라 안 닿음으로 보고 터널을 켠다(0.6.0 은 여기서 터널을 켜지 않았다).
+ * 믿는다. VPN 이 켜져 있으면 중계기만 내려간 것이라 닿음으로(다시 연결이 VPN 을 켜려고 기다리지 않게),
+ * 꺼져 있으면 지금 망(일부 회사·공용 Wi-Fi 의 사설 주소·방화벽 등)이 답한 것이라 안 닿음으로 보고 터널을 켠다.
  */
 object ReachRule {
     fun isRefused(t: Throwable): Boolean =

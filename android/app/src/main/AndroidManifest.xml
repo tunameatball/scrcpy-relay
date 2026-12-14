@@ -2,11 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- 로그용 네트워크 상태(일반 권한). SSID/BSSID·위치는 쓰지 않는다. -->
+    <!-- 네트워크 상태(일반 권한): VPN 감시·망 바뀜·로그. SSID/BSSID·위치는 쓰지 않는다. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
-    <!-- 내장 VPN 설정 QR 찍기(0.3.0). 위험 권한 원칙의 예외: [QR로 찍기]를 누를 때만 묻고, 인식은 기기 안(zxing)에서만 한다. -->
+    <!-- WireGuard 설정 QR 찍기: [QR로 찍기]를 누를 때만 묻고, 인식은 기기 안(zxing)에서만 한다. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
@@ -32,11 +31,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- 내장 VPN 설정 고치기(0.3.0). 키가 보이는 동안만 FLAG_SECURE. -->
+        <!-- WireGuard 설정 QR 찍기: 미리보기에 키가 보여 늘 FLAG_SECURE. -->
         <activity
             android:name=".vpn.tunnel.QrScanActivity"
             android:exported="false"
             android:theme="@style/Theme.Redroid.Viewer" />
+        <!-- 내장 VPN 설정 고치기. 키가 보이는 동안만 FLAG_SECURE. -->
         <activity
             android:name=".vpn.tunnel.TunnelEditActivity"
             android:exported="false"

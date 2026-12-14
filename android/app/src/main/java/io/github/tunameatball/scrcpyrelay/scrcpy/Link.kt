@@ -25,7 +25,7 @@ class StepLog(private val log: (String) -> Unit, private val now: () -> Long) {
 enum class Transport(val label: String) {
     UDP("udp"), TCP_RELAY("tcp-relay");
 
-    /** 이 방식이 안 될 때 내려갈 다음 방식. 0.6.0 부터 직접 연결(tcp-adb)이 없어 tcp-relay 가 끝이다. */
+    /** 이 방식이 안 될 때 내려갈 다음 방식. tcp-relay 가 끝이다. */
     fun fallback(): Transport? = when (this) { UDP -> TCP_RELAY; TCP_RELAY -> null }
 
     companion object {
@@ -45,7 +45,7 @@ interface AudioIn : PacketIn {
     fun drainForever()
 }
 
-/** 바이트 스트림(중계기 TCP)에서 scrcpy 패킷을 읽는다. tcp-adb 와 tcp-relay 가 같이 쓴다. */
+/** 중계기 TCP(tcp-relay)의 바이트 스트림에서 scrcpy 패킷을 읽는다. */
 class StreamIn(private val src: BufferedSource) : AudioIn {
     override fun read(): VideoPacket = VideoPacket.read(src)
     override fun readCodec(): Int = src.readInt()
@@ -53,7 +53,7 @@ class StreamIn(private val src: BufferedSource) : AudioIn {
 }
 
 /**
- * 영상·소리·조작이 오가는 길 하나: tcp-relay·udp(io.github.tunameatball.scrcpyrelay.relay.RelayLink). 0.6.0 부터 서버는 중계기가 띄우고 나눠 보낸다(protocol/PROTOCOL.md "공유 서버").
+ * 영상·소리·조작이 오가는 길 하나: tcp-relay·udp(io.github.tunameatball.scrcpyrelay.relay.RelayLink). 서버는 중계기가 띄우고 나눠 보낸다(protocol/PROTOCOL.md "공유 서버").
  */
 interface MediaLink : Closeable {
     val transport: Transport

@@ -14,8 +14,8 @@ import java.util.ArrayDeque
 class FrameStats(
     private val windowNs: Long = 5_000_000_000L,
     /**
-     * 기대하는 프레임 간격(설정 fps 에서). 이 2배를 넘는 src 간격을 센다(src_gap_n, 0.1.26 에서 server_drop 이름·1.5배를 바꿨다:
-     * 30fps 설정은 Redroid 60fps 를 솎아 33·50ms 간격이 늘 생겨 12분에 451 로 나왔다 — 서버가 버린 프레임이 아니다).
+     * 기대하는 프레임 간격(설정 fps 에서). 이 2배를 넘는 src 간격을 센다(src_gap_n. 1.5배면
+     * 30fps 설정에서 Redroid 60fps 를 솎아 생기는 33·50ms 간격까지 세게 된다 — 서버가 버린 프레임이 아니다).
      */
     @Volatile var frameIntervalMs: Double = 1000.0 / 60,
 ) {

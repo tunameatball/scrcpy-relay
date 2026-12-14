@@ -27,7 +27,7 @@ class MockUnityActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(FrameLayout(this).apply {
-            addView(TextView(this@MockUnityActivity).apply { text = "Unity 흉내(앱 화면)"; textSize = 20f; setPadding(40, 120, 40, 40) })
+            addView(TextView(this@MockUnityActivity).apply { text = "Mock Unity input (app screen)"; textSize = 20f; setPadding(40, 120, 40, 40) })
         })
     }
 
@@ -52,7 +52,7 @@ class MockUnityActivity : Activity() {
             inputType = 0x80001
             imeOptions = 0x2000006
             isSingleLine = true
-            hint = "채팅"
+            hint = "Chat"
             id = android.R.id.edit
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}

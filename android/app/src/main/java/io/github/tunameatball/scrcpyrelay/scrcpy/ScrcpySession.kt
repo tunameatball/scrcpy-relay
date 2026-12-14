@@ -7,7 +7,7 @@ import java.io.IOException
 
 /**
  * scrcpy v5.0.1 스트림 한 연결(규약은 scrcpy 서버 device/Streamer.java, 중계기 틀은 protocol/PROTOCOL.md). 모든 정수는 빅엔디언.
- * 0.6.0 부터 서버는 중계기가 하나만 띄워 나눠 보낸다(protocol/PROTOCOL.md "공유 서버·attach"). 앱은 adb 를 쓰지 않고
+ * 서버는 중계기가 하나만 띄워 나눠 보낸다(protocol/PROTOCOL.md "공유 서버·attach"). 앱은
  * 중계기에 attach 해 영상·소리·조작 길([MediaLink])만 연다(udp·tcp-relay).
  */
 class ScrcpySession private constructor(val link: MediaLink) : Closeable {

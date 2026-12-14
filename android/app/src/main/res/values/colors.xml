@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 강조색 하나: hsl(218, 85%, 46%) — ws-scrcpy 웹 카드와 맞춘다 -->
+    <!-- 강조색 하나: hsl(218, 85%, 46%) — 웹 클라이언트(web/)와 맞춘다 -->
     <color name="accent">#FF125BD9</color>
     <color name="accent_pressed">#FF0E49AE</color>
     <color name="on_accent">#FFFFFFFF</color>

@@ -14,16 +14,16 @@ import io.github.tunameatball.scrcpyrelay.stats.StallLimiter
 import java.nio.ByteOrder
 
 /**
- * 한 세션의 소리(0.1.22): 소리 소켓 → AAC MediaCodec → [AudioRegulator] → AudioTrack(LOW_LATENCY, USAGE_GAME, 48k 스테레오).
- * raw(0.5.1 시험)면 MediaCodec 없이 PCM 을 바로 [AudioRegulator] 로 넣는다. 지터 목표·맞추기는 같다.
+ * 한 세션의 소리(0.1.22): 소리 소켓 → MediaCodec(FLAC·Opus) → [AudioRegulator] → AudioTrack(LOW_LATENCY, USAGE_GAME, 48k 스테레오).
+ * raw 면 MediaCodec 없이 PCM 을 바로 [AudioRegulator] 로 넣는다. 지터 목표·맞추기는 같다.
  * 읽기·디코딩 스레드와 재생 스레드 둘, 모두 Bg 로 받는다. 무엇이 실패해도 영상 세션은 그대로 간다(`Audio disabled reason=…` 한 줄).
  * 영상을 소리에 맞춰 늦추지 않는다 — 맞추기는 소리 쪽에서만 한다.
  */
 class AudioPlayer(
-    /** 소리 입력(tcp-adb·tcp-relay 는 바이트 스트림, udp 는 중계기 패킷). 0.2.0 에서 BufferedSource 대신. */
+    /** 소리 입력(tcp-relay 는 바이트 스트림, udp 는 중계기 패킷). */
     private val source: io.github.tunameatball.scrcpyrelay.scrcpy.AudioIn,
     private val avSync: AvSync,
-    /** 지금 목표 버퍼(ms). Wi-Fi 60, 셀룰러 100. 재생 스레드가 자주 읽는다. */
+    /** 지금 목표 버퍼(ms). 시작은 Wi-Fi 50·셀룰러 70(TargetController.initialFor), 그 뒤 TargetController 가 옮긴다. 재생 스레드가 자주 읽는다. */
     private val targetMs: () -> Int,
     /** 폰 소리 상태 한 토막(Audio out 줄, track_gain 을 받아). */
     private val soundInfo: (trackGain: Float) -> String = { "-" },

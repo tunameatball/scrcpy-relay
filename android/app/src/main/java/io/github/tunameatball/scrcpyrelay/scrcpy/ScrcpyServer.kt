@@ -1,18 +1,14 @@
 package io.github.tunameatball.scrcpyrelay.scrcpy
 
 /**
- * scrcpy 서버(v5.0.1) 관련 값. 0.6.0 부터 서버는 중계기가 띄우고 끝낸다(protocol/PROTOCOL.md "공유 서버·attach").
- * 앱은 adb 를 쓰지 않고, 여기엔 기기 접두·로그용 16진 글과 소리 압축 이름만 남는다. 안드로이드 API 를 쓰지 않아 JVM 시험에서도 돈다.
+ * scrcpy 서버(v5.0.1) 관련 값. 서버는 중계기가 띄우고 끝낸다(protocol/PROTOCOL.md "공유 서버·attach").
+ * 여기엔 기기 접두와 로그용 16진 글만 있다. 안드로이드 API 를 쓰지 않아 JVM 시험에서도 돈다.
  */
 object ScrcpyServer {
     const val VERSION = "5.0.1"
 
-    /** 소리 압축(0.5.1): aac 기본, raw 는 무압축(중계기 HELLO attach 의 audioCodec 0·1). */
-    const val AUDIO_CODEC_AAC = "aac"
-    const val AUDIO_CODEC_RAW = "raw"
-
     private const val PREFIX_MASK = 0x7fff
-    /** 중계기 공유 서버가 쓰는 접두(scid 0x7fffXXXX). 기기 접두는 이 값을 내지 않는다 — 0.5.x 앱의 killOwn 이 공유 서버를 건드리지 않게. */
+    /** 중계기 공유 서버가 쓰는 접두(scid 0x7fffXXXX). 기기 접두는 이 값을 내지 않는다(중계기가 접두로 시청자를 가를 때 공유 서버와 섞이지 않게). */
     const val SHARED_PREFIX = 0x7fff
 
     /**

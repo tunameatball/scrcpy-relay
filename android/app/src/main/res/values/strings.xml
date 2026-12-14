@@ -29,7 +29,6 @@
     <string name="audio_codec_opus">Opus (default, less data)</string>
     <string name="audio_codec_help">Opus is the default and uses far less data. Uncompressed has the least delay but uses a lot of data; FLAC keeps the sound intact and saves a little data. Applies to this device only, from the next connection.</string>
     <string name="relay_section">Relay</string>
-    <string name="relay_host_name">Relay address</string>
     <string name="relay_addr_hint">host:port (e.g. relay.example.com:27200)</string>
     <string name="endpoints_reset">Reset to default</string>
     <string name="endpoints_reset_desc">Reset all connection addresses to default</string>
@@ -68,7 +67,7 @@
     <string name="upload_skip">Disconnect now</string>
     <!-- 내장 VPN(0.3.0) -->
     <string name="vpn_heading">VPN</string>
-    <!-- 1.0.2: 종류 표시(지금 지원하는 것은 WireGuard 하나). 화면 문구에 '내장' 을 쓰지 않는다. -->
+    <!-- VPN 종류(지원하는 것은 WireGuard 하나) -->
     <string name="vpn_kind">WireGuard</string>
     <!-- 1.0.2: Redroid 화면 키보드(AOSP) 켜기·끄기. 중계기가 지킨다(기본 꺼짐). -->
     <string name="ime_section">Redroid</string>
@@ -130,7 +129,7 @@
     <string name="vpn_cleared">VPN config deleted.</string>
     <string name="vpn_consent_title">Allow the VPN connection</string>
     <string name="vpn_consent_message">To reach the server, this app needs to turn on its own VPN. Tap [OK] in the next dialog.\nThis VPN is used only for this app\'s server traffic; other apps\' internet is unaffected.</string>
-    <string name="vpn_consent_denied">The VPN wasn\'t allowed, so the server can\'t be reached. Tap [Connect] to be asked again.\nIf the prompt doesn\'t appear, turn off another app\'s \'Always-on VPN\' in Settings › Connections › More connection settings › VPN.</string>
+    <string name="vpn_consent_denied">The VPN wasn\'t allowed, so the server can\'t be reached. Tap [Connect] to be asked again.\nIf the prompt doesn\'t appear, turn off another app\'s \'Always-on VPN\' in your phone\'s VPN settings.</string>
     <string name="vpn_switch_title">Another VPN is on and needs to be switched</string>
     <string name="vpn_switch_message">The server can\'t be reached through the VPN that\'s on. A phone can run only one VPN at a time, so turning on this app\'s VPN turns that one off.</string>
     <string name="vpn_switch_ok">Switch</string>
@@ -164,7 +163,8 @@
     <string name="vpn_new_keys_title">Generate a new key pair?</string>
     <string name="vpn_new_keys_message">If you save new keys, you must replace this device\'s public key on the WireGuard server. It won\'t connect until you do.</string>
     <string name="vpn_new_keys_done">New keys generated. After saving, replace this public key on the WireGuard server.</string>
-    <string name="vpn_allowed_all">0.0.0.0/0 means every address. Even so, this VPN is used only by this viewer app. To reach only servers inside the VPN, keep 10.0.0.0/24.</string>
+    <string name="vpn_allowed_all">0.0.0.0/0 means every address. Even so, this VPN is used only by this viewer app. To reach only servers inside the VPN, keep only your VPN\'s subnet (e.g. 10.0.0.0/24).</string>
+    <string name="vpn_allowed_hint">e.g. 10.0.0.0/24</string>
     <string name="vpn_text_help">Edit in wg-quick format. Key lines show as (hidden); leave them as they are to keep the current keys. Only changed values are applied.</string>
     <string name="vpn_save">Save</string>
     <string name="vpn_revert">Revert</string>
@@ -214,15 +214,15 @@
     <string name="settings_log_relay_off">The relay isn\'t accepting logs (LOG_UPLOAD off)</string>
     <string name="home_settings_desc">Settings</string>
     <string name="dot_filled">●</string>
-    <string name="home_label_server">Relay</string>
-    <string name="home_label_relay">Status</string>
+    <string name="home_label_relay_addr">Relay</string>
+    <string name="home_label_relay_status">Status</string>
     <string name="home_label_vpn">VPN</string>
     <string name="home_label_transport">Transport</string>
     <string name="home_vpn_embedded_on">WireGuard · on</string>
     <string name="home_vpn_embedded_off">WireGuard · on at app launch</string>
     <string name="home_vpn_off">Off</string>
     <string name="home_vpn_other_on">On · another app</string>
-    <string name="home_vpn_wg_app">Off · no config</string>
+    <string name="home_vpn_no_config">Off · no config</string>
     <string name="home_action_relay_down">The relay isn\'t responding · try connecting again in a moment</string>
     <!-- 보기 화면: 중계기가 연결을 거절하는 동안(다시 뜨는 중일 수 있다) 2초마다 다시 붙는다. -->
     <string name="relay_down_retrying">The relay isn\'t responding · reconnecting</string>
@@ -247,7 +247,7 @@
     <string name="sheet_info_overlay">Show stream info</string>
     <string name="sheet_send_log">Send logs</string>
 
-    <!-- 영어·한국어 화면 문구(코드에 있던 글을 옮김) -->
+    <!-- 연결 오류·보기 화면 문구 -->
     <string name="err_relay_down">The relay isn\'t responding.\nReconnecting in a moment.</string>
     <string name="err_unknown_host">Couldn\'t find the address.\nCheck the address.</string>
     <string name="err_unreachable">Can\'t reach the server.\nCheck that WireGuard is on.</string>

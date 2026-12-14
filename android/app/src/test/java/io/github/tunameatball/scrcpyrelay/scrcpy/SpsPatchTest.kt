@@ -114,7 +114,7 @@ class SpsPatchTest {
         for (t in listOf(1, 5, 6, 7, 8)) assertEquals(H264.split(pkt).any { it.type == t }, H264.hasType(pkt, t))
     }
 
-    /** 실제 Redroid SPS(OMX.redroid.h264.encoder, 1536x720, EncoderOptionsLiveTest). */
+    /** 실제 Redroid SPS(OMX.redroid.h264.encoder, 1536x720). */
     @Test fun realRedroidSps() {
         val hex = "674d4c20965403002dd80880000003008000001e47840215"
         val nal = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }

@@ -25,8 +25,8 @@ object Wire {
     const val MAX_FRAME = 1 shl 20
 
     const val OP_COMMIT = 1
-    const val OP_COMPOSE = 2 // ③ 에서
-    const val OP_FINISH = 3  // ③ 에서
+    const val OP_COMPOSE = 2 // 조합(③)
+    const val OP_FINISH = 3  // 조합(③)
     const val OP_DELETE = 4
     const val OP_KEY = 5
     const val OP_ACTION = 6
@@ -63,7 +63,7 @@ object Wire {
         class Key(sid: Int, val keyCode: Int, val meta: Int) : Edit(sid)
         class Action(sid: Int) : Edit(sid)
         class SelectAll(sid: Int) : Edit(sid)
-        /** 아직 쓰지 않는 op(③ 의 COMPOSE·FINISH) 또는 모르는 op: 버린다. */
+        /** 모르는 op: 버린다. */
         class Unknown(sid: Int, val op: Int) : Edit(sid)
 
         /** 로그 이름(글은 남기지 않는다: 글자 수만). */

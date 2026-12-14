@@ -19,7 +19,7 @@ import io.github.tunameatball.scrcpyrelay.R
 import io.github.tunameatball.scrcpyrelay.log.AppLog
 
 /**
- * 연결 화면 고급 설정의 "내장 VPN" 묶음(0.3.0): 상태 줄(1초마다), 주소·서버, 가져오기 또는 고치기·지우기.
+ * 설정 화면의 "VPN" 묶음: 상태 줄(1초마다), 주소·서버, 가져오기 또는 고치기·지우기.
  * 가져오기: [QR로 가져오기] → 카메라로 찍기(CameraX, 누를 때만 카메라 권한) / 앨범에서 선택(Photo Picker, 권한 없음),
  * [파일로 가져오기](문서 열기), [붙여넣기](성공하면 클립보드를 비운다). 결과는 모두 registerForActivityResult 로 받는다.
  * 화면이 onCreate 에서 만들어야 한다(결과 받기 등록은 STARTED 전에만 된다).
@@ -209,7 +209,7 @@ class TunnelSection(private val a: ComponentActivity) {
     private fun importAndShow(text: String, src: TunnelImport.Source): Boolean = when (val r = TunnelImport.importText(a, text, src)) {
         is TunnelImport.Result.Ok -> {
             render()
-            // 처음 넣은 설정이면 자동 켜기가 켜졌다(1.0.2): 단추를 켤 때처럼 바로 켠다.
+            // 자동 켜기가 이미 켜져 있으면(설정을 바꿔 넣음) 단추를 켤 때처럼 바로 켠다.
             if (io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.isOn(a)) Bg.launch("vpn-auto-import") { io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.onAppVisible(a.applicationContext, "config_added") }
             showMessage(a.getString(R.string.vpn_imported) + if (src == TunnelImport.Source.QR_IMAGE) "\n" + a.getString(R.string.vpn_delete_photo) else "")
             true
@@ -218,19 +218,6 @@ class TunnelSection(private val a: ComponentActivity) {
             val qr = src == TunnelImport.Source.QR_IMAGE || src == TunnelImport.Source.QR_CAMERA
             showMessage(if (qr && r.code == "parse") a.getString(R.string.vpn_qr_not_wg) else r.why, error = true)
             false
-        }
-    }
-
-    /** 디버그 빌드 시험 가져오기(adb push 한 파일). 앱이 앞에 올 때 본다. */
-    fun checkDebugImport() {
-        Bg.launch("tunnel-debug-import", a.lifecycleScope) {
-            val r = TunnelImport.debugImport(a) ?: return@launch
-            withContext(Dispatchers.Main) {
-                when (r) {
-                    is TunnelImport.Result.Ok -> { render(); showMessage(a.getString(R.string.vpn_imported)) }
-                    is TunnelImport.Result.Fail -> showMessage(r.why, error = true)
-                }
-            }
         }
     }
 

@@ -34,7 +34,7 @@ class JitterReplayTest {
 
     /** LTE: 목표 바뀜은 절반 아래로, underrun 은 늘지 않는다. */
     @Test fun lteLessTwitchy() {
-        for ((name, s) in listOf("LTE_2254" to JitterReplay.LTE_2254, "LTE_2210" to JitterReplay.LTE_2210)) {
+        for ((name, s) in listOf("LTE_A" to JitterReplay.LTE_A, "LTE_B" to JitterReplay.LTE_B)) {
             val (b, a) = measure(name, s, JitterReplay.LTE_JITTER_MS, TargetController.INIT_CELL_MS)
             assertTrue("$name before 가 실제처럼 출렁여야 한다: $b", b.changes >= 30)
             assertTrue("$name changes $b → $a", a.changes <= b.changes / 2)
@@ -45,7 +45,7 @@ class JitterReplayTest {
 
     /** Wi-Fi(underrun 없음)는 그대로: 바뀜 1번(50→40), 목표 평균 같음. */
     @Test fun wifiUnchanged() {
-        val (b, a) = measure("WIFI_0543", JitterReplay.WIFI_0543, JitterReplay.WIFI_JITTER_MS, TargetController.INIT_WIFI_MS)
+        val (b, a) = measure("WIFI_A", JitterReplay.WIFI_A, JitterReplay.WIFI_JITTER_MS, TargetController.INIT_WIFI_MS)
         assertEquals(1.0, a.changes, 0.0)
         assertEquals(0.0, a.underruns, 0.0)
         assertEquals(b.changes, a.changes, 0.0)
@@ -54,7 +54,7 @@ class JitterReplayTest {
 
     /** LTE 7.5분 뒤 Wi-Fi 10분: 배운 바닥이 조용함 3분으로 사라져 Wi-Fi 구간에서 다시 40 까지 내려간다. */
     @Test fun handoverToWifiForgets() {
-        val s = JitterReplay.LTE_2254.copyOfRange(0, 90) + JitterReplay.WIFI_0543.copyOfRange(0, 120)
+        val s = JitterReplay.LTE_A.copyOfRange(0, 90) + JitterReplay.WIFI_A.copyOfRange(0, 120)
         val (_, a) = measure("HANDOVER", s, JitterReplay.WIFI_JITTER_MS, TargetController.INIT_CELL_MS, tailFromMs = 450_000)
         val ends = seeds.map { JitterReplay.run(JitterReplay.arrivals(s, JitterReplay.WIFI_JITTER_MS, it), 70).endTargetMs }
         assertEquals(listOf(40, 40, 40), ends)

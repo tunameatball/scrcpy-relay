@@ -20,7 +20,7 @@ class StallKindTest {
         assertEquals("net", StallKind.classify(1000, 699))
     }
 
-    /** 첫 화면 전·뒤 3초 안은 시작 구간, 그 뒤는 아니다(68f0 22:20:19 gap 531, 첫 화면 22:20:17). */
+    /** 첫 화면 전·뒤 3초 안은 시작 구간, 그 뒤는 아니다(실기기: 첫 화면 2초 뒤 531ms 멈춤). */
     @Test fun startupWindow() {
         assertEquals(true, StallKind.isStartup(null, 10_000))
         assertEquals(true, StallKind.isStartup(10_000, 12_000))

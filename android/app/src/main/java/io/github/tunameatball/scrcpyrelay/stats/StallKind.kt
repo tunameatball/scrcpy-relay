@@ -15,7 +15,7 @@ object StallKind {
 
     /**
      * 세션 시작 구간인지. [firstFrameAtMs] 는 이 세션 첫 화면 시각(없으면 null = 아직 첫 화면 전).
-     * 0.1.20 68f0: 세션 27개 중 거의 모두가 첫 화면 앞 2초~뒤 5초에 0.26~0.53초 멈춤 하나로 시작했다(31줄).
+     * 실기기: 세션 대부분이 첫 화면 앞 2초~뒤 5초에 0.26~0.53초 멈춤 하나로 시작했다.
      * capture_reset 으로 다시 붙으면 새 세션이라 다시 첫 화면부터 센다.
      */
     fun isStartup(firstFrameAtMs: Long?, nowMs: Long): Boolean =

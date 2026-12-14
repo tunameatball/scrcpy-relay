@@ -1,5 +1,5 @@
-# 배포 판 R8 규칙(0.3.1).
-# 이름을 바꾸지 않는다: 로그의 err=<클래스 이름>(RelayUnavailable, UpdateTimeout, StartFailed 등)과 충돌 기록을 그대로 읽으려고.
+# 배포 판 R8 규칙.
+# 이름을 바꾸지 않는다: 로그의 err=<클래스 이름>(RelayUnavailable, StartFailed 등)과 충돌 기록을 그대로 읽으려고.
 # 덜어 내기(shrink)와 최적화만 한다.
 -dontobfuscate
 

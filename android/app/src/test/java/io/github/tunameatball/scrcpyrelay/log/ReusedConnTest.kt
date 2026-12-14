@@ -28,7 +28,7 @@ class ReusedConnTest {
     private fun conns(maxIdle: Long = ReusedConn.MAX_IDLE_MS) =
         ReusedConn({ Fake(opened.size + 1, { now }).also { opened += it } }, { now }, maxIdle)
 
-    /** 실기기 로그: 20:21:35 시계 → 20:22:05.5 올리기(30.05초). 0.6.2 는 같은 연결로 EOF, 이제는 쉰 연결을 미리 새로 연다. */
+    /** 실기기 로그: 20:21:35 시계 → 20:22:05.5 올리기(30.05초). 쉰 연결은 중계기가 닫기 전에 미리 새로 연다. */
     @Test fun idleOverLimitOpensNewBeforeRelayCloses() {
         val c = conns()
         assertEquals(1, c.use { it.call() })

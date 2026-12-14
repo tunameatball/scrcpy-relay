@@ -101,7 +101,7 @@ class VideoDecoder(
 
     /**
      * 서버를 띄우는 동안(LTE 0.7~1.2초) 지난 크기로 디코더를 미리 만들고 start 해 둔다(0.5.1). csd 없이 configure 하고 SPS·PPS 는 첫 키프레임
-     * 패킷 안의 것(Redroid: [SPS, PPS, SEI, IDR] 한 패킷)으로 받는다. 실기기(퀄컴 c2.qti) 0.3.1·0.5.0 LTE 에서 첫 디코더 start 가 하드웨어 자원을 되찾느라
+     * 패킷 안의 것(Redroid: [SPS, PPS, SEI, IDR] 한 패킷)으로 받는다. 퀄컴 디코더(c2.qti) 기기의 LTE 에서 첫 디코더 start 가 하드웨어 자원을 되찾느라
      * 0.6~0.7초 걸렸다(start_ms 627). 실패하면 지금처럼 첫 SPS 에서 만든다. 다른 스레드에서 부른다.
      */
     fun prepare(w: Int, h: Int): Unit = synchronized(lock) {
@@ -212,7 +212,7 @@ class VideoDecoder(
             if (DecoderLadder.PRIORITY in keys) setInteger(MediaFormat.KEY_PRIORITY, 0) // 실시간
             if (DecoderLadder.OPERATING_RATE in keys) setInteger(MediaFormat.KEY_OPERATING_RATE, Short.MAX_VALUE.toInt())
             if (DecoderLadder.QTI_VENDOR in keys) {
-                // 퀄컴 c2.qti 는 KEY_LOW_LATENCY 를 무시하고 벤더 키를 요구하는 경우가 많다(실기기 실측 out 지연 p95 53~90ms).
+                // 퀄컴 c2.qti 는 KEY_LOW_LATENCY 를 무시하고 벤더 키를 요구하는 경우가 많다(퀄컴 디코더 기기 실측 out 지연 p95 53~90ms).
                 setInteger(QTI_LOW_LATENCY, 1)
                 setInteger(QTI_PICTURE_ORDER, 1)
             }

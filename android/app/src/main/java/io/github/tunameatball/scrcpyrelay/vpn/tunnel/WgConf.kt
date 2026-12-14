@@ -13,7 +13,7 @@ data class WgConf(
     val peerPublicKey: String = "",
     val presharedKey: String? = null,
     val endpoint: String = "",
-    val allowedIps: List<String> = listOf(DEFAULT_ALLOWED),
+    val allowedIps: List<String> = emptyList(),
     val keepalive: Int? = null,
 ) {
     /** 칸 이름(로그 `fields=` 에 쓴다. 값은 남기지 않는다). */
@@ -83,7 +83,6 @@ data class WgConf(
     override fun toString(): String = "WgConf(${summary()})"
 
     companion object {
-        const val DEFAULT_ALLOWED = "10.0.0.0/24"
         const val MTU_MIN = 1280
         const val MTU_MAX = 1500
 
@@ -135,7 +134,8 @@ data class WgConf(
                 peerPublicKey = peer["publickey"].orEmpty(),
                 presharedKey = peer["presharedkey"]?.takeIf { it.isNotEmpty() },
                 endpoint = peer["endpoint"].orEmpty(),
-                allowedIps = list(peer["allowedips"]).ifEmpty { listOf(DEFAULT_ALLOWED) },
+                // AllowedIPs 가 없으면 채우지 않는다: [validate] 가 ALLOWED_IPS 필수 오류로 낸다(어느 대역인지는 그 VPN 만 안다).
+                allowedIps = list(peer["allowedips"]),
                 keepalive = int(peer["persistentkeepalive"], "PersistentKeepalive")?.takeIf { it > 0 },
             )
         }

@@ -34,17 +34,17 @@ import io.github.tunameatball.scrcpyrelay.vpn.WgPath
 import java.io.File
 
 /**
- * 보기 화면의 연결 고리(0.5.1 에서 ViewerActivity.connectLoop 을 옮김, 동작 그대로).
+ * 보기 화면의 연결 고리.
  * 세션 열기 → 패킷 읽기·디코드 → 끝나면 [ReconnectPolicy] 로 다음을 정한다. 화면 일은 [Host] 로 넘긴다.
- * 고리는 코루틴(Dispatchers.IO)에서 돈다. 막히는 부분(adb·소켓 읽기)은 runInterruptible 이라 [stop] 의 취소가
- * 예전 Thread.interrupt 처럼 그 안의 sleep 을 깨운다. 읽기는 [closeAll] 이 소켓을 닫아 깨운다(예전과 같다).
+ * 고리는 코루틴(Dispatchers.IO)에서 돈다. 막히는 부분(소켓 읽기)은 runInterruptible 이라 [stop] 의 취소가
+ * 그 안의 sleep 을 깨운다. 읽기는 [closeAll] 이 소켓을 닫아 깨운다.
  */
 class SessionController(
     private val a: Activity,
     private val host: Host,
     val serverHost: String,
     val port: Int,
-    /** 이 기기의 scid 접두. 연결 때 이 접두의 서버만 정리한다. */
+    /** 이 기기의 접두. 중계기가 같은 접두의 옛 시청자를 닫고, 로그 폴더 이름에 쓴다. */
     private val devicePrefix: Int,
     /** 첫 화면의 [연결] 시각·닿기 ms(Connect done 줄, 첫 세션만). */
     @Volatile private var connectT0: Long,
@@ -81,14 +81,14 @@ class SessionController(
     // 정보 표시용 통계(연결 고리가 쓰고 화면이 1초마다 읽는다).
     @Volatile var statBytes = 0L; private set
     @Volatile var currentDecoder: VideoDecoder? = null; private set
-    /** 렉 구간 진단(src·net·out, 최근 5초). 정보 칩과 로그(태그 RedroidStats)에 보인다. */
+    /** 렉 구간 진단(src·net·out, 최근 5초). 정보 칩과 로그(logcat 태그 RV.RedroidStats)에 보인다. */
     val frameStats = FrameStats()
 
     /** 영상 fps 설정(화면이 정하고 저장한다). */
     @Volatile var maxFps: Int = 60
     /** 소리 켜기(화면이 정하고 저장한다). */
     @Volatile var audioOn = true
-    /** 소리 압축(0.5.1 시험): aac·raw(화면이 정한다). */
+    /** 이 기기가 받을 소리 압축(raw·flac·opus, 기본 opus). 화면이 정한다. */
     @Volatile var audioCodec = io.github.tunameatball.scrcpyrelay.audio.AudioCodecDefault.DEFAULT
     /** 지연 줄이기 옵션(0.1.25). 시험 때 debug_latency 로 바꾼다. */
     @Volatile var latency = LatencyOpts()
@@ -130,7 +130,7 @@ class SessionController(
     @Volatile private var lastPtsUs = -1L
     private var firstConnect = true
 
-    /** 멈춤 줄·세션 요약(0.3.1 에서 SessionRecorder 로 나눔). */
+    /** 멈춤 줄·세션 요약. */
     val rec by lazy {
         io.github.tunameatball.scrcpyrelay.stats.SessionRecorder(a.applicationContext, closing = { disconnectRequested }, maxFps = { maxFps },
             decoder = { currentDecoder }, relayId = { relayId })
@@ -168,7 +168,7 @@ class SessionController(
         }
     }
 
-    /** 화면을 벗어났다(onStop): 세션을 닫고 고리를 끝낸다. 소켓이 닫히면 서버가 스스로 끝난다. */
+    /** 화면을 벗어났다(onStop): 세션을 닫고 고리를 끝낸다. 소켓이 닫히면 중계기가 이 시청자를 뗀다(공유 서버는 중계기가 관리). */
     fun stop(reason: String) {
         running = false
         controlExec?.shutdownNow()
@@ -187,9 +187,6 @@ class SessionController(
      * fps·소리·연결 방식을 바꿨다: [text] 를 보이며 기다리지 않고 다시 붙는다. [shared] 면(fps·소리 압축) 공유 서버 설정을 바꾸라고 보낸다
      * — 다른 시청자에게도 걸린다.
      */
-    /** 다음 연결에서 공유 설정을 적용하라고(설정 화면에서 바꾼 소리 압축). */
-    fun requestApplyShared() { applyShared = true }
-
     fun restartForSetting(reason: String, text: String, shared: Boolean = false) {
         changingText = text
         settingChanged = true
@@ -209,10 +206,10 @@ class SessionController(
         return true
     }
 
-    /** 세션을 닫는다. [reason] 은 세션 끝 로그(RedroidStats)에 남는다 — 처음 정한 이유만 남긴다. */
+    /** 세션을 닫는다. [reason] 은 Session end 줄에 남는다 — 처음 정한 이유만 남긴다. */
     fun closeAll(reason: String? = null) {
         if (reason != null && closeReason == null) closeReason = reason
-        // 소리를 먼저 닫는다: 세션(adb 스트림)이 먼저 닫히면 소리 읽기가 dadb 예외를 받아 '고장' 으로 남겼다(capture_reset 시험).
+        // 소리를 먼저 닫는다: 세션 소켓이 먼저 닫히면 소리 읽기가 그 예외를 고장으로 남긴다.
         audioPlayer?.close()
         val s = session
         session = null
@@ -449,7 +446,7 @@ class SessionController(
                             LogSync.onConnected()
                             everConnected = true
                             host.onFirstFrame()
-                            AppLog.i("Session", "opts transport=${trail()} adb=- relay=${relayAddr().let { "${it.first}:${it.second}" }} enc_opts=${opts.encOptions.ifEmpty { "-" }} enc_fallback=$encOptsFailed " +
+                            AppLog.i("Session", "opts transport=${trail()} relay=${relayAddr().let { "${it.first}:${it.second}" }} enc_opts=${opts.encOptions.ifEmpty { "-" }} enc_fallback=$encOptsFailed " +
                                 "dec_opts=${dec.decOpts ?: "-"} render=${if (opts.renderLatest) "latest" else "immediate"} sps_patch=${dec.spsPatchState} " +
                                 "decoder=${dec.name} audio_codec=${if (s.audio != null) audioCodec else "-"}")
                             AppLog.i("Session", "first_frame after_header_ms=${(System.nanoTime() - t0) / 1_000_000} decoder=${dec.name} ll=${dec.lowLatency}")
@@ -476,7 +473,7 @@ class SessionController(
                 closeReason = "중계기 없음(${e.reason})"
                 transportSwitched = true
             } else if (closeReason != null) {
-                // 우리가 닫아서 읽기가 끝났다(Surface 파괴·화면을 벗어남·화질 변경·캡처 재시작). 오류가 아니다.
+                // 우리가 닫아서 읽기가 끝났다(Surface 파괴·화면을 벗어남·프레임 수 변경·캡처 재시작). 오류가 아니다.
                 AppLog.i("Session", "closed_by_us reason=${AppLog.q(closeReason)} read_end=normal raw=${e.javaClass.simpleName}")
             } else if (e is io.github.tunameatball.scrcpyrelay.relay.RelayUnavailable && e.relayDown) {
                 // 중계기가 안 받는다(재시작·배포 중일 수 있다): 쌓인 스택 없이 한 줄, 다시 붙기는 ReconnectPolicy.RelayDown.
@@ -596,7 +593,7 @@ class SessionController(
         if (r.warm?.ran == true) host.showStatus(a.getString(R.string.session_reconnecting), lastError)
     }
 
-    /** 지난 세션의 영상 크기(디코더 미리 만들기). 처음이면 Redroid 가로 1536×720. */
+    /** 지난 세션의 영상 크기(디코더 미리 만들기). 처음이면 1536×720(흔한 Redroid 가로 설정 값). */
     private fun lastVideoSize(): Pair<Int, Int> = a.getSharedPreferences("main", android.content.Context.MODE_PRIVATE).let {
         it.getInt(KEY_VIDEO_W, 1536) to it.getInt(KEY_VIDEO_H, 720)
     }
@@ -609,7 +606,7 @@ class SessionController(
     private fun audioProperty(key: String): Int? =
         runCatching { a.getSystemService(android.media.AudioManager::class.java).getProperty(key)?.toIntOrNull() }.getOrNull()
 
-    /** Stats 줄 뒷부분: adb 왕복, 입력, 디코더 줄, 이 앱 uid 의 트래픽(서버 WG 트래픽과 맞춰 보려고). */
+    /** Stats 줄 뒷부분: 중계기 왕복(rtt_ms), 입력, 디코더 줄, 이 앱 uid 의 트래픽. */
     private fun extraStats(d: VideoDecoder): String {
         val rtt = LogSync.rtt.drain()
         val input = inputStats.drain()
@@ -626,9 +623,9 @@ class SessionController(
     }
 
     companion object {
-        /** `adb logcat -s RedroidStats` 로 5초마다 진단을 뽑는다. */
+        /** `adb logcat -s RV.RedroidStats` 로 5초마다 진단을 뽑는다. */
         const val STATS_TAG = "RV.RedroidStats"
-        /** 이 이상 영상 패킷이 안 오면 Stall(0.1.15 에서 500→250ms). kind 는 pts 간격으로 net·src 를 가른다(0.1.21, StallKind). */
+        /** 이 이상 영상 패킷이 안 오면 Stall. kind 는 pts 간격으로 net·src 를 가른다(0.1.21, StallKind). */
         const val NET_GAP_STALL_MS = 250L
         /** 이 이상 빈 패킷 간격은 render 멈춤에서 뺄 몫으로 기억한다. */
         const val NET_GAP_MARK_MS = 50L

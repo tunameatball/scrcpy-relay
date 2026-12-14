@@ -6,10 +6,10 @@ import org.junit.Test
 class LogRedactTest {
     private val keep = setOf("10.0.0.1")
 
-    /** 0.1.20 실기기 로그의 실제 꼴. */
+    /** 실기기 로그의 꼴. */
     @Test fun phoneLanAddressInExceptionIsReplacedServerKept() {
-        val line = """Update fail err=ConnectException msg="failed to connect to /10.0.0.1 (port 8000) from /192.168.0.19 (port 41234) after 5000ms""""
-        assertEquals("""Update fail err=ConnectException msg="failed to connect to /10.0.0.1 (port 8000) from /lan (port 41234) after 5000ms"""", LogRedact.redact(line, keep))
+        val line = """Connect fail err=ConnectException msg="failed to connect to /10.0.0.1 (port 27200) from /192.168.0.19 (port 41234) after 5000ms""""
+        assertEquals("""Connect fail err=ConnectException msg="failed to connect to /10.0.0.1 (port 27200) from /lan (port 41234) after 5000ms"""", LogRedact.redact(line, keep))
     }
 
     @Test fun classes() {
