@@ -1,0 +1,110 @@
+package hub
+
+import (
+	"sync/atomic"
+	"time"
+
+	"github.com/tunameatball/scrcpy-relay/relay/internal/proto"
+)
+
+// Viewer 는 Hub 에 붙은 받는 쪽 하나(세션 쪽이 만든다). 세션의 보내기 고루틴이 NextVideo·NextAudio 로 대기열을 꺼내
+// 자기 미디어 길(udp·tcp-relay·웹)로 보낸다.
+type Viewer struct {
+	confPending bool   // 붙을 때 코덱을 몰라 부호기 설정을 미뤘다(hub.mu, announceCodecLocked 가 코덱 뒤에 넣는다)
+	name        string // 로그용(session id)
+	prefix      uint16
+	audio       bool // 소리를 받을지(HELLO bit0)
+	vq, aq      *pktQueue
+	done        <-chan struct{}  // 시청자가 끝나면 닫힌다
+	kick        func(why string) // Hub 가 이 시청자를 닫는다(ERR why). hub.mu 밖에서 부른다
+	active      bool             // 패킷을 받는 중(hub.mu)
+	gopMs       atomic.Int64     // 붙을 때 먼저 받은 GOP 길이(ms)
+
+	wantAudio uint8 // 바라는 소리 꼴(attach audioCodec: 1 raw, 2 flac, 3 opus)
+	track     uint8 // 실제로 받는 소리 꼴(audioTrack.codec, hub.mu). Join 이 한 번 정한다
+	aud       audStat
+	// 받는 동안의 원천 영상 수치(hub.mu): 창(세션 1분 줄이 비운다)과 붙은 뒤 전체(끝 줄)
+	srcWin, srcAll SrcStat
+}
+
+// audStat 은 시청자별 소리 지표(STATS aud_*): 받은 raw 블록마다 부호화 시간과 받은 소리 데이터 바이트. AudioStats 가 꺼내며 비운다.
+type audStat struct {
+	codec                    atomic.Uint32 // 받는 꼴(attach audioCodec)
+	encNs, encMaxNs, n, size atomic.Int64
+}
+
+func (a *audStat) add(enc time.Duration, size int64) {
+	ns := enc.Nanoseconds()
+	a.encNs.Add(ns)
+	a.n.Add(1)
+	a.size.Add(size)
+	for {
+		m := a.encMaxNs.Load()
+		if ns <= m || a.encMaxNs.CompareAndSwap(m, ns) {
+			return
+		}
+	}
+}
+
+// AudioStats 는 지난번 부른 뒤로의 소리 지표: 받는 꼴(raw·flac·opus), raw 블록(21.33ms)마다 부호화 시간의 평균·최대(µs, raw 는 0),
+// 받은 소리 데이터 바이트(scrcpy 머리 제외). STATS 의 aud_codec·aud_enc_us_avg·aud_enc_us_max·aud_enc_kbps.
+func (v *Viewer) AudioStats() (codec string, encUsAvg, encUsMax, bytes int64) {
+	a := &v.aud
+	ns, n := a.encNs.Swap(0), a.n.Swap(0)
+	if n > 0 {
+		encUsAvg = ns / n / 1000
+	}
+	return proto.AudioCodecName(uint8(a.codec.Load())), encUsAvg, a.encMaxNs.Swap(0) / 1000, a.size.Swap(0)
+}
+
+// NewViewer 는 시청자를 만든다. [done] 은 시청자가 끝나면 닫히고, [kick] 은 Hub 가 이 시청자를 닫을 때(ERR why) 부른다.
+func NewViewer(name string, prefix uint16, audio bool, wantAudio uint8, done <-chan struct{}, kick func(string)) *Viewer {
+	v := &Viewer{name: name, prefix: prefix, audio: audio, wantAudio: wantAudio, done: done, kick: kick,
+		vq: newPktQueue(true, viewerQueueBytes, viewerQueueAge)}
+	v.vq.owner = name
+	if audio {
+		v.aq = newPktQueue(false, viewerQueueBytes, viewerQueueAge)
+		v.aq.owner = name
+	}
+	return v
+}
+
+// QueuePeak 은 지난번 부른 뒤로 대기열(실시간 패킷)이 가장 컸을 때의 KB(영상, 소리). 세션 1분 줄 q_v_max_kb·q_a_max_kb.
+func (v *Viewer) QueuePeak() (videoKB, audioKB int) {
+	videoKB = v.vq.takePeak() >> 10
+	if v.aq != nil {
+		audioKB = v.aq.takePeak() >> 10
+	}
+	return videoKB, audioKB
+}
+
+// HasAudio 는 소리 대기열이 있는지(HELLO bit0).
+func (v *Viewer) HasAudio() bool { return v.aq != nil }
+
+// NextVideo 는 영상 대기열에서 하나를 꺼낸다(비었으면 기다린다). [done] 이 닫히면 false.
+func (v *Viewer) NextVideo(done <-chan struct{}) (Item, bool) { return v.vq.pop(done) }
+
+// NextAudio 는 소리 대기열에서 하나를 꺼낸다(HasAudio 일 때만). [done] 이 닫히면 false.
+func (v *Viewer) NextAudio(done <-chan struct{}) (Item, bool) { return v.aq.pop(done) }
+
+// GopMs 는 붙을 때 먼저 받은 GOP 길이(ms).
+func (v *Viewer) GopMs() int64 { return v.gopMs.Load() }
+
+// Counts 는 영상 건너뛰기 횟수와 버린 패킷 수(영상 + 소리).
+func (v *Viewer) Counts() (skipN, dropN int64) {
+	skipN, dropN = v.vq.counts()
+	if v.aq != nil {
+		_, ad := v.aq.counts()
+		dropN += ad
+	}
+	return skipN, dropN
+}
+
+// JoinInfo 는 attach OK 에 싣는 것.
+type JoinInfo struct {
+	Name       string
+	VideoCodec uint32
+	Params     proto.ServerParams
+	AudioCodec uint8 // 이 시청자가 실제로 받는 소리 꼴
+	Viewers    int
+}

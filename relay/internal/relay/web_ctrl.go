@@ -1,0 +1,243 @@
+package relay
+
+// 웹 조작 길 `/ws`(protocol/PROTOCOL.md "웹"): WS 바이너리 메시지 하나 = TCP 틀 하나. 첫 틀은 W_HELLO(JSON), 답은 W_OK(JSON) 또는 ERR.
+// 웹 시청자는 늘 attach 시청자다(공유 서버에 붙는다). 접두는 앱 접두와 따로 센다(웹 탭이 폰 앱 세션을 닫지 않게).
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/coder/websocket"
+
+	"github.com/tunameatball/scrcpy-relay/relay/internal/hub"
+	"github.com/tunameatball/scrcpy-relay/relay/internal/proto"
+)
+
+// wsReadLimit: 가장 큰 틀(W_LOG 512KiB)보다 넉넉히, 틀 상한(MaxFrame)까지.
+const wsReadLimit = proto.MaxFrame + 5
+
+// wsCtrl 은 웹 조작 길 하나.
+type wsCtrl struct {
+	c    *websocket.Conn
+	addr net.Addr
+	once sync.Once
+	done chan struct{}
+}
+
+func newWSCtrl(c *websocket.Conn, addr net.Addr) *wsCtrl {
+	c.SetReadLimit(wsReadLimit)
+	return &wsCtrl{c: c, addr: addr, done: make(chan struct{})}
+}
+
+var errNotOneFrame = errors.New("ws message is not one frame")
+
+// decodeWSFrame 은 WS 메시지 하나를 틀 하나로 읽는다(길이가 메시지와 맞아야 한다).
+func decodeWSFrame(m []byte) (byte, []byte, error) {
+	if len(m) < 5 {
+		return 0, nil, errNotOneFrame
+	}
+	n := binary.BigEndian.Uint32(m[1:])
+	if n > proto.MaxFrame {
+		return 0, nil, fmt.Errorf("frame too large: %d", n)
+	}
+	if int(n) != len(m)-5 {
+		return 0, nil, errNotOneFrame
+	}
+	return m[0], m[5:], nil
+}
+
+func encodeWSFrame(typ byte, p []byte) []byte {
+	b := make([]byte, 5+len(p))
+	b[0] = typ
+	binary.BigEndian.PutUint32(b[1:], uint32(len(p)))
+	copy(b[5:], p)
+	return b
+}
+
+func (w *wsCtrl) readFrame() (byte, []byte, error) {
+	typ, m, err := w.c.Read(context.Background())
+	if err != nil {
+		return 0, nil, err
+	}
+	if typ != websocket.MessageBinary {
+		return 0, nil, errors.New("text message")
+	}
+	return decodeWSFrame(m)
+}
+
+// writeFrame 은 10초 안에 다 써야 한다(tcpCtrl 과 같다).
+func (w *wsCtrl) writeFrame(typ byte, p []byte) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return w.c.Write(ctx, websocket.MessageBinary, encodeWSFrame(typ, p))
+}
+
+// close 는 기다리지 않는다(닫기 인사는 라이브러리가 5초까지 뒤에서). 그 전에 쓴 ERR 은 이미 나갔다.
+func (w *wsCtrl) close() error {
+	w.once.Do(func() {
+		close(w.done)
+		go w.c.Close(websocket.StatusNormalClosure, "")
+	})
+	return nil
+}
+
+func (w *wsCtrl) remoteAddr() net.Addr { return w.addr }
+
+// wHello 는 W_HELLO JSON. 빠진 칸을 알아보려고 포인터로 받는다. 모르는 칸은 무시한다.
+type wHello struct {
+	Ver         *int    `json:"ver"`
+	Prefix      *int    `json:"prefix"`
+	MaxFps      *int    `json:"maxFps"`
+	MaxSize     *int    `json:"maxSize"`
+	Audio       *string `json:"audio"`
+	Apply       *bool   `json:"apply"`
+	Want        *string `json:"want"`
+	MaxDatagram *int    `json:"maxDatagram"`
+	Client      *string `json:"client"`
+}
+
+// webHello 는 검사를 마친 W_HELLO: attach Hello 와 웹에만 있는 것.
+type webHello struct {
+	hello  proto.Hello
+	audio  string // raw|flac|opus|off
+	client string
+	wantWT bool // want "wt"(WebTransport): WT 가 켜져 있으면 W_OK 에 wt 칸
+}
+
+// maxClientLen: 로그에 싣는 client 글 상한.
+const maxClientLen = 120
+
+// parseWHello 는 W_HELLO 를 읽어 attach Hello 로 바꾼다. 칸이 빠졌거나 꼴·값이 틀리면 hub.ErrBadSettings.
+func parseWHello(p []byte) (webHello, error) {
+	var h wHello
+	if err := json.Unmarshal(p, &h); err != nil {
+		return webHello{}, hub.ErrBadSettings
+	}
+	if h.Ver == nil || *h.Ver != 1 || h.Prefix == nil || h.MaxFps == nil || h.MaxSize == nil || h.Audio == nil || h.Apply == nil || h.Want == nil {
+		return webHello{}, hub.ErrBadSettings
+	}
+	if *h.Prefix < 0 || *h.Prefix > 0x7ffe || (*h.Want != "ws" && *h.Want != "wt") {
+		return webHello{}, hub.ErrBadSettings
+	}
+	out := webHello{audio: *h.Audio, wantWT: *h.Want == "wt"}
+	// 웹은 WS 메시지가 틀 하나라 OK 뒤 바로 온 틀을 잃지 않는다: IME_STATE 를 늘 받는다(옛 웹은 모르는 type 을 버린다).
+	ah := proto.Hello{Prefix: uint16(*h.Prefix), Attach: true, Apply: *h.Apply, Ime: true, RemoteIme: true}
+	switch *h.Audio {
+	case "raw":
+		ah.Audio, ah.AudioCodec = true, proto.AudioCodecRaw
+	case "flac":
+		ah.Audio, ah.AudioCodec = true, proto.AudioCodecFlac
+	case "opus":
+		ah.Audio, ah.AudioCodec = true, proto.AudioCodecOpus
+	case "off":
+		ah.AudioCodec = proto.AudioCodecRaw
+	default:
+		return webHello{}, hub.ErrBadSettings
+	}
+	if *h.MaxFps < 0 || *h.MaxFps > 255 || *h.MaxSize < 0 || *h.MaxSize > 0xffff {
+		return webHello{}, hub.ErrBadSettings
+	}
+	ah.MaxFps, ah.MaxSize = uint8(*h.MaxFps), uint16(*h.MaxSize)
+	if ah.Params().Validate() != nil {
+		return webHello{}, hub.ErrBadSettings
+	}
+	if h.Client != nil {
+		c := *h.Client
+		if len(c) > maxClientLen {
+			c = c[:maxClientLen]
+			for !utf8.ValidString(c) {
+				c = c[:len(c)-1]
+			}
+		}
+		out.client = c
+	}
+	out.hello = ah
+	return out, nil
+}
+
+// wOK 는 W_OK JSON(칸 순서는 protocol/web_vectors.json 과 같다).
+type wOK struct {
+	Session   uint32 `json:"session"`
+	Token     uint32 `json:"token"`
+	Name      string `json:"name"`
+	Codec     uint32 `json:"codec"`
+	MaxFps    int    `json:"maxFps"`
+	MaxSize   int    `json:"maxSize"`
+	Audio     string `json:"audio"`
+	Viewers   int    `json:"viewers"`
+	ShardSize int    `json:"shardSize"`
+	WT        *wtOK  `json:"wt,omitempty"` // want "wt" 이고 WT 입구가 켜져 있을 때만
+}
+
+func (o wOK) encode() []byte {
+	b, _ := json.Marshal(o)
+	return b
+}
+
+// webOK 는 Join 결과로 W_OK 를 만든다. audio 는 실제로 받을 소리(소리를 끄면 "off").
+func (ss *session) webOK(info hub.JoinInfo) wOK {
+	audio := "off"
+	if ss.hello.Audio {
+		audio = proto.AudioCodecName(info.AudioCodec)
+	}
+	return wOK{Session: ss.id, Token: ss.token, Name: info.Name, Codec: info.VideoCodec, MaxFps: info.Params.MaxFps,
+		MaxSize: info.Params.MaxSize, Audio: audio, Viewers: info.Viewers, WT: ss.webWT()}
+}
+
+// serveWSCtrl: Origin 검사 → WS 열기 → 10초 안에 W_HELLO → 세션. 세션이 끝날 때까지 돌아오지 않는다.
+func (s *Server) serveWSCtrl(w http.ResponseWriter, r *http.Request) {
+	if !s.checkWS(w, r, "ws") {
+		return
+	}
+	// Origin 은 위에서 정확히 맞춰 보았다(라이브러리의 Host 비교는 리버스 프록시 뒤·개발 주소에서 맞지 않아 끈다).
+	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	if err != nil {
+		return
+	}
+	addr := clientAddr(r)
+	wc := newWSCtrl(c, addr)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	typ, m, err := c.Read(ctx)
+	cancel()
+	if err != nil {
+		c.CloseNow()
+		return
+	}
+	var ft byte
+	var p []byte
+	if typ == websocket.MessageBinary {
+		ft, p, err = decodeWSFrame(m)
+	}
+	if typ != websocket.MessageBinary || err != nil || ft != proto.TypeWHello {
+		log.Printf("reject ws from=%s reason=bad_first_frame type=%d", addr, ft)
+		c.CloseNow()
+		return
+	}
+	wh, err := parseWHello(p)
+	if err != nil {
+		log.Printf("reject ws hello from=%s reason=bad_settings hello=%s", addr, strconv.Quote(clip(string(p), 300)))
+		_ = wc.writeFrame(proto.TypeErr, []byte(hub.ErrBadSettings.Error()))
+		_ = wc.close()
+		<-wc.done
+		return
+	}
+	s.startSession(wc, wh.hello, &webInfo{client: wh.client, audio: wh.audio, wantWT: wh.wantWT, origin: r.Header.Get("Origin")})
+	<-wc.done
+}
+
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
+}
