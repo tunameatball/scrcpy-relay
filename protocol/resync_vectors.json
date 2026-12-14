@@ -1,0 +1,341 @@
+{
+ "_comment": "다시 맞추기 공용 시험 표(PROTOCOL.md '다시 맞추기'). decide: 중계기의 보낼까 기다릴까(Go). est_ms 는 내림 정수, ±1 허용. render: 시청자 따라잡기 그리기 규칙(앱 Kotlin·웹 TS) — op out 의 want 는 catchup|old|render|render_done(따라잡기 끝). 값은 constants.json resync.",
+ "decide": [
+  {
+   "name": "no_gop",
+   "in": {
+    "gop_ok": false,
+    "busy": false,
+    "gop_bytes": 0,
+    "gop_age_ms": 0,
+    "key_interval_ms": 0,
+    "cap_bps": 0,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "wait",
+    "reason": "no_gop"
+   }
+  },
+  {
+   "name": "busy",
+   "in": {
+    "gop_ok": true,
+    "busy": true,
+    "gop_bytes": 300000,
+    "gop_age_ms": 200,
+    "key_interval_ms": 2500,
+    "cap_bps": 0,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "wait",
+    "reason": "busy"
+   }
+  },
+  {
+   "name": "too_big",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 5000000,
+    "gop_age_ms": 2000,
+    "key_interval_ms": 2500,
+    "cap_bps": 100000000,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "wait",
+    "reason": "too_big"
+   }
+  },
+  {
+   "name": "key_soon",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 3000000,
+    "gop_age_ms": 2400,
+    "key_interval_ms": 2500,
+    "cap_bps": 100000000,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "wait",
+    "reason": "key_soon"
+   }
+  },
+  {
+   "name": "early_unmeasured_send",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 375000,
+    "gop_age_ms": 300,
+    "key_interval_ms": 2500,
+    "cap_bps": 0,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "send",
+    "reason": "ok",
+    "est_ms": 300
+   }
+  },
+  {
+   "name": "late_unmeasured_wait",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 1875000,
+    "gop_age_ms": 1500,
+    "key_interval_ms": 2500,
+    "cap_bps": 0,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "wait",
+    "reason": "key_sooner"
+   }
+  },
+  {
+   "name": "half_point_unmeasured",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 1250000,
+    "gop_age_ms": 1000,
+    "key_interval_ms": 2500,
+    "cap_bps": 0,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "send",
+    "reason": "ok",
+    "est_ms": 1000
+   }
+  },
+  {
+   "name": "wifi_measured_late_send",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 1875000,
+    "gop_age_ms": 1500,
+    "key_interval_ms": 2500,
+    "cap_bps": 40000000,
+    "pace_bps": 40000000
+   },
+   "want": {
+    "decision": "send",
+    "reason": "ok",
+    "est_ms": 500
+   }
+  },
+  {
+   "name": "wifi_measured_too_late",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 2500000,
+    "gop_age_ms": 2000,
+    "key_interval_ms": 2500,
+    "cap_bps": 40000000,
+    "pace_bps": 40000000
+   },
+   "want": {
+    "decision": "wait",
+    "reason": "key_sooner"
+   }
+  },
+  {
+   "name": "pace_caps_capacity",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 1875000,
+    "gop_age_ms": 1500,
+    "key_interval_ms": 2500,
+    "cap_bps": 200000000,
+    "pace_bps": 12000000
+   },
+   "want": {
+    "decision": "wait",
+    "reason": "key_sooner"
+   }
+  },
+  {
+   "name": "lte_no_headroom",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 1250000,
+    "gop_age_ms": 1000,
+    "key_interval_ms": 2500,
+    "cap_bps": 9000000,
+    "pace_bps": 40000000
+   },
+   "want": {
+    "decision": "wait",
+    "reason": "no_headroom"
+   }
+  },
+  {
+   "name": "just_after_key",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 60000,
+    "gop_age_ms": 10,
+    "key_interval_ms": 2500,
+    "cap_bps": 0,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "send",
+    "reason": "ok",
+    "est_ms": 100
+   }
+  },
+  {
+   "name": "unknown_key_interval",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 500000,
+    "gop_age_ms": 400,
+    "key_interval_ms": 0,
+    "cap_bps": 20000000,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "send",
+    "reason": "ok",
+    "est_ms": 400
+   }
+  }
+ ],
+ "render": [
+  {
+   "name": "normal_monotonic",
+   "ops": [
+    {
+     "op": "out",
+     "pts": 0,
+     "want": "render"
+    },
+    {
+     "op": "out",
+     "pts": 16667,
+     "want": "render"
+    },
+    {
+     "op": "out",
+     "pts": 33333,
+     "want": "render"
+    }
+   ]
+  },
+  {
+   "name": "udp_loss_catchup",
+   "ops": [
+    {
+     "op": "out",
+     "pts": 1000000,
+     "want": "render"
+    },
+    {
+     "op": "out",
+     "pts": 1016667,
+     "want": "render"
+    },
+    {
+     "op": "catchup",
+     "pts": 1100000
+    },
+    {
+     "op": "out",
+     "pts": 900000,
+     "want": "catchup"
+    },
+    {
+     "op": "out",
+     "pts": 1016667,
+     "want": "catchup"
+    },
+    {
+     "op": "out",
+     "pts": 1050000,
+     "want": "catchup"
+    },
+    {
+     "op": "out",
+     "pts": 1100000,
+     "want": "render_done"
+    },
+    {
+     "op": "out",
+     "pts": 1116667,
+     "want": "render"
+    }
+   ]
+  },
+  {
+   "name": "relay_overflow_resync_no_target",
+   "ops": [
+    {
+     "op": "out",
+     "pts": 2000000,
+     "want": "render"
+    },
+    {
+     "op": "out",
+     "pts": 2016667,
+     "want": "render"
+    },
+    {
+     "op": "out",
+     "pts": 1500000,
+     "want": "old"
+    },
+    {
+     "op": "out",
+     "pts": 2016667,
+     "want": "old"
+    },
+    {
+     "op": "out",
+     "pts": 2033333,
+     "want": "render"
+    }
+   ]
+  },
+  {
+   "name": "new_session_resets",
+   "ops": [
+    {
+     "op": "out",
+     "pts": 5000000,
+     "want": "render"
+    },
+    {
+     "op": "catchup",
+     "pts": 5200000
+    },
+    {
+     "op": "session"
+    },
+    {
+     "op": "out",
+     "pts": 0,
+     "want": "render"
+    },
+    {
+     "op": "out",
+     "pts": 16667,
+     "want": "render"
+    }
+   ]
+  }
+ ]
+}

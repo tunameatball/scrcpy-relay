@@ -124,5 +124,11 @@
     "_comment": "ERR 의 까닭 코드(UTF-8). 화면 문구는 받는 쪽이 이 코드로 고른다. exists·shared_start 는 접두로 뒤에 내용이 붙을 수 있다.",
     "session": ["bad_settings", "too_many_viewers", "settings_changed", "audio_codec_changed", "shared_start_failed", "shared_restart_loop", "replaced", "shutdown"],
     "log": ["bad_frame", "bad_prefix", "bad_name", "bad_line", "no_part", "too_big", "exists", "mismatch", "adb_unreachable", "adb_fail"]
+  },
+  "resync": {
+    "_comment": "다시 맞추기(PROTOCOL.md '다시 맞추기'). 다른 묶음과 따로라 옛 시험을 깨지 않는다.",
+    "T_RESYNC": 31, "HELLO_FLAG": 64, "OK_FEATURE": 1,
+    "WHY_OTHER": 0, "WHY_UDP_LOSS": 1, "WHY_DECODER": 2, "WHY_REATTACH": 3,
+    "MAX_BYTES": 4194304, "MARGIN_MS": 150, "DEFAULT_KEY_INTERVAL_MS": 2500, "MIN_AGE_MS": 100, "BUSY_MS": 300, "CATCHUP_TIMEOUT_MS": 5000
   }
 }

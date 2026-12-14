@@ -52,6 +52,7 @@ TCP 연결의 첫 메시지와 조작 연결의 모든 메시지는 틀에 담�
 | 0x17 | IME_STATE | 중계기→시청자 | `state=on\|off\|unknown want=on\|off by=… err=… remote=…` 한 줄(아래 "화면 키보드") |
 | 0x1D | IME_EDIT | 시청자→중계기 | 원격 입력기 편집 op(아래 "원격 입력기") |
 | 0x1E | IME_INFO | 중계기→시청자 | `ime=up\|down` 한 줄(아래 "원격 입력기") |
+| 0x1F | RESYNC | 시청자→중계기 | why u8: 중계기에 GOP 를 다시 보내 달라고 한다(아래 "다시 맞추기"). attach OK 의 features bit0 이 선 중계기에만 |
 | 0x18~0x1C | LOG_* | 앱→중계기 | 로그 올리기(아래 "로그 올리기") |
 
 순서:
@@ -60,7 +61,7 @@ TCP 연결의 첫 메시지와 조작 연결의 모든 메시지는 틀에 담�
    8초까지 다시). 영상에서 더미 바이트·기기 이름 64B·코덱 u32 를 읽는다. 이름·코덱은 OK 로 돌려준다. 같은 기기 접두의 옛 세션이 있으면 먼저 닫는다. 실패하면 ERR.
 3. tcp-relay: 앱이 새 TCP 연결 둘(소리면)을 열어 ATTACH. 중계기는 그 연결에 스트림을 scrcpy 꼴로 쓴다
    (영상은 코덱 뒤의 패킷들, 세션 메타·설정·GOP 부터; 소리는 코덱 u32 부터). 모두 TCP_NODELAY, 영상은 TCP_NOTSENT_LOWAT 32KiB.
-   밀림(보내지 못한 바이트, 프레임이 중계기에 머문 시간)을 STATS 로 알린다. 시청자 대기열이 넘치면 그 시청자만 다음 키프레임까지 영상을 건너뛴다(아래 "Hub").
+   밀림(보내지 못한 바이트, 프레임이 중계기에 머문 시간)을 STATS 로 알린다. 시청자 대기열이 넘치면 그 시청자만 다음 키프레임까지 영상을 건너뛴다(아래 "Hub"). 다시 맞추기가 GOP 를 다시 보내면 그러지 않는다(아래 "다시 맞추기").
 4. udp: 앱이 자기 UDP 소켓에서 중계기 UDP 포트로 U_HELLO 를 200ms 마다 보낸다. 중계기는 그 출발 주소로 U_HELLO_ACK 와 영상·소리를 보낸다.
    앱은 3초 안에 아무 UDP 도 못 받으면 tcp-relay 로 내려간다.
 5. 조작 연결이 닫히면 중계기는 세션을 닫고 시청자를 Hub 에서 뗀다. 공유 서버는 다른 시청자를 위해 그대로 돈다(언제 끝내는지는 아래 "Hub").
@@ -81,7 +82,7 @@ HELLO flags **bit2 = attach** 가 꼭 있어야 한다: 시청자는 Hub 에 붙
 
 | 자리 | 칸 | 뜻 |
 |---|---|---|
-| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | 지금 꼴. flags: bit0 소리 받기, bit1 udp, **bit2 attach**, **bit3 설정 적용**, **bit4 IME_STATE 받기**(아래 "화면 키보드"), **bit5 원격 입력기 길**(아래 "원격 입력기") |
+| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | 지금 꼴. flags: bit0 소리 받기, bit1 udp, **bit2 attach**, **bit3 설정 적용**, **bit4 IME_STATE 받기**(아래 "화면 키보드"), **bit5 원격 입력기 길**(아래 "원격 입력기"), **bit6 따라잡기 그리기 규칙을 지킨다**(아래 "다시 맞추기") |
 | 12 | maxFps u8 | 30 또는 60 (서버 설정) |
 | 13 | audioCodec u8 | **이 시청자가 받을 소리 꼴**(서버 설정 아님): 1 raw, 2 flac, 3 opus. 0 은 raw 로 본다. 4 이상은 ERR `bad_settings` |
 | 14 | maxSize u16 | 0 = 원래 크기(웹용, 앱은 0) · 1280 · 960 (서버 설정) |
@@ -95,7 +96,8 @@ HELLO flags **bit2 = attach** 가 꼭 있어야 한다: 시청자는 Hub 에 붙
   bit0 은 "이 시청자에게 소리를 보낼지" 다(끄면 부호기를 만들지 않는다). tcp-relay 소리 연결은 코덱 u32(`raw`·`fLaC`·`opus`) 뒤 패킷 그대로(scrcpy 꼴),
   udp 는 아래 UDP 절(raw 는 AUDIO_PIECE, flac·opus 는 프레임 크기로 AUDIO·AUDIO_PIECE).
 
-attach OK 는 지금 OK 꼴(session·token·udpPort·name[64]·videoCodec) 끝에 **maxFps u8 · audioCodec u8 · maxSize u16 · viewers u8** 을 더한다.
+attach OK 는 지금 OK 꼴(session·token·udpPort·name[64]·videoCodec) 끝에 **maxFps u8 · audioCodec u8 · maxSize u16 · viewers u8** 을 더하고,
+0 이 아니면 그 뒤에 **features u8** 을 붙인다(bit0: RESYNC 를 받는다, 아래 "다시 맞추기". 옛 앱은 viewers 까지만 읽는다).
 maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로 받는 꼴(부호기를 못 만들면 — 이 빌드에 없음·초기화 실패 — 바란 꼴 대신 1 raw), viewers 는 자기를 넣은 수. 앱은 이 값으로 자기 설정 표시를 맞춘다.
 
 ### 소리 부호기 (relay/internal/audioenc)
@@ -133,7 +135,7 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
 | 서버 소유 | 첫 attach 가 오면 띄운다(jar sha256 확인·필요하면 push, 고정 명령: `relay/internal/scrcpy/scrcpy.go` 의 `startTemplate`). 마지막 시청자가 나가면 **60초(`SharedIdle`)** 뒤 끝낸다(그 사이 다시 붙으면 그대로 쓴다). scid 는 `0x7fff<<16 | 무작위` 다(시청자 접두는 0~0x7ffe 라 겹치지 않는다) |
 | 서버 출력 | 줄마다 로그로 남긴다. `Video capture reset`·`DisplayMonitor: A -> B`(A≠B)·서버 끝남이면 서버를 다시 띄운다. 시청자 연결은 그대로 두고 새 서버의 패킷(새 세션 메타·설정·키프레임)을 이어서 보낸다 |
 | 늦게 붙는 시청자 | 마지막 세션 메타, 마지막 설정 패킷(SPS/PPS), **마지막 키프레임부터 지금까지(GOP, 상한 8MB — 8~11.5Mbps × 키 간격 2.5초의 두 배쯤)** 를 먼저 보낸다. 소리는 코덱과 (그 꼴에 있으면) 설정 패킷만 먼저 보낸다 |
-| 시청자별 대기열 | 시청자마다 따로 보낸다(전송·pace·NACK·FEC). 대기열의 실시간 패킷이 **2초 또는 4MB** 를 넘으면(붙을 때 먼저 넣은 GOP 는 셈에 넣지 않는다) 그 시청자만 다음 키프레임까지 영상을 건너뛰고(`skip_to_key_n`), 소리는 넘친 만큼 버린다. 다른 시청자는 막히지 않는다 |
+| 시청자별 대기열 | 시청자마다 따로 보낸다(전송·pace·NACK·FEC). 대기열의 실시간 패킷이 **2초 또는 4MB** 를 넘으면(붙을 때 먼저 넣은 GOP 는 셈에 넣지 않는다) 그 시청자만 다음 키프레임까지 영상을 건너뛰고(`skip_to_key_n`, bit6 시청자는 대신 GOP 를 다시 받을 수 있다 — "다시 맞추기"), 소리는 넘친 만큼 버린다. 다른 시청자는 막히지 않는다 |
 | 조작 | 모든 시청자의 CTRL 을 조작 소켓 하나에 차례로 넣는다(한 틀이 끝까지 들어간 뒤 다음 틀). 기기→앱 메시지는 버린다(클립보드를 쓰지 않음) |
 | 상한 | 시청자 3(대역폭 기준). 넘으면 ERR `too_many_viewers` |
 | 같은 접두 | 같은 prefix 의 attach 가 오면 옛 시청자를 닫는다 |
@@ -345,6 +347,57 @@ AOSP 키보드가 앱 입력칸에서 함께 떠 화면을 가리기 때문이�
   `ime_link state <받은 STATE 그대로(k=v 영숫자만)>` 는 포커스 칸이 바뀔 때 늘, why=connect 이고 `create_at` 이 앞과 다를 때(입력기 프로세스가 새로 뜸) 늘,
   그 밖에 why=edit_drop·why=connect 이거나 문제 누계 칸(`drop_no_ic_n commit_fail_n stale_n bad_n`, 보통 입력 수 edits_n 은 빼고)이 지난 줄 뒤로 바뀌면 링크마다 5초에 한 줄까지 남긴다. IME_INFO 는 그대로 포커스 칸만.
 
+### 다시 맞추기 (resync, GOP 다시 보내기)
+
+Redroid 인코더(`OMX.redroid.h264.encoder`)는 키프레임 요청을 무시하고 150 프레임(60fps 2.5초)마다만 키를 낸다. 세션 중간에 시청자의 디코드 줄이 끊기면
+(앱이 다 못 채운 UDP 프레임을 버림, 시청자 대기열 넘침, 웹 미디어 길 다시 붙기·WT→WS) 다음 키까지 최대 2.5초 마지막 화면에 멈췄다. 다시 맞추기는 Hub 의 GOP 기억
+(마지막 키프레임부터 지금까지, 붙을 때 먼저 넣는 그것)을 그 시청자 영상 대기열에 다시 넣는 것이다. 상수는 `constants.json` 의 `resync`,
+판단·그리기 시험 표는 `resync_vectors.json`(중계기 Go·앱 Kotlin·웹 TS 가 같은 표를 돌린다).
+
+- **알림(하위 호환).** 시청자: HELLO attach flags **bit6**(`resync.HELLO_FLAG`=64) = "따라잡기 그리기 규칙(아래)을 지킨다". 중계기는 bit6 시청자에게만
+  스스로(대기열 넘침) 다시 맞춘다. 중계기: attach OK 끝(viewers 뒤)에 **features u8**, bit0(`resync.OK_FEATURE`=1) = RESYNC 를 받는다. 옛 앱은
+  viewers 까지만 읽어 이 바이트를 모른다. 새 앱은 bit0 이 선 중계기에만 RESYNC 를 보낸다(옛 중계기는 모르는 틀을 버리지만 보내지 않는다).
+  웹은 W_HELLO `resync: true`·W_OK `features`(아래 "웹").
+- **RESYNC 틀**(TCP 0x1F, 시청자→중계기, `resync.T_RESYNC`=31): payload why u8 — 1 `udp_loss`(받지 못한 프레임을 버리고 키를 기다리기 시작),
+  2 `decoder`(디코더를 새로 만들어 키부터 넣어야 한다), 3 `reattach`(미디어 길을 다시 붙였다), 0·그 밖 `other`. 답 틀은 없다(따라잡기는 영상으로 온다).
+- **중계기가 하는 일.** RESYNC 를 받거나(모든 시청자), bit6 시청자의 영상 대기열이 넘치면 아래 판단을 한다. 보내기면 그 시청자의 대기열에서 메타·설정을
+  뺀 영상을 비우고 [영상 설정 · GOP] 를 넣는다(붙을 때와 같은 "먼저 넣은 것", 넘침 셈 밖). 기다리기면 지금처럼(UDP 앱은 키를 기다리고, 넘침은
+  다음 키까지 건너뛴다). 다시 맞춘 GOP 를 다 보내기 전이거나 앞 다시 맞추기 뒤 300ms 안이면 `busy` 로 기다린다.
+- **판단(보낼까 기다릴까).** 따라잡기가 다음 키보다 먼저 끝날 때만 보낸다.
+  ```
+  no_gop      : GOP 기억이 없다(새 영상 직후·GOP 가 8MB 를 넘어 버림)
+  busy        : 위
+  too_big     : gop_bytes > MAX_BYTES(4MB = 시청자 대기열 상한)
+  remain      = key_interval_ms − gop_age_ms   (key_interval_ms: 지켜본 키 간격, 모르면 2500)
+  key_soon    : remain ≤ MARGIN_MS(150)
+  src_bps     = gop_bytes·8000 / max(gop_age_ms, 100)          원천 속도
+  cap_bps     = 이 시청자가 앞서 먼저 넣은 것(GOP)을 비운 속도(잰 값), 모르면 2·src_bps. UDP 는 보내기 속도 상한(PACE_MBPS)과 작은 쪽
+  no_headroom : cap_bps ≤ src_bps
+  catchup_ms  = gop_bytes·8000 / (cap_bps − src_bps)           실시간을 보내면서 GOP 를 더 보내는 데 걸리는 시간
+  key_sooner  : catchup_ms + MARGIN_MS > remain
+  그 밖       : send (est_ms = catchup_ms)
+  ```
+  근거: 기다리면 remain 뒤에 화면이 돌아온다. 보내면 catchup_ms 뒤다. 남는 대역(cap − src)이 GOP 를 remain 안에 못 나르면 기다리는 쪽이 빠르고,
+  억지로 보내면 실시간 프레임까지 밀린다. 잰 값이 없을 때 cap = 2·src 이면 GOP 앞 절반(age ≤ (key_interval−150)/2 ≈ 1.2초)에서만 보낸다.
+  몰아 보내기는 영상 길로만 간다: UDP 는 영상만 보내기 속도(pacer)를 거치고 소리·조작은 따로라 막히지 않는다. TCP 는 영상·소리·조작 연결이 따로다.
+- **따라잡기 그리기 규칙(시청자).** 디코더 출력마다:
+  1. 따라잡기 목표가 있고 `pts < 목표` → 디코드만, 그리지 않는다(`catchup`).
+  2. 아니고 `pts ≤ 마지막으로 그린 pts` → 그리지 않는다(`old`, 다시 맞춘 GOP 의 앞부분이 이미 그린 화면보다 이르다).
+  3. 그 밖 그린다(`render`). 목표가 있었으면 여기서 따라잡기 끝(`resync_ms` = RESYNC 를 보낸 때부터).
+  목표는 RESYNC 를 보낼 때 그때까지 받은(디코드 못 한 것 포함) 가장 늦은 pts. 세션 메타(새 영상)가 오면 둘 다 비운다. 목표에 5초 안에 닿지 못하면 버린다.
+  scrcpy 영상에는 B 프레임이 없어 pts 는 디코드 차례대로 는다.
+- **로그.** 중계기 `session id=… resync why=request:<why>|overflow decision=send|wait reason=… gop_ms= gop_kb= est_ms= cap_kbps= src_kbps=`(시청자마다
+  10초에 몇 줄로 묶음, n=), 세션 끝·1분 줄 `resync_n= resync_wait_n= resync_kb=`. 앱 `Video resync why= ms= catchup_n= old_n= result=done|timeout`,
+  Stats `resync_n=`. 앱의 멈춤이 UDP 손실로 얼었다 키로 풀린 것이면 `src` 가 아니라 `Stall kind=loss` 로 세고, 끝 줄에 `stall_loss_n= stall_loss_ms=`.
+- **웹.** W_HELLO 에 `"resync": true`(앱 HELLO bit6 과 같은 뜻 — 옛 중계기는 모르는 칸을 버린다), W_OK 에 `"features": <u8>`(bit0 이면 RESYNC 를 받는다,
+  없으면 0). 웹은 RESYNC 를 조작 길(`/ws`)의 TCP 틀(0x1F)로 보낸다: 디코더 오류·decode 예외 뒤 why=2 `decoder`. 미디어 길을 다시 붙이면(끊김·WT→WS)
+  중계기가 스스로 다시 맞추므로(`request:reattach`, `resync: true` 를 보낸 웹에게만) 웹은 새 길의 첫 세션 머리가 올 때 목표만 세운다.
+  그 세션 머리는 같은 영상의 되풀이로 보고(크기가 같으면) 그리기 규칙을 비우지 않는다.
+  받침: `old` 가 90 프레임(1.5초) 넘게 이어지면 새 영상으로 보고 비운다(`Video resync_old_reset n=`). 로그 `Video resync why=reattach|decoder ms=
+  catchup_n= old_n= result=done|timeout|new_video`, 키 기다림 `Video key_wait why= ms= key_ms= dropped=`, Stats `resync_n=`.
+- **끄기.** 중계기 `RESYNC=off`: features bit0 을 알리지 않고 RESYNC 틀을 버리며, bit6 시청자도 옛 시청자처럼 넘침 때 다음 키까지 건너뛴다.
+  시작할 때 listen 줄에 `resync=on|off`.
+
 ## 웹 (WebSocket)
 
 브라우저는 TLS 를 끝내는 리버스 프록시(예: Caddy, `https://relay.example.com`)를 거쳐 중계기의 WebSocket 둘에 붙는다. 브라우저는 늘 **attach 시청자**다(공유 서버에
@@ -385,18 +438,20 @@ W_HELLO:
 - `audio`: 이 시청자가 받을 소리 `"raw"|"flac"|"opus"|"off"`(attach 의 audioCodec 바이트·bit0 과 같다). 서버를 다시 띄우지 않는다.
 - `want`: `"ws"` 또는 `"wt"`(브라우저에 WebTransport 가 있으면). wt 면 중계기가 WT 입구를 켜 두었을 때 W_OK 에 `wt` 칸을 준다.
   `maxDatagram` 은 쓰지 않는다(0). 데이터그램 크기는 중계기가 WT 연결에서 스스로 맞춘다(아래 "WebTransport 미디어 길").
+- `resync`(없어도 됨): `true` = 이 화면은 따라잡기 그리기 규칙을 지킨다(HELLO attach bit6 과 같다, 위 "다시 맞추기").
 - 모르는 칸은 무시한다(앞으로 더할 수 있게). 칸이 빠졌거나 꼴이 틀리면 ERR `bad_settings`.
 
 W_OK:
 
 ```json
-{"session":305419845, "token":3735928559, "name":"redroid14_x86_64", "codec":1748121140, "maxFps":60, "maxSize":0, "audio":"raw", "viewers":2, "shardSize":0}
+{"session":305419845, "token":3735928559, "name":"redroid14_x86_64", "codec":1748121140, "maxFps":60, "maxSize":0, "audio":"raw", "viewers":2, "shardSize":0, "features":1}
 ```
 
 - `session`·`token`: 미디어 길 ATTACH 에 쓴다(u32, 10진수). `codec`: 영상 코덱 id(`constants.json` `scrcpy_codec`, 지금 H264).
 - `maxFps`·`maxSize`: 지금 서버 값. `audio`: 실제로 받을 소리(`"raw"|"flac"|"opus"`, 부호기를 못 만들면 `"raw"`, 소리를 끄면 `"off"`). `viewers`: 자기를 넣은 수. `shardSize`: 0(쓰지 않음).
 - `wt`(want `"wt"` 이고 WT 입구가 켜졌을 때만): `{"url":"https://relay.example.com:27201/wt", "hash":"<base64 SHA-256>", "token":"<32 hex>"}`.
   `url` 의 이름은 `/ws` 의 Origin 이름, 포트는 WT 입구. `hash` 는 WT 인증서 DER 의 SHA-256(브라우저 `serverCertificateHashes`). `token` 은 이 세션에 한 번만, 10초 안에 쓴다.
+- `features`: bit0 = RESYNC 를 받는다(중계기가 `RESYNC=off` 면 0). 옛 중계기는 보내지 않는다(없음 = 0).
 
 ### 미디어 길(`/ws/media`)
 
@@ -413,7 +468,7 @@ W_OK:
   브라우저는 IDR(NAL 5)로 키프레임을 판단한다(중계기와 같은 규칙).
 - ATTACH 뒤 브라우저→중계기 메시지는 없다(오면 닫는다). 조작은 조작 길로만.
 - 미디어 길이 닫혀도 조작 길은 산다(브라우저가 10초 안에 다시 ATTACH 할 수 있다). 다시 붙으면 중계기는 마지막 세션 메타·영상 설정을 먼저 다시 보내고
-  영상은 다음 키프레임부터 보낸다(그 사이 P 프레임은 풀 수 없다), 소리는 꼴(채널 2)을 다시 보낸다. W_OK 뒤나 끊긴 뒤 10초 안에 붙지 않으면
+  영상은 다음 키프레임부터 보낸다(그 사이 P 프레임은 풀 수 없다. `resync: true` 를 보낸 화면은 중계기가 보내기로 판단하면 대신 GOP 를 다시 받는다 — "다시 맞추기"), 소리는 꼴(채널 2)을 다시 보낸다. W_OK 뒤나 끊긴 뒤 10초 안에 붙지 않으면
   세션을 닫는다(끝 줄 reason `video_ws: media attach timeout`). 조작 길이 닫히면 세션이 끝나 미디어 길도 닫힌다.
 - 중계기 로그: `session id=… media_lost err="…"`, `session id=… media_reattach n=<몇 번째> gap_ms=<끊긴 시간>`.
 
@@ -436,7 +491,7 @@ W_OK:
    최근 5초 가운데 3초 넘게 영상이 멈추면(`wt_poor`) `/ws/media` 로 ATTACH 한다. 열지 못한 것·`wt_poor` 는 30분 기억해 그동안 want "ws"(주소 `?wt=on` 이면 무시).
    Safari 는 `datagrams.writable` 대신 `createWritable()` 이라 있는 것을 쓴다.
    중계기는 `/ws/media` 가 붙으면 곧바로 그 세션의 WT 를 QUIC 연결째 닫고(`wt close why=ws_attach` — UDP 길이 죽어 데이터그램 줄에서 기다리는 보내기를 풀려고)
-   WS 로 바꾼다. 다시 붙기와 같이 메타·설정을 먼저, 영상은 다음 키프레임부터.
+   WS 로 바꾼다. 다시 붙기와 같이 메타·설정을 먼저, 영상은 다음 키프레임부터(또는 GOP 를 다시, "다시 맞추기").
    WT 가 닫히면 `media_lost path=wt` 뒤 10초 안에 `/ws/media` 를 기다린다. WT 는 그 세션의 처음 붙기로만 받는다(WS 뒤 WT 는 없음).
 - 인증서: 중계기가 시작할 때 메모리에서 만든 ECDSA P-256 자체 서명(13일, 남은 기간 6일 아래면 새로). 디스크·로그에 남기지 않는다. 해시는 W_OK 로만 준다
   (리버스 프록시의 진짜 TLS 위라 자체 서명이라도 중간자 위험이 늘지 않는다).
@@ -566,5 +621,5 @@ AUDIO 에 직전 프레임까지 실으면 7.7KB 라 WireGuard(MTU 1420)에서 I
   (시험에서 30ms 시계로 NACK 하니 손실 0 인데 NACK 155·다시 보냄 271). 아직 모자라면 60ms 뒤 한 번 더(다시 보낸 것도 잃을 수 있다 — 손실 5% 에서 한 프레임이 그래서 1.5초 얼었다),
   첫 NACK 뒤 150ms 안에 못 채우면 버리고, 증거가 없어도 처음 본 뒤 1초면 버린다.
   NACK 로 온 샤드로 완성되면 nack_recovered. 한 샤드도 안 온 프레임은 번호 빈틈으로 알아 통째로 NACK.
-- 프레임을 버린 뒤에는 다음 키프레임까지 비-키프레임을 디코더에 넣지 않는다(마지막 정상 화면 유지, frozen_ms 에 원인과 함께 센다). 오류 은닉은 쓰지 않는다.
+- 프레임을 버린 뒤에는 다음 키프레임까지 비-키프레임을 디코더에 넣지 않는다(마지막 정상 화면 유지, frozen_ms 에 원인과 함께 센다). 중계기가 RESYNC 를 받으면 앱은 처음 버릴 때 GOP 를 다시 달라고 한다(why=1 `udp_loss`, 500ms 에 한 번까지, "다시 맞추기"). 오류 은닉은 쓰지 않는다.
 - 소리는 seq 로 중복을 버리고, 빠진 직전 프레임은 다음 패킷의 prev 로 채운다. 늦은 소리는 기존 지터 버퍼 규칙대로.

@@ -52,6 +52,7 @@ The first message of a TCP connection and every message of the control connectio
 | 0x17 | IME_STATE | relay→viewer | one line `state=on\|off\|unknown want=on\|off by=… err=… remote=…` (see "On-screen keyboard" below) |
 | 0x1D | IME_EDIT | viewer→relay | remote input method edit op (see "Remote input method" below) |
 | 0x1E | IME_INFO | relay→viewer | one line `ime=up\|down` (see "Remote input method" below) |
+| 0x1F | RESYNC | viewer→relay | why u8: ask the relay to resend the GOP (see "Resync" below). Only to a relay whose attach OK has features bit0 |
 | 0x18~0x1C | LOG_* | app→relay | log upload (see "Log upload" below) |
 
 Order:
@@ -60,7 +61,7 @@ Order:
    for up to 8 seconds); from video it reads the dummy byte, the device name 64B and the codec u32. The name and codec are returned in OK. If an old session with the same device prefix exists, it is closed first. On failure, ERR.
 3. tcp-relay: the app opens two new TCP connections (if audio) and sends ATTACH. The relay writes the stream in the scrcpy layout to that connection
    (for video the packets after the codec, starting with session meta, config and GOP; for audio starting from the codec u32). All use TCP_NODELAY; video uses TCP_NOTSENT_LOWAT 32KiB.
-   The backlog (unsent bytes, time a frame stayed in the relay) is reported in STATS. When a viewer's queue overflows, only that viewer skips video until the next key frame (see "Hub" below).
+   The backlog (unsent bytes, time a frame stayed in the relay) is reported in STATS. When a viewer's queue overflows, only that viewer skips video until the next key frame (see "Hub" below), unless resync resends the GOP (see "Resync" below).
 4. udp: the app sends U_HELLO from its own UDP socket to the relay UDP port every 200ms. The relay sends U_HELLO_ACK and video and audio to that source address.
    If the app receives no UDP at all within 3 seconds, it falls back to tcp-relay.
 5. When the control connection closes, the relay closes the session and detaches the viewer from the Hub. The shared server keeps running for the other viewers (when it is killed: see "Hub" below).
@@ -81,7 +82,7 @@ HELLO flags **bit2 = attach** is required: the viewer attaches to the Hub (a HEL
 
 | offset | field | meaning |
 |---|---|---|
-| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | the current layout. flags: bit0 receive audio, bit1 udp, **bit2 attach**, **bit3 apply settings**, **bit4 receive IME_STATE** (see "On-screen keyboard" below), **bit5 remote input method path** (see "Remote input method" below) |
+| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | the current layout. flags: bit0 receive audio, bit1 udp, **bit2 attach**, **bit3 apply settings**, **bit4 receive IME_STATE** (see "On-screen keyboard" below), **bit5 remote input method path** (see "Remote input method" below), **bit6 follows the catch-up drawing rule** (see "Resync" below) |
 | 12 | maxFps u8 | 30 or 60 (server setting) |
 | 13 | audioCodec u8 | **the audio format this viewer will receive** (not a server setting): 1 raw, 2 flac, 3 opus. 0 is treated as raw. 4 or higher is ERR `bad_settings` |
 | 14 | maxSize u16 | 0 = original size (for web; the app: 0) · 1280 · 960 (server setting) |
@@ -95,7 +96,8 @@ HELLO flags **bit2 = attach** is required: the viewer attaches to the Hub (a HEL
   bit0 means "whether to send audio to this viewer" (if it is off, no encoder is created). The tcp-relay audio connection is the codec u32 (`raw` · `fLaC` · `opus`) followed by the packets as is (scrcpy layout);
   udp is as in the UDP section below (raw as AUDIO_PIECE, flac and opus as AUDIO or AUDIO_PIECE depending on the frame size).
 
-attach OK appends **maxFps u8 · audioCodec u8 · maxSize u16 · viewers u8** to the end of the current OK layout (session · token · udpPort · name[64] · videoCodec).
+attach OK appends **maxFps u8 · audioCodec u8 · maxSize u16 · viewers u8** to the end of the current OK layout (session · token · udpPort · name[64] · videoCodec),
+followed by **features u8** when it is not 0 (bit0: RESYNC is accepted, see "Resync" below; old apps read only up to viewers).
 maxFps and maxSize are the current server values, audioCodec is the format this viewer actually receives (if the encoder cannot be created — not in this build, or init failure — 1 raw instead of the requested format), viewers is the count including itself. The app aligns its settings display with these values.
 
 ### Audio encoders (relay/internal/audioenc)
@@ -133,7 +135,7 @@ then one packet per frame (header 12B: pts µs · size). Late-joining viewers al
 | Server ownership | Started when the first attach arrives (jar sha256 check and push if needed, fixed command: `startTemplate` in `relay/internal/scrcpy/scrcpy.go`). When the last viewer leaves, it is killed after **60 seconds (`SharedIdle`)** (if someone reattaches in between, it keeps being used). scid is `0x7fff<<16 | random` (viewer prefixes are 0~0x7ffe, so they never match it) |
 | Server output | Every line is logged. On `Video capture reset`, `DisplayMonitor: A -> B`(A≠B) or server exit, the server is restarted. Viewer connections are kept, and the packets of the new server (new session meta, config, key frame) are sent on in the same stream |
 | Late-joining viewers | Sent first: the last session meta, the last config packet (SPS/PPS), **everything from the last key frame until now (GOP, cap 8MB — about twice 8~11.5Mbps × key interval 2.5 s)**. For audio only the codec and (if that format has one) the config packet are sent first |
-| Per-viewer queues | Each viewer is sent to separately (transport, pace, NACK, FEC). When a queue's live packets exceed **2 seconds or 4MB** (the GOP put in first on attach is not counted), only that viewer skips video until the next key frame (`skip_to_key_n`), and for audio the overflow is dropped. Other viewers are not blocked |
+| Per-viewer queues | Each viewer is sent to separately (transport, pace, NACK, FEC). When a queue's live packets exceed **2 seconds or 4MB** (the GOP put in first on attach is not counted), only that viewer skips video until the next key frame (`skip_to_key_n`; a bit6 viewer may get the GOP again instead, see "Resync"), and for audio the overflow is dropped. Other viewers are not blocked |
 | Control | CTRL from all viewers is put in turn into the one control socket (the next frame only after a frame has gone in completely). Device→app messages are discarded (the clipboard is not used) |
 | Limit | 3 viewers (based on bandwidth). Beyond that, ERR `too_many_viewers` |
 | Same prefix | When an attach with the same prefix arrives, the old viewer is closed |
@@ -345,6 +347,58 @@ into the current input field. Feature steps (referred to below by number): ⓪ s
   `ime_link state <the received STATE as is (k=v, alphanumerics only)>` is always logged when a focus field changes, always when why=connect and `create_at` differs from the previous one (the input method process restarted),
   and otherwise, when why=edit_drop or why=connect, or when a problem counter field (`drop_no_ic_n commit_fail_n stale_n bad_n`, excluding edits_n, the normal input count) changed since the last line, up to one line per 5 seconds per link. IME_INFO stays limited to the focus fields.
 
+### Resync (resending the GOP)
+
+Redroid's encoder (`OMX.redroid.h264.encoder`) ignores key frame requests and emits a key frame only every 150 frames (2.5 seconds at 60 fps). When a viewer's decoding
+breaks in the middle of a session (the app drops an incomplete UDP frame, a viewer queue overflows, the web media path reattaches or falls back from WT to WS), it used to freeze
+on the last picture until the next key frame, up to 2.5 seconds. Resync puts the Hub's GOP cache (from the last key frame up to now, the same thing a viewer gets first when it
+attaches) into that viewer's video queue again. Constants are `resync` in `constants.json`; the decision and drawing cases are in `resync_vectors.json` (the Go relay, the Kotlin app
+and the TypeScript web client run the same table).
+
+- **Announcement (backward compatible).** Viewer: HELLO attach flags **bit6** (`resync.HELLO_FLAG` = 64) = "I follow the catch-up drawing rule (below)". The relay resyncs on its own
+  (queue overflow) only for bit6 viewers. Relay: **features u8** at the end of attach OK (after viewers), bit0 (`resync.OK_FEATURE` = 1) = RESYNC is accepted. Old apps read only up to
+  viewers and do not know this byte. New apps send RESYNC only to a relay that set bit0 (an old relay would drop the unknown frame, but it is not sent).
+  The web uses W_HELLO `resync: true` and W_OK `features` (see "Web" below).
+- **RESYNC frame** (TCP 0x1F, viewer→relay, `resync.T_RESYNC` = 31): payload why u8 — 1 `udp_loss` (dropped a frame it could not complete and started waiting for a key frame),
+  2 `decoder` (the decoder was recreated and must start from a key frame), 3 `reattach` (the media path was reattached), 0 or anything else `other`. There is no reply frame (the catch-up arrives as video).
+- **What the relay does.** When it receives RESYNC (any viewer), or when a bit6 viewer's video queue overflows, it makes the decision below. On send, it empties that viewer's queue of video
+  except session meta and config and puts in [video config · GOP] (the same "put first" items as when attaching, outside the overflow count). On wait, things stay as before (a UDP app
+  waits for the key frame; an overflow skips to the next key frame). While the resent GOP has not been fully sent, or within 300 ms of the previous resync, it waits with `busy`.
+- **Decision (send or wait).** Send only if the catch-up finishes before the next key frame.
+  ```
+  no_gop      : there is no GOP cache (right after a new video, or the GOP grew over 8MB and was dropped)
+  busy        : see above
+  too_big     : gop_bytes > MAX_BYTES (4MB = the viewer queue limit)
+  remain      = key_interval_ms − gop_age_ms   (key_interval_ms: the observed key frame interval, 2500 if unknown)
+  key_soon    : remain ≤ MARGIN_MS (150)
+  src_bps     = gop_bytes·8000 / max(gop_age_ms, 100)          source rate
+  cap_bps     = the rate at which this viewer drained what was put first earlier (the GOP, measured), 2·src_bps if unknown. For UDP, the smaller of that and the pacing limit (PACE_MBPS)
+  no_headroom : cap_bps ≤ src_bps
+  catchup_ms  = gop_bytes·8000 / (cap_bps − src_bps)           time to send the GOP on top of the live stream
+  key_sooner  : catchup_ms + MARGIN_MS > remain
+  otherwise   : send (est_ms = catchup_ms)
+  ```
+  Why: waiting brings the picture back after remain; sending brings it back after catchup_ms. If the spare bandwidth (cap − src) cannot carry the GOP within remain, waiting is faster,
+  and forcing it would delay the live frames too. Without a measured value, cap = 2·src, which sends only in the first half of the GOP (age ≤ (key_interval − 150)/2 ≈ 1.2 seconds).
+  The burst goes only through the video path: over UDP only video goes through the pacer, and audio and control are separate, so they are not blocked. Over TCP, video, audio and control are separate connections.
+- **Catch-up drawing rule (viewer).** For each decoder output:
+  1. If there is a catch-up target and `pts < target` → decode only, do not draw (`catchup`).
+  2. Otherwise, if `pts ≤ the last drawn pts` → do not draw (`old`: the start of the resent GOP is earlier than the picture already shown).
+  3. Otherwise draw (`render`). If there was a target, the catch-up ends here (`resync_ms` = since RESYNC was sent).
+  The target is the latest pts received (including frames that could not be decoded) when RESYNC is sent. Session meta (a new video) clears both. A target not reached within 5 seconds is dropped.
+  scrcpy video has no B frames, so pts grows in decoding order.
+- **Logs.** Relay `session id=… resync why=request:<why>|overflow decision=send|wait reason=… gop_ms= gop_kb= est_ms= cap_kbps= src_kbps=` (per viewer, grouped to a few lines
+  per 10 seconds, n=), and `resync_n= resync_wait_n= resync_kb=` on the session end line and the 1-minute line. App `Video resync why= ms= catchup_n= old_n= result=done|timeout`,
+  Stats `resync_n=`. When an app freeze was caused by UDP loss and ended with a key frame, it is counted as `Stall kind=loss` (not `src`), with `stall_loss_n= stall_loss_ms=` on the end line.
+- **Web.** W_HELLO has `"resync": true` (same meaning as app HELLO bit6 — an old relay ignores the unknown field), W_OK has `"features": <u8>` (bit0: RESYNC is accepted,
+  0 if absent). The web sends RESYNC as a TCP frame (0x1F) on the control path (`/ws`): after a decoder error or decode exception why=2 `decoder`. After the media path is reattached
+  (disconnect, WT→WS) the relay resyncs by itself (`request:reattach`, only for a web client that sent `resync: true`), so the web only sets the target when the first session header
+  of the new path arrives. That session header is treated as a repeat of the same video (if the size is the same) and does not clear the drawing rule.
+  Fallback: if `old` lasts more than 90 frames (1.5 seconds), it is treated as a new video and cleared (`Video resync_old_reset n=`). Logs `Video resync why=reattach|decoder ms=
+  catchup_n= old_n= result=done|timeout|new_video`, key frame wait `Video key_wait why= ms= key_ms= dropped=`, Stats `resync_n=`.
+- **Off switch.** Relay `RESYNC=off`: features bit0 is not announced, RESYNC frames are dropped, and bit6 viewers skip to the next key frame on overflow like old viewers.
+  The listen line at start shows `resync=on|off`.
+
 ## Web (WebSocket)
 
 The browser connects to the relay's two WebSockets through a reverse proxy that terminates TLS (e.g. Caddy, `https://relay.example.com`). The browser is always an **attach viewer** (it attaches to the shared
@@ -385,18 +439,20 @@ W_HELLO:
 - `audio`: the audio this viewer will receive, `"raw"|"flac"|"opus"|"off"` (same as the audioCodec byte and bit0 of attach). It does not restart the server.
 - `want`: `"ws"` or `"wt"` (if the browser has WebTransport). If wt, and the relay has the WT entry enabled, W_OK gets a `wt` field.
   `maxDatagram` is not used (0). The relay adjusts the datagram size by itself on the WT connection (see "WebTransport media path" below).
+- `resync` (optional): `true` = this client follows the catch-up drawing rule (same as HELLO attach bit6, see "Resync" above).
 - Unknown fields are ignored (so that fields can be added later). If a field is missing or has the wrong type, ERR `bad_settings`.
 
 W_OK:
 
 ```json
-{"session":305419845, "token":3735928559, "name":"redroid14_x86_64", "codec":1748121140, "maxFps":60, "maxSize":0, "audio":"raw", "viewers":2, "shardSize":0}
+{"session":305419845, "token":3735928559, "name":"redroid14_x86_64", "codec":1748121140, "maxFps":60, "maxSize":0, "audio":"raw", "viewers":2, "shardSize":0, "features":1}
 ```
 
 - `session`, `token`: used for the ATTACH of the media path (u32, decimal). `codec`: video codec id (`constants.json` `scrcpy_codec`, currently H264).
 - `maxFps`, `maxSize`: the current server values. `audio`: the audio actually received (`"raw"|"flac"|"opus"`; `"raw"` if the encoder could not be created; `"off"` if audio is off). `viewers`: the count including itself. `shardSize`: 0 (not used).
 - `wt` (only when want is `"wt"` and the WT entry is on): `{"url":"https://relay.example.com:27201/wt", "hash":"<base64 SHA-256>", "token":"<32 hex>"}`.
   The host name of `url` is the host name of the `/ws` Origin, the port is the WT entry's. `hash` is the SHA-256 of the WT certificate DER (browser `serverCertificateHashes`). `token` is for this session, single use, within 10 seconds.
+- `features`: bit0 = RESYNC is accepted (0 when the relay runs with `RESYNC=off`). Old relays do not send it (absent = 0).
 
 ### Media path (`/ws/media`)
 
@@ -413,7 +469,7 @@ W_OK:
   the browser recognizes key frames by IDR (NAL 5) (same rule as the relay).
 - There are no browser→relay messages after ATTACH (if one arrives, the connection is closed). Control goes only through the control path.
 - If the media path closes, the control path stays alive (the browser can ATTACH again within 10 seconds). On reattach, the relay first resends the last session meta and video config,
-  sends video from the next key frame (the P frames in between cannot be decoded), and resends the audio format (channel 2). If nothing attaches within 10 seconds after W_OK or after a disconnect,
+  sends video from the next key frame (the P frames in between cannot be decoded; a client that sent `resync: true` gets the GOP again instead when the relay decides to send, see "Resync"), and resends the audio format (channel 2). If nothing attaches within 10 seconds after W_OK or after a disconnect,
   the session is closed (end line reason `video_ws: media attach timeout`). When the control path closes, the session ends and the media path is closed too.
 - Relay logs: `session id=… media_lost err="…"`, `session id=… media_reattach n=<nth time> gap_ms=<outage duration>`.
 
@@ -436,7 +492,7 @@ Control and logs stay on `/ws` as now.
    or if video stalls for more than 3 seconds out of the last 5 seconds (`wt_poor`). A failure to open and `wt_poor` are remembered for 30 minutes, during which want is "ws" (ignored if the address has `?wt=on`).
    Safari has `createWritable()` instead of `datagrams.writable`, so whichever exists is used.
    When `/ws/media` attaches, the relay immediately closes that session's WT together with its QUIC connection (`wt close why=ws_attach` — to release sends waiting in the datagram queue when the UDP path is dead)
-   and switches to WS. As with a reattach, meta and config first, video from the next key frame.
+   and switches to WS. As with a reattach, meta and config first, video from the next key frame (or the GOP again, see "Resync").
    When WT closes, after `media_lost path=wt` it waits 10 seconds for `/ws/media`. WT is accepted only as the first attach of the session (no WT after WS).
 - Certificate: an ECDSA P-256 self-signed certificate made in memory when the relay starts (13 days; renewed when less than 6 days remain). It is never written to disk or logs. The hash is given only through W_OK
   (it rides on top of the reverse proxy's real TLS, so even though it is self-signed the man-in-the-middle risk does not increase).
@@ -566,5 +622,5 @@ Carrying the previous frame in AUDIO as well would make 7.7KB, which over WireGu
   (in a test, NACKing on a 30ms timer gave 0 loss but 155 NACKs and 271 resends). If it is still short, once more 60ms later (resends can be lost too — at 5% loss one frame froze for 1.5 seconds because of this);
   if it is not filled within 150ms after the first NACK it is dropped, and even without evidence it is dropped 1 second after it was first seen.
   If it is completed with shards that came through NACK, nack_recovered. A frame of which not a single shard arrived is detected by the gap in numbers and NACKed as a whole.
-- After a frame is dropped, non-key frames are not fed to the decoder until the next key frame (the last good picture is kept; counted in frozen_ms together with the cause). Error concealment is not used.
+- After a frame is dropped, non-key frames are not fed to the decoder until the next key frame (the last good picture is kept; counted in frozen_ms together with the cause). If the relay accepts RESYNC, the app asks for the GOP again at the first drop (why=1 `udp_loss`, at most once per 500ms; see "Resync"). Error concealment is not used.
 - Audio drops duplicates by seq, and a missing previous frame is filled in from the prev of the next packet. Late audio follows the existing jitter buffer rules.
