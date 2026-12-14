@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// 처음 기준은 세지 않고, 50ms 넘는 어긋남만 resync 로 센다(웹에서 본 +2160ms 뜀의 원천을 가르려고).
+// 처음 기준은 세지 않고, 50ms 넘는 어긋남만 resync 로 센다.
 func TestClockResyncLog(t *testing.T) {
 	var buf bytes.Buffer
 	old := log.Writer()

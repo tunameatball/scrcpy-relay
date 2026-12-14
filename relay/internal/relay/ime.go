@@ -1,7 +1,7 @@
 package relay
 
 // Redroid 화면 키보드(AOSP LatinIME) 켜기·끄기(기본은 끔, 문제가 생기면 사용자가 손으로 켠다).
-// protocol/PROTOCOL.md "화면 키보드". 원하는 상태(want)는 STATE_DIR/ime 에 두고(없으면 off), 공유 서버가 뜰 때마다 `ime list -s` 로 보고
+// protocol/PROTOCOL.md "On-screen keyboard". 원하는 상태(want)는 STATE_DIR/ime 에 두고(없으면 off), 공유 서버가 뜰 때마다 `ime list -s` 로 보고
 // 다르면 맞춘다(Redroid 재시작 뒤 LatinIME 이 되살아나도 다시 꺼지게). 시청자는 IME_SET 으로 want 를 바꾸고, 결과는 IME_STATE 로
 // 붙어 있는 attach 시청자 모두에게 간다. 셸 명령은 아래 고정 글뿐이다(허용 IME 하나, 바뀌는 값 없음).
 
@@ -324,15 +324,16 @@ func (ss *session) imeBy() string {
 
 // onImeSet 은 조작 길의 IME_SET. attach 세션이 ready 된 뒤 1바이트(0 끔, 1 켬)만 받는다.
 func (ss *session) onImeSet(p []byte) {
-	if ss.viewer == nil || !ss.imeReady.Load() || len(p) != 1 || p[0] > 1 {
-		ss.logf("ime_set_drop len=%d attach=%t ready=%t", len(p), ss.viewer != nil, ss.imeReady.Load())
+	if !ss.imeReady.Load() || len(p) != 1 || p[0] > 1 {
+		// attach= 는 로그 칸 호환으로 남긴다(세션은 늘 attach).
+		ss.logf("ime_set_drop len=%d attach=true ready=%t", len(p), ss.imeReady.Load())
 		return
 	}
 	go ss.srv.ime.set(p[0] == 1, ss.imeBy())
 }
 
 // imeReadyNow 는 attach OK·W_OK 를 보낸 뒤: 이제부터 IME_STATE 를 받는다. 지금 상태를 먼저 한 번 보낸다.
-// 앱은 HELLO bit4(1.0.2~)가 있을 때만: 옛 앱(1.0.1 이하)은 OK 를 따로 감싼 버퍼로 읽어 바로 뒤 틀을 잃고 어긋날 수 있다.
+// 앱은 HELLO bit4 가 있을 때만(bit4 없는 클라이언트는 OK 바로 뒤 틀을 놓칠 수 있다).
 func (ss *session) imeReadyNow() {
 	if !ss.hello.Ime {
 		return
@@ -349,7 +350,7 @@ func (s *Server) broadcastIme(p []byte) {
 	s.mu.Lock()
 	targets := make([]*session, 0, len(s.sessions))
 	for _, ss := range s.sessions {
-		if ss.viewer != nil && ss.imeReady.Load() {
+		if ss.imeReady.Load() {
 			targets = append(targets, ss)
 		}
 	}
@@ -370,7 +371,7 @@ func upDown(b bool) string {
 
 // imeInfoOK 는 이 세션이 IME_INFO 를 받고 IME_EDIT 를 보낼 수 있는지(attach ready + 앱 HELLO bit5, 웹은 늘).
 func (ss *session) imeInfoOK() bool {
-	return ss.viewer != nil && ss.imeReady.Load() && ss.hello.RemoteIme
+	return ss.imeReady.Load() && ss.hello.RemoteIme
 }
 
 // onImeEdit 는 조작 길의 IME_EDIT: 입력기가 붙어 있으면 그대로 넘긴다. 글은 남기지 않는다(넘기지 못한 수만, 세션마다 첫 번만 줄).
@@ -390,7 +391,6 @@ func (ss *session) onImeEdit(p []byte) {
 
 // broadcastImeInfo 는 입력기 길이 up·down 으로 바뀔 때 받을 수 있는 시청자 모두에게.
 func (s *Server) broadcastImeInfo() {
-	p := s.imeLink.info()
 	s.mu.Lock()
 	targets := make([]*session, 0, len(s.sessions))
 	for _, ss := range s.sessions {
@@ -399,14 +399,13 @@ func (s *Server) broadcastImeInfo() {
 		}
 	}
 	s.mu.Unlock()
-	_ = p
 	for _, ss := range targets {
 		go ss.sendImeInfoLatest()
 	}
 }
 
 // sendImeInfoLatest 는 지금(보낼 때) 의 IME_INFO 를 보낸다. 세션마다 한 번에 하나씩, 보낼 때 마지막 값을 다시 읽으므로 여러 번 바뀐 것이
-// 뒤섞여 도착해도 시청자가 마지막으로 받는 것은 늘 마지막 값이다(포커스 줄이 순서가 바뀌어 앱이 칸을 닫았다, 에뮬레이터에서 봤다).
+// 뒤섞여 도착해도 시청자가 마지막으로 받는 것은 늘 마지막 값이다.
 // 앞서 보낸 것과 같으면 보내지 않는다.
 func (ss *session) sendImeInfoLatest() {
 	ss.imeInfoMu.Lock()

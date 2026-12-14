@@ -1,6 +1,6 @@
 package relay
 
-// 웹 조작 길 `/ws`(protocol/PROTOCOL.md "웹"): WS 바이너리 메시지 하나 = TCP 틀 하나. 첫 틀은 W_HELLO(JSON), 답은 W_OK(JSON) 또는 ERR.
+// 웹 조작 길 `/ws`(protocol/PROTOCOL.md "Web"): WS 바이너리 메시지 하나 = TCP 틀 하나. 첫 틀은 W_HELLO(JSON), 답은 W_OK(JSON) 또는 ERR.
 // 웹 시청자는 늘 attach 시청자다(공유 서버에 붙는다). 접두는 앱 접두와 따로 센다(웹 탭이 폰 앱 세션을 닫지 않게).
 
 import (
@@ -130,7 +130,7 @@ func parseWHello(p []byte) (webHello, error) {
 		return webHello{}, hub.ErrBadSettings
 	}
 	out := webHello{audio: *h.Audio, wantWT: *h.Want == "wt"}
-	// 웹은 WS 메시지가 틀 하나라 OK 뒤 바로 온 틀을 잃지 않는다: IME_STATE 를 늘 받는다(옛 웹은 모르는 type 을 버린다).
+	// 웹은 WS 메시지가 틀 하나라 OK 뒤 바로 온 틀을 잃지 않는다: IME_STATE 를 늘 받는다.
 	ah := proto.Hello{Prefix: uint16(*h.Prefix), Attach: true, Apply: *h.Apply, Ime: true, RemoteIme: true}
 	switch *h.Audio {
 	case "raw":

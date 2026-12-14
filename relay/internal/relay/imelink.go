@@ -1,6 +1,6 @@
 package relay
 
-// Redroid 전용 입력기(RemoteIme)와의 길: adb `localabstract:rv-ime`(protocol/PROTOCOL.md "원격 입력기").
+// Redroid 전용 입력기(RemoteIme)와의 길: adb `localabstract:rv-ime`(protocol/PROTOCOL.md "Remote input method").
 // 중계기가 늘 붙어 있으려 하고(시청자가 없어도, 가볍다), 끊기면 0.5초 → 10초로 늘려 가며 다시 붙는다.
 // 붙어 있으면(up) 시청자의 IME_EDIT 를 그대로 넘기고, up·down 이 바뀌면 시청자에게 IME_INFO 로 알린다.
 // 글은 로그에 남기지 않는다: 편집 수·op 종류만.
@@ -64,8 +64,8 @@ func (l *imeLink) isUp() bool {
 	return l.up
 }
 
-// info 는 IME_INFO 한 줄. down 이면 `ime=down`, up 이면 `ime=up focus=0|1 show=0|1 kind=… action=N sid=N`(② 포커스 알림,
-// 입력기 STATE 에서 이 칸들만 옮긴다 — 글·힌트는 원래 없다). 칸은 끝에만 더한다(받는 쪽은 모르는 칸을 넘긴다).
+// info 는 IME_INFO 한 줄. down 이면 `ime=down`, up 이면 `ime=up focus= show= kind= action= sid= ime_top= disp_h= comp=`
+// (입력기 STATE 에서 이 칸들만 옮긴다 — 글·힌트는 원래 없다). 칸은 끝에만 더한다(받는 쪽은 모르는 칸을 넘긴다).
 func (l *imeLink) info() []byte {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -75,7 +75,7 @@ func (l *imeLink) info() []byte {
 	return []byte("ime=up" + focusFields(l.state))
 }
 
-// focusFields 는 입력기 STATE 한 줄에서 IME_INFO 로 옮길 칸(focus·show·kind·action·sid)만, 정해진 차례로. 없는 칸은 기본값.
+// focusFields 는 입력기 STATE 한 줄에서 IME_INFO 로 옮길 칸(focus·show·kind·action·sid·ime_top·disp_h·comp)만, 정해진 차례로. 없는 칸은 기본값.
 func focusFields(state string) string {
 	kv := map[string]string{"focus": "0", "show": "0", "kind": "none", "action": "0", "sid": "0", "ime_top": "0", "disp_h": "0", "comp": "0"}
 	for _, w := range strings.Fields(sanitizeState(state)) {
@@ -211,7 +211,7 @@ func (l *imeLink) once() error {
 			l.state = s
 			l.mu.Unlock()
 			// 시청자(IME_INFO)에는 포커스 칸이 바뀌었을 때만 알린다(why 만 다른 STATE 는 넘긴다).
-			// 로그는 그 밖에 입력기 사건(why=edit_drop·connect, 누계가 바뀜)도 남긴다(A5, 5초에 한 줄까지).
+			// 로그는 그 밖에 입력기 사건(why=edit_drop·connect, 누계가 바뀜)도 남긴다(5초에 한 줄까지).
 			changed := focusFields(s) != before
 			if slog.want(s, changed, time.Now()) {
 				log.Printf("ime_link state %s", sanitizeState(s))
@@ -254,15 +254,15 @@ func (l *imeLink) pinger(st *adb.Stream, a *adb.Conn, done chan struct{}) {
 	}
 }
 
-// imeStateGap: 포커스가 바뀌지 않은 STATE 줄(why=edit_drop, 누계 바뀜)은 링크마다 5초에 한 줄까지(A5).
+// imeStateGap: 포커스가 바뀌지 않은 STATE 줄(why=edit_drop, 누계 바뀜)은 링크마다 5초에 한 줄까지.
 const imeStateGap = 5 * time.Second
 
-// imeCounterKeys 는 입력기 STATE 끝의 문제 누계 칸(A5, 입력기 ImeCounters). 지난 로그 줄 뒤로 바뀌면 남긴다.
+// imeCounterKeys 는 입력기 STATE 끝의 문제 누계 칸(입력기 ImeCounters). 지난 로그 줄 뒤로 바뀌면 남긴다.
 // edits_n(보통 입력 수)은 넣지 않는다: 치는 동안 5초마다 줄이 나지 않게(문제가 생기면 그 줄에 edits_n 도 함께 실린다).
 var imeCounterKeys = []string{"drop_no_ic_n", "commit_fail_n", "stale_n", "bad_n"}
 
 // imeStateLog 는 STATE 줄을 중계기 로그에 남길지 정한다(once 고루틴 하나만 쓴다). 줄은 받은 그대로(sanitizeState).
-//   - 포커스 칸이 바뀜: 늘(지금까지처럼, 5초 셈에 넣지 않는다).
+//   - 포커스 칸이 바뀜: 늘(5초 셈에 넣지 않는다).
 //   - why=connect 이고 create_at 이 앞과 다름(입력기 프로세스가 새로 떴다): 늘.
 //   - why=edit_drop(입력기가 5초에 한 번까지 보낸다)·why=connect·누계가 바뀜: 앞 줄(이 갈래) 뒤로 5초가 지났을 때만.
 type imeStateLog struct {

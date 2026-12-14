@@ -102,7 +102,7 @@ func join(t *testing.T, h *Hub, tv *tviewer, p proto.ServerParams, apply bool) J
 	return info
 }
 
-// 늦게 붙는 시청자는 세션 메타 → 설정 → GOP(마지막 키프레임부터) 를 먼저, 그다음 지금 패킷을 받는다. 소리는 코덱 → AAC 설정.
+// 늦게 붙는 시청자는 세션 메타 → 설정 → GOP(마지막 키프레임부터) 를 먼저, 그다음 지금 패킷을 받는다. 소리는 코덱 → 설정.
 func TestHubLateJoinGetsGOPFirst(t *testing.T) {
 	logs := testutil.CaptureLog(t)
 	f := fakeadb.NewRedroid(t)

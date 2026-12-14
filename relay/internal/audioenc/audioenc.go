@@ -1,5 +1,5 @@
 // Package audioenc 는 공유 서버의 raw PCM(48kHz 스테레오 s16le, 패킷마다 1024 샘플 = 21.33ms)을 시청자가 고른 꼴로 바꾼다
-// (protocol/PROTOCOL.md "공유 서버·attach" 소리). FLAC 은 xiph libFLAC, Opus 는 xiph libopus(hraban/opus)를 cgo 로 쓴다.
+// (protocol/PROTOCOL.md "Shared server · attach" 소리). FLAC 은 xiph libFLAC, Opus 는 xiph libopus(hraban/opus)를 cgo 로 쓴다.
 //
 // 부호기 하나는 스트림 하나다(한 고루틴에서만 부른다). 나오는 패킷의 꼴은 scrcpy 서버가 내는 것과 같다:
 // 첫 설정 패킷(Config, scrcpy 머리 config 비트) 다음에 프레임마다 패킷 하나. pts 는 들어온 raw 패킷의 pts 에서
@@ -26,8 +26,7 @@ const (
 	OpusFrame   = 480
 	OpusKbps    = 128
 	OpusPreSkip = 120 // RESTRICTED_LOWDELAY 의 lookahead(Fs/400 = 2.5ms). OpusHead 10~11번 바이트
-	// OPUS_SET_COMPLEXITY(기본 10 → 5): 운영 enc_opus_cpu_pct 6.37%(블록당 1.28ms)를 줄인다. 맥 arm64 측정(TestOpusComplexitySweep)
-	// 블록당 200 → 150µs(−25%), 파형 SNR 같음. 5 는 CELT 피치 프리필터를 두는 가장 낮은 단계다(4 는 −47% 지만 그것을 끈다).
+	// OPUS_SET_COMPLEXITY(기본 10 → 5): 블록당 부호화 시간 약 −25%, 파형 SNR 같음(TestOpusComplexitySweep). 5 는 CELT 피치 프리필터를 두는 가장 낮은 단계다(4 는 −47% 지만 그것을 끈다).
 	// 규약이 아니라 부호기 안의 값이라 constants.json 에 두지 않는다.
 	OpusComplexity = 5
 

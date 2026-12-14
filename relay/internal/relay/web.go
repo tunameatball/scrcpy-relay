@@ -1,6 +1,6 @@
 package relay
 
-// 웹 입구(protocol/PROTOCOL.md "웹"): HTTP 하나(기본 :27280, TLS 를 끝내는 리버스 프록시만 부른다)에
+// 웹 입구(protocol/PROTOCOL.md "Web"): HTTP 하나(기본 :27280, TLS 를 끝내는 리버스 프록시만 부른다)에
 //   - 정적 파일(go:embed, relay/webui): 해시 이름은 immutable, index.html 은 no-cache. gzip 은 미리 만들어 둔다.
 //   - GET /api/health: HEALTH 와 같은 값(JSON). 시작 화면의 상태 줄.
 //   - /ws: 조작 길(web_ctrl.go), /ws/media: 미디어 길(media_ws.go).

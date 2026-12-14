@@ -153,7 +153,7 @@ func TestHelloRoundTrip(t *testing.T) {
 	}
 }
 
-// attach HELLO: bit2·bit3 과 끝 4바이트. bit2 없는 HELLO 는 12바이트 그대로(옛 앱).
+// attach HELLO: bit2·bit3 과 끝 4바이트. bit2 없는 HELLO 는 12바이트(중계기는 거절한다).
 func TestHelloAttachRoundTrip(t *testing.T) {
 	h := Hello{Prefix: 0x254f, Audio: true, UDP: true, Attach: true, Apply: true, MaxFps: 30, AudioCodec: AudioCodecRaw, MaxSize: 960}
 	b := h.Encode()
@@ -322,16 +322,16 @@ func buildVectors(t *testing.T) vectors {
 	v.HelloAttach = map[string]string{
 		// 앱: udp·소리 raw, 60fps·원래 크기, 설정 적용 없음.
 		"udp_audio_60_raw": hex.EncodeToString(Hello{Prefix: 0x254f, Audio: true, UDP: true, Attach: true, MaxFps: 60, AudioCodec: AudioCodecRaw}.Encode()),
-		// 앱 화질 바꾸기: tcp-relay·소리 flac(아직 raw 로 받는다), 30fps, bit3.
+		// 앱 화질 바꾸기: tcp-relay·소리 flac, 30fps, bit3.
 		"tcp_audio_30_flac_apply": hex.EncodeToString(Hello{Prefix: 0x68f0, Audio: true, Attach: true, Apply: true, MaxFps: 30, AudioCodec: AudioCodecFlac}.Encode()),
 		// 웹(WebSocket): 소리 없음(opus 자리), 1280.
 		"udp_noaudio_60_opus_1280": hex.EncodeToString(Hello{Prefix: 0x0102, UDP: true, Attach: true, MaxFps: 60, AudioCodec: AudioCodecOpus, MaxSize: 1280}.Encode()),
-		// 앱 1.0.2: bit4 IME_STATE 받기.
+		// 앱: bit4 IME_STATE 받기.
 		"udp_audio_60_opus_ime": hex.EncodeToString(Hello{Prefix: 0x68f0, Audio: true, UDP: true, Attach: true, Ime: true, MaxFps: 60, AudioCodec: AudioCodecOpus}.Encode()),
 		// 앱: bit5 원격 입력기 길.
 		"udp_audio_60_opus_ime_remote": hex.EncodeToString(Hello{Prefix: 0x68f0, Audio: true, UDP: true, Attach: true, Ime: true, RemoteIme: true, MaxFps: 60, AudioCodec: AudioCodecOpus}.Encode()),
 	}
-	// audioCodec 은 이 시청자가 실제로 받는 꼴(지금은 늘 raw = 1).
+	// audioCodec 은 이 시청자가 실제로 받는 꼴(벡터는 raw = 1).
 	v.OKAttach = hex.EncodeToString(AttachOK{OK: OK{Session: 0x11223345, Token: 0xdeadbeef, UDPPort: 27200, Name: "redroid14_x86_64", VideoCodec: 0x68323634},
 		MaxFps: 60, AudioCodec: AudioCodecRaw, MaxSize: 960, Viewers: 2}.Encode())
 	v.Log = map[string]string{

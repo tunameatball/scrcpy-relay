@@ -12,7 +12,7 @@ import (
 	"github.com/tunameatball/scrcpy-relay/relay/internal/testutil"
 )
 
-// TestOpusComplexitySweep 는 OPUS_SET_COMPLEXITY 를 고르려는 측정이다(OPUS_SWEEP=1 일 때만, 운영 enc_opus_cpu_pct 6.37% 에서 시작).
+// TestOpusComplexitySweep 는 OPUS_SET_COMPLEXITY 를 고르려는 측정이다(OPUS_SWEEP=1 일 때만).
 // complexity 마다 raw 블록(1024 샘플)당 부호화 시간과, 디코드해 pre-skip 만큼 맞춘 SNR 을 찍는다.
 // 소리는 GameLikePCM(48kHz 전대역)과, 많은 앱처럼 24kHz 로 나와 48kHz 로 리샘플한 것(12kHz 위가 없다)을 흉내 낸 것 두 가지.
 func TestOpusComplexitySweep(t *testing.T) {

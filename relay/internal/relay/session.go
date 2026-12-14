@@ -92,7 +92,7 @@ func (ss *session) logf(format string, args ...any) {
 	log.Printf("session id=%08x "+format, append([]any{ss.id}, args...)...)
 }
 
-// Close 는 세션을 한 번만 닫는다: adb 스트림·연결, 앱 TCP 들.
+// Close 는 세션을 한 번만 닫는다: 조작 길, ATTACH 로 온 TCP 들, 웹 미디어 길. 시청자는 Hub 에서 뗀다(서버는 Hub 가 갖는다).
 func (ss *session) Close(reason string) {
 	ss.once.Do(func() {
 		ss.reason = reason
@@ -110,7 +110,7 @@ func (ss *session) Close(reason string) {
 		// age_max_ms·unsent_max 는 세션 전체 최대(statsLoop 가 5초마다 비우는 창 값이 아니다).
 		ageMax, unsentMax := max(ss.ageAll.Load(), ss.ageMaxMs.Load()), max(ss.unsentAll.Load(), ss.unsentMax.Load())
 		el := time.Since(ss.started)
-		// mode=: 웹 세션은 실제로 붙은 길 차례(예 wt>ws, 안 붙었으면 none — media_end 와 같은 값). 앱은 시작 값(udp·tcp-relay).
+		// mode=: 웹 세션은 실제로 붙은 길 차례(예 wt>ws, 안 붙었으면 none — media_end 와 같은 값). 앱은 시작 값(udp·tcp).
 		mode := ss.mode
 		if ss.wm != nil {
 			if p, _ := ss.wm.path.Load().(string); p != "" {
@@ -119,19 +119,14 @@ func (ss *session) Close(reason string) {
 				mode = "none"
 			}
 		}
-		if v := ss.viewer; v != nil {
-			// 공유 서버 시청자: 서버는 Hub 가 갖는다(끝내지 않는다).
-			ss.srv.hub.Leave(v)
-			skipN, dropN := v.Counts()
-			_, src := ss.srv.hub.ViewerSrc(v)
-			ss.logf("end reason=%s mode=%s secs=%.1f pkts=%d bytes=%d key_n=%d nack_n=%d resent_n=%d age_max_ms=%d unsent_max=%d attach=1 skip_to_key_n=%d drop_n=%d gop_ms=%d %s %s",
-				reason, mode, el.Seconds(), ss.pkts.Load(), ss.bytes.Load(), ss.keyN.Load(), ss.nackN.Load(), ss.resentN.Load(),
-				ageMax, unsentMax, skipN, dropN, v.GopMs(), ss.endTail(), src.Format(el))
-			return
-		}
-		ss.logf("end reason=%s mode=%s secs=%.1f pkts=%d bytes=%d key_n=%d nack_n=%d resent_n=%d age_max_ms=%d unsent_max=%d %s",
+		// 공유 서버 시청자: 서버는 Hub 가 갖는다(끝내지 않는다).
+		v := ss.viewer
+		ss.srv.hub.Leave(v)
+		skipN, dropN := v.Counts()
+		_, src := ss.srv.hub.ViewerSrc(v)
+		ss.logf("end reason=%s mode=%s secs=%.1f pkts=%d bytes=%d key_n=%d nack_n=%d resent_n=%d age_max_ms=%d unsent_max=%d attach=1 skip_to_key_n=%d drop_n=%d gop_ms=%d %s %s",
 			reason, mode, el.Seconds(), ss.pkts.Load(), ss.bytes.Load(), ss.keyN.Load(), ss.nackN.Load(), ss.resentN.Load(),
-			ageMax, unsentMax, ss.endTail())
+			ageMax, unsentMax, skipN, dropN, v.GopMs(), ss.endTail(), src.Format(el))
 	})
 }
 
@@ -194,10 +189,6 @@ func (ss *session) run() {
 			ss.Close("panic_run")
 		}
 	}()
-	if ss.viewer == nil {
-		ss.fail("attach required") // server.go 가 이미 거른다(웹도 늘 attach)
-		return
-	}
 	ss.runAttach()
 }
 
@@ -277,7 +268,7 @@ func (ss *session) idleWatch() error {
 	}
 }
 
-// statsLoop: 5초마다 앱에 STATS(밀림·보낸 양).
+// statsLoop: 5초마다 클라이언트에 STATS(밀림·보낸 양).
 func (ss *session) statsLoop() error {
 	every := ss.srv.cfg.StatsEvery
 	if every <= 0 {
@@ -299,30 +290,27 @@ func (ss *session) statsLoop() error {
 			if ss.wm != nil {
 				mode = ss.wm.mode()
 			}
-			line := fmt.Sprintf("relay_mode=%s relay_pkts=%d relay_bytes=%d relay_age_max_ms=%d relay_unsent_max=%d relay_nack_n=%d relay_resent_n=%d relay_drop_n=0",
-				mode, p-lastPkts, b-lastBytes, age, unsent, ss.nackN.Load(), ss.resentN.Load())
-			if v := ss.viewer; v != nil {
-				// attach: 버린 패킷(건너뛰기·소리 넘침)과 Hub 칸(PROTOCOL "지표 칸").
-				skipN, dropN := v.Counts()
-				vn, _ := ss.srv.hub.Status()
-				gb, gov := ss.srv.hub.Gop()
-				line = fmt.Sprintf("relay_mode=%s relay_pkts=%d relay_bytes=%d relay_age_max_ms=%d relay_unsent_max=%d relay_nack_n=%d relay_resent_n=%d relay_drop_n=%d viewers=%d skip_to_key_n=%d gop_ms=%d gop_bytes=%d gop_overflow_n=%d",
-					mode, p-lastPkts, b-lastBytes, age, unsent, ss.nackN.Load(), ss.resentN.Load(), dropN,
-					vn, skipN, v.GopMs(), gb, gov)
-				if w := ss.wmWT(); w != nil {
-					line += fmt.Sprintf(" wt_shard=%d wt_late_drop_n=%d wt_in_drop_n=%d", w.shardMax.Load(), w.lateDrop.Load(), w.inDrop.Load())
-				}
-				// 소리(시청자별): 받는 꼴, raw 블록(21.33ms)마다 부호화 시간 평균·최대(µs), 받은 소리 데이터 kbps.
-				codec, avg, mx, ab := v.AudioStats()
-				if !v.HasAudio() {
-					codec = "off"
-				}
-				var kbps int64
-				if el := now.Sub(last).Milliseconds(); el > 0 {
-					kbps = ab * 8 / el
-				}
-				line += fmt.Sprintf(" aud_codec=%s aud_enc_us_avg=%d aud_enc_us_max=%d aud_enc_kbps=%d", codec, avg, mx, kbps)
+			// 버린 패킷(건너뛰기·소리 넘침)과 Hub 칸(PROTOCOL.md "Metric fields").
+			v := ss.viewer
+			skipN, dropN := v.Counts()
+			vn, _ := ss.srv.hub.Status()
+			gb, gov := ss.srv.hub.Gop()
+			line := fmt.Sprintf("relay_mode=%s relay_pkts=%d relay_bytes=%d relay_age_max_ms=%d relay_unsent_max=%d relay_nack_n=%d relay_resent_n=%d relay_drop_n=%d viewers=%d skip_to_key_n=%d gop_ms=%d gop_bytes=%d gop_overflow_n=%d",
+				mode, p-lastPkts, b-lastBytes, age, unsent, ss.nackN.Load(), ss.resentN.Load(), dropN,
+				vn, skipN, v.GopMs(), gb, gov)
+			if w := ss.wmWT(); w != nil {
+				line += fmt.Sprintf(" wt_shard=%d wt_late_drop_n=%d wt_in_drop_n=%d", w.shardMax.Load(), w.lateDrop.Load(), w.inDrop.Load())
 			}
+			// 소리(시청자별): 받는 꼴, raw 블록(21.33ms)마다 부호화 시간 평균·최대(µs), 받은 소리 데이터 kbps.
+			codec, avg, mx, ab := v.AudioStats()
+			if !v.HasAudio() {
+				codec = "off"
+			}
+			var kbps int64
+			if el := now.Sub(last).Milliseconds(); el > 0 {
+				kbps = ab * 8 / el
+			}
+			line += fmt.Sprintf(" aud_codec=%s aud_enc_us_avg=%d aud_enc_us_max=%d aud_enc_kbps=%d", codec, avg, mx, kbps)
 			last = now
 			lastPkts, lastBytes = p, b
 			if err := ss.sendCtrl(proto.TypeStats, []byte(line)); err != nil {

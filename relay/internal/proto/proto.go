@@ -24,7 +24,7 @@ const (
 	TypePing     = 0x11
 	TypePong     = 0x12
 	TypeStats    = 0x13
-	// Redroid 화면 키보드(AOSP LatinIME) 켜기·끄기(1.0.2): 시청자 → IME_SET(1바이트), 중계기 → IME_STATE(한 줄).
+	// Redroid 화면 키보드(AOSP LatinIME) 켜기·끄기: 시청자 → IME_SET(1바이트), 중계기 → IME_STATE(한 줄).
 	TypeImeSet   = 0x16
 	TypeImeState = 0x17
 	// Redroid 전용 입력기(RemoteIme): 시청자 → IME_EDIT(편집 op), 중계기 → IME_INFO(한 줄 k=v: ime=up|down …).
@@ -45,7 +45,7 @@ const (
 	UDPPing     = 0x24
 	UDPPong     = 0x25
 	UDPHelloAck = 0x26
-	// 큰 소리 프레임(raw PCM)의 조각. AAC 는 그대로 uAudio.
+	// 큰 소리 프레임(raw PCM, 그리고 1100B 넘는 flac·opus 프레임)의 조각.
 	UDPAudioPiece = 0x27
 
 	FlagKey    = 1 << 0
@@ -76,16 +76,16 @@ const (
 	helloFlagUDP    = 1 << 1
 	helloFlagAttach = 1 << 2 // 0.6.0: 공유 서버에 붙는다(payload 끝 4바이트 설정)
 	helloFlagApply  = 1 << 3 // 0.6.0: attach 설정을 공유 서버에 적용(다르면 다시 띄운다)
-	helloFlagIme    = 1 << 4 // 1.0.2: IME_STATE 를 받는다. 옛 앱은 OK 뒤 바로 온 틀을 잃을 수 있어 이 비트가 없으면 보내지 않는다
+	helloFlagIme    = 1 << 4 // IME_STATE 를 받는다. 이 비트가 없으면 보내지 않는다
 	helloFlagRemote = 1 << 5 // 원격 입력기 길(IME_INFO 받기, IME_EDIT 보내기)
 
 	// HELLO attach audioCodec(시청자마다 받을 소리 꼴). 공유 서버는 늘 raw 로 잡는다.
-	// 0(옛 aac 자리)은 attach 에서 raw 로 본다. flac·opus 는 아직 raw 로 보낸다(OK 의 audioCodec 이 실제로 받는 꼴).
+	// 0 도 raw 로 본다. flac·opus 는 Hub 부호기가 만든다. 부호기를 못 만들면 raw(OK 의 audioCodec 이 실제로 받는 꼴).
 	AudioCodecRaw  = 1
 	AudioCodecFlac = 2
 	AudioCodecOpus = 3
 
-	// 웹(protocol/PROTOCOL.md "웹"): 조작 WS 의 JSON 틀·로그·알림, 미디어 WS 의 ATTACH stream 과 채널.
+	// 웹(protocol/PROTOCOL.md "Web"): 조작 WS 의 JSON 틀·로그·알림, 미디어 WS 의 ATTACH stream 과 채널.
 	TypeWHello        = 0x07
 	TypeWOK           = 0x08
 	TypeWLog          = 0x14
@@ -128,7 +128,7 @@ func ReadFrame(r io.Reader) (byte, []byte, error) {
 	return h[0], p, nil
 }
 
-// Hello: Attach 가 거짓이면 0.5.x 꼴 그대로(12바이트). 참이면 flags bit2(Apply 면 bit3도)와 끝에 maxFps u8 · audioCodec u8 · maxSize u16.
+// Hello: Attach 가 거짓이면 12바이트(중계기는 거절한다, attach_required). 참이면 flags bit2(Apply 면 bit3도)와 끝에 maxFps u8 · audioCodec u8 · maxSize u16.
 type Hello struct {
 	Scid   uint32
 	Prefix uint16
@@ -137,7 +137,7 @@ type Hello struct {
 
 	Attach     bool
 	Apply      bool
-	Ime        bool // bit4: IME_STATE 를 받는다(앱 1.0.2~). 웹은 W_HELLO 에서 늘 참
+	Ime        bool // bit4: IME_STATE 를 받는다(웹은 W_HELLO 에서 늘 참)
 	RemoteIme  bool // bit5: IME_INFO 를 받고 IME_EDIT 를 보낸다. 웹은 늘 참
 	MaxFps     uint8
 	AudioCodec uint8 // 시청자가 바라는 소리 꼴: 1 raw, 2 flac, 3 opus(0 은 raw 로 본다)

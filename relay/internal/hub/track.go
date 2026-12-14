@@ -1,6 +1,6 @@
 package hub
 
-// 시청자별 소리 꼴(PROTOCOL "공유 서버·attach" 소리). 공유 서버는 늘 raw PCM 을 보내고, 시청자는 raw·flac·opus 중 하나를 받는다.
+// 시청자별 소리 꼴(PROTOCOL.md "Shared server · attach" 소리). 공유 서버는 늘 raw PCM 을 보내고, 시청자는 raw·flac·opus 중 하나를 받는다.
 // 쓰는 꼴마다 트랙 하나(Hub.tracks): raw 는 그대로, flac·opus 는 부호기 하나를 그 꼴을 고른 시청자 모두가 나눠 쓴다.
 // 그 꼴의 마지막 시청자가 나가면 부호기를 멈춘다(pruneTracksLocked).
 

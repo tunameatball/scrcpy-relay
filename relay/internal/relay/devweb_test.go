@@ -124,11 +124,11 @@ func TestDevWebServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	if os.Getenv("DEV_WEB_WT_BLACKHOLE") == "1" && srv.wt != nil {
-		// 방화벽(DROP) 흉내: WT 포트에 온 UDP 를 모두 말없이 버린다 → 브라우저는 3초 뒤 /ws/media 로 내려가야 한다(3c 첫 줄).
+		// 방화벽(DROP) 흉내: WT 포트에 온 UDP 를 모두 말없이 버린다 → 브라우저는 3초 뒤 /ws/media 로 내려가야 한다.
 		srv.wt.conn.ok = func(net.Addr) bool { return false }
 	}
 	if n := envInt("DEV_WEB_WT_CLOSE_AFTER_S"); n > 0 {
-		// 보던 중 WT 닫힘 흉내(3c): 붙은 뒤 n 초마다 열린 WT 를 모두 닫는다 → 브라우저는 /ws/media 로 이어 가야 한다.
+		// 보던 중 WT 닫힘 흉내: 붙은 뒤 n 초마다 열린 WT 를 모두 닫는다 → 브라우저는 /ws/media 로 이어 가야 한다.
 		go func() {
 			for range time.Tick(time.Duration(n) * time.Second) {
 				srv.mu.Lock()

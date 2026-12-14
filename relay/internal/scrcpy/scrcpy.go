@@ -3,7 +3,7 @@
 // 공유 서버(hub 패키지)가 띄우고 끝낸다.
 //
 // 왜 끝내나: 조작 소켓이 닫히면 scrcpy 5.0.1 서버는 끝내기를 시작하지만 영상 인코더 스레드를 기한 없이 join 한다. 그 스레드는 EOS
-// (Redroid 인코더는 내지 않는다)나 다음 프레임 쓰기 실패로만 끝난다(서버 jar 의 바이트코드로 확인, PROTOCOL.md "서버 끝내기").
+// (Redroid 인코더는 내지 않는다)나 다음 프레임 쓰기 실패로만 끝난다(서버 jar 의 바이트코드로 확인, PROTOCOL.md "Hub").
 // 그래서 소켓만 닫아서는 서버가 언제 끝날지 정할 수 없다.
 package scrcpy
 
@@ -22,8 +22,8 @@ import (
 
 var scidHexRe = regexp.MustCompile(`^[0-9a-f]{8}$`)
 
-// killTemplate 은 앱의 ScrcpyServer.kill 과 같은 패턴 `[s]cid=<scid>` 로 그 scid 의 프로세스만 끝내고, 끝내기 전 개수와 pkill 의 종료 코드를 찍는다.
-// scid 는 늘 8자리라 다른 scid 와 겹칠 수 없고, ws-scrcpy 의 `Server 1.19-ws8` 은 scid= 인자가 없어 걸리지 않는다.
+// killTemplate 은 `[s]cid=<scid>` 패턴으로 그 scid 의 프로세스만 끝내고, 끝내기 전 개수와 pkill 의 종료 코드를 찍는다.
+// scid 는 늘 8자리라 다른 scid 와 겹칠 수 없고, scid= 인자가 없는 다른 scrcpy 서버(예: ws-scrcpy)는 걸리지 않는다.
 // `[s]` 는 이 명령을 실행하는 sh 자신(명령 글에 `[s]cid=` 가 그대로 있다)을 빼려는 것.
 const killTemplate = "n=$(pgrep -f '[s]cid=%[1]s' | wc -l); pkill -f '[s]cid=%[1]s'; echo n=$n exit=$?"
 
@@ -68,7 +68,7 @@ func parseKill(out string) KillResult {
 }
 
 // 공유 서버는 이 중계기만 띄우므로, 중계기가 막 떴을 때(Hub 에 서버가 없을 때) 남아 있는 같은 접두의 서버는 앞 프로세스가 띄우다 만
-// 것이다(SIGTERM 중 띄우기·SIGKILL). 0.6.0 앱은 접두 7fff 를 쓰지 않는다(ScrcpyServer.devicePrefix).
+// 것이다(SIGTERM 중 띄우기·SIGKILL). 앱·웹 접두는 7fff 를 쓰지 않는다(앱 ScrcpyServer.devicePrefix, 웹 0x7ffe 까지).
 // toybox pgrep -f 는 확장 정규식이다(Redroid 에서 확인).
 //
 // SharedOrphanCommand 는 공유 서버 접두 [prefix](운영 0x7fff, 개발 중계기는 다른 값)의 서버를 모두 끝내는 명령. %04x 라 늘 4자리 16진수다.
@@ -93,7 +93,7 @@ func KillSharedOrphans(adbAddr string, prefix uint16, timeout time.Duration) Kil
 }
 
 // KillServer 는 adbd([adbAddr])에 새 연결을 짧게 열어 그 scid 의 scrcpy 서버를 끝낸다. 모두 [timeout] 안에.
-// 세션의 adb 연결은 이미 닫았거나 깨졌을 수 있어 쓰지 않는다.
+// 공유 서버의 adb 연결은 이미 닫았거나 깨졌을 수 있어 쓰지 않는다.
 func KillServer(adbAddr string, scid uint32, timeout time.Duration) KillResult {
 	cmd, err := killCommandHex(scidHex(scid))
 	if err != nil {
@@ -122,15 +122,14 @@ var scrcpyJar []byte
 const (
 	scrcpyVersion = "5.0.1"
 	JarSHA        = "764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536"
-	// ws-scrcpy 의 scrcpy-server.jar 와 다른 이름(앱의 ScrcpyServer.REMOTE_PATH 와 같다).
+	// 다른 도구가 올린 scrcpy-server.jar 와 겹치지 않는 이름.
 	scrcpyJarPath = "/data/local/tmp/scrcpy-server-v5.jar"
 
 	jarHashCommand = "sha256sum " + scrcpyJarPath + " 2>/dev/null"
 )
 
-// startTemplate 는 앱의 ScrcpyServer.command(audio=true, audioCodec=raw, audio_source=output, 영상 8Mbps, video_codec_options 없음)와
-// 같은 인자. 소리는 늘 raw 로 켠다(공유 서버): raw 라 audio_bit_rate 는 넣지 않는다(앱과 같다).
-// max_size 는 0 이면 넣지 않는다(앱 명령과 바이트까지 같다).
+// startTemplate 은 공유 서버 명령(소리 raw·audio_source=output, 영상 8Mbps, video_codec_options 없음).
+// 소리는 늘 raw 로 켜서 audio_bit_rate 는 넣지 않는다. max_size 는 0 이면 넣지 않는다.
 const startTemplate = "CLASSPATH=" + scrcpyJarPath + " app_process / com.genymobile.scrcpy.Server " + scrcpyVersion + " " +
 	"scid=%s log_level=verbose tunnel_forward=true audio=true audio_codec=raw audio_source=output control=true " +
 	"video_encoder=" + redroidEncoder + " video_codec=h264 max_fps=%d video_bit_rate=8000000 %s" +
@@ -213,7 +212,7 @@ func StartServer(a *adb.Conn, scid uint32, p proto.ServerParams, timeout time.Du
 	return StartResult{Shell: sh, Pushed: pushed}, nil
 }
 
-// IsCaptureResetLine 은 앱 ScrcpySession.isCaptureResetLine 을 옮긴 것: 서버가 캡처를 다시 시작하려 할 때(=Redroid 인코더가 EOS 를
+// IsCaptureResetLine 은 서버가 캡처를 다시 시작하려 할 때(=Redroid 인코더가 EOS 를
 // 내지 않아 영상이 멈출 때) 찍는 줄. `DisplayMonitor: A -> B` 는 A 와 B 가 다를 때만 친다(log_level=verbose 에서만 나온다).
 func IsCaptureResetLine(line string) bool {
 	if strings.Contains(line, "Video capture reset") {

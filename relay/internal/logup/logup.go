@@ -1,4 +1,4 @@
-// Package logup 은 로그 올리기(0.6.0, PROTOCOL.md "로그 올리기")다: 앱이 adb 로 하던 Redroid `viewer-logs/<접두>/` 쓰기를 중계기가 대신한다.
+// Package logup 은 로그 올리기(0.6.0, PROTOCOL.md "Log upload")다: 앱이 보낸 진단 로그를 중계기가 Redroid `viewer-logs/<접두>/` 에 쓴다.
 // 한 TCP 연결에 LOG_* 요청과 LOG_INFO 답이 여러 번 오간다. 오류는 ERR 를 보내고 연결을 닫는다.
 //
 // 셸 명령은 아래 고정 틀뿐이고, 틀에 들어가는 값은 검사한 접두(16진 4자리)·이름(허용 목록)·중계기가 셈한 숫자다(모두 작은따옴표 안).
@@ -49,7 +49,7 @@ func validLogName(n string) bool { return logNameRe.MatchString(n) && !strings.C
 // logReplaceable: COMMIT mode 0 이 있는 파일을 바꿔도 되는 이름(앱이 통째로 다시 올리는 것). 나머지는 처음 한 번만 쓴다.
 func logReplaceable(n string) bool { return n == "active.log.gz" || n == "meta.txt" }
 
-// 목록 출력 상한: 줄당 약 75B 라 64KiB 면 파일 870개쯤에서 end 가 잘려 그 접두의 모든 틀이 실패했다.
+// 목록 출력 상한: 줄당 약 75B 라 64KiB 면 파일 870개쯤에서 end 가 잘린다.
 const logOutMax = 4 << 20
 
 var logPrefixLocks sync.Map // uint16 → *sync.Mutex

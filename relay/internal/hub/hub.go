@@ -1,4 +1,4 @@
-// Package hub 는 공유 scrcpy 서버 하나를 띄우고 그 영상·소리를 붙은 시청자 모두에게 나눠 보낸다(protocol/PROTOCOL.md "공유 서버·attach").
+// Package hub 는 공유 scrcpy 서버 하나를 띄우고 그 영상·소리를 붙은 시청자 모두에게 나눠 보낸다(protocol/PROTOCOL.md "Shared server · attach").
 //
 // 구조
 //   - sharedServer 는 서버 하나(scid 0x7fffXXXX)와 그 adb 연결: shell v2(서버 출력·종료), 영상·소리·조작 스트림. 고루틴 넷이
@@ -39,7 +39,7 @@ const (
 	viewerQueueAge   = 2 * time.Second
 	viewerQueueBytes = 4 << 20
 	// GOP 기억 상한. 넘으면 다음 키프레임까지 기억하지 않는다(늦게 붙는 시청자는 키프레임을 기다린다).
-	// 대기열(4MB)보다 넉넉히 작게: 같으면 큰 GOP 를 미리 채운 뒤 첫 실시간 패킷에서 넘쳐 통째로 버리고 키를 기다렸다.
+	// 미리 넣은 GOP 는 대기열 넘침 셈(바이트·나이)에 들지 않는다(queue.go over).
 	gopMaxBytes = 8 << 20
 	// 1분 안에 이만큼 다시 띄우면 그만둔다(서버가 곧바로 죽는 고리).
 	maxRestartsPerMin = 5
@@ -276,8 +276,8 @@ func (h *Hub) prefillLocked(v *Viewer) {
 	if v.aq != nil {
 		var ai []Item
 		t := h.tracks[v.track]
-		// 설정 패킷은 코덱 뒤에만(코덱을 아직 모르면 readAudio 가 코덱 → 설정 차례로 넣는다). 전에는 서버를 막 띄울 때
-		// 부호기 설정이 코덱보다 먼저 가서 UDP 시청자가 codec=0 을 받아 소리를 껐다.
+		// 설정 패킷은 코덱 뒤에만(코덱을 아직 모르면 readAudio 가 코덱 → 설정 차례로 넣는다). 코덱보다 먼저 가면
+		// UDP 시청자가 codec=0 으로 보고 소리를 끈다.
 		if h.acodecOK {
 			ai = append(ai, Item{kind: qAudioCodec, codec: t.streamCodec(h.acodec)})
 			if c := t.config(); c != nil {
@@ -490,7 +490,7 @@ func (h *Hub) doStart(ep int, old *sharedServer, params proto.ServerParams, read
 		h.pruneTracksLocked()
 		h.mu.Unlock()
 		log.Printf("shared start_fail why=%s %s ms=%d err=%q", why, params, time.Since(t0).Milliseconds(), err.Error())
-		// 닫기(ERR 보내기, 시청자마다 길면 10초)는 startMu 밖에서: 다음 띄우기를 늦추지 않게(TODO).
+		// 닫기(ERR 보내기, 시청자마다 길면 10초)는 startMu 밖에서: 다음 띄우기를 늦추지 않게.
 		go func() {
 			for _, v := range kick {
 				v.kick("shared_start_failed")

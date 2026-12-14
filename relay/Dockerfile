@@ -40,13 +40,13 @@ COPY relay/ ./
 # scrcpy-server(Genymobile/scrcpy, Apache-2.0)는 저장소에 없다: 공식 GitHub 릴리스에서 받아 SHA-256 을 대조한다(어긋나면 빌드 실패).
 RUN sh scripts/fetch-scrcpy-server.sh
 COPY --from=web /src/relay/webui/dist/ ./webui/dist/
-# 정적 링크(-extldflags -static). netgo·osusergo: 이름 풀기·사용자 찾기는 전처럼 Go 것(scratch 에 libc 설정 파일이 없다).
+# 정적 링크(-extldflags -static). netgo·osusergo: 이름 풀기·사용자 찾기는 Go 것(scratch 에 libc 설정 파일이 없다).
 # 동적 링크가 끼면(INTERP) 빌드를 멈춘다.
 RUN go build -trimpath -tags nolibopusfile,netgo,osusergo -ldflags="-s -w -linkmode external -extldflags -static" -o /out/scrcpy-relay . \
  && ! readelf -l /out/scrcpy-relay | grep -q INTERP \
  && mkdir -p /out/state
 
-# 검사 단계: CI 가 먼저 이 단계만 빌드한다(docker build --target test). 시험 벡터(protocol/vectors.json·audio_pieces.bin·constants.json)가 코드와 같은지도 본다.
+# 검사 단계: docker build --target test 일 때만 돈다(기본 빌드는 이 단계를 건너뛴다). 시험 벡터(protocol/vectors.json·audio_pieces.bin·constants.json)가 코드와 같은지도 본다.
 # -race 는 Alpine(musl)에서도 돈다(Go 1.27, amd64·arm64 확인).
 FROM build AS test
 RUN go vet ./... && go test -count=1 -race ./...

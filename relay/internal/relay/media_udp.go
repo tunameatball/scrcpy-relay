@@ -83,15 +83,15 @@ func (o *udpVideoOut) send(p proto.Packet) error {
 	if err := ss.sendFrame(o.frame, p.Head, p.N, p.Data, flags); err != nil {
 		return err
 	}
-	// 중계기 안의 나이: adb 에서 읽은 때부터 샤드를 다 보낸 때까지(속도 맞추기 대기 포함). tcp 길과 같은 칸(전엔 늘 0).
+	// 중계기 안의 나이: adb 에서 읽은 때부터 샤드를 다 보낸 때까지(속도 맞추기 대기 포함). tcp 길과 같은 칸.
 	if !p.At.IsZero() {
 		obs.Max(&ss.ageMaxMs, time.Since(p.At).Milliseconds())
 	}
 	return nil
 }
 
-// udpAudioOut: AAC 는 AUDIO(직전 프레임을 함께), raw 는 AUDIO_PIECE(조각 + RS 패리티).
-// flac·opus(Hub 부호기)는 프레임이 udpAudioMax 이하면 AUDIO, 넘으면 AUDIO_PIECE 이고, 두 꼴이 seq 하나를 나눠 쓴다.
+// udpAudioOut: raw 는 AUDIO_PIECE(조각 + RS 패리티), flac·opus(Hub 부호기)는 프레임이 udpAudioMax 이하면
+// AUDIO(직전 프레임을 함께), 넘으면 AUDIO_PIECE 이고 두 꼴이 seq 하나를 나눠 쓴다.
 type udpAudioOut struct {
 	ss       *session
 	codecID  uint32
@@ -105,7 +105,7 @@ const (
 	// udpAudioMax: flac·opus 프레임이 이 크기 이하면 AUDIO 하나로, 넘으면 AUDIO_PIECE 로.
 	udpAudioMax = proto.UDPAudioMax
 	// udpAudioDatagramMax: AUDIO 에 직전 프레임을 함께 실어도 이 크기(VIDEO 패킷 상한 32+1200 과 같다)를 넘지 않을 때만 싣는다.
-	// 넘으면 IP 조각으로 나뉘어(WireGuard MTU 1420) 조각 하나만 잃어도 둘 다 잃는다.
+	// 넘으면 IP 조각으로 나뉘어(VPN 터널처럼 MTU 가 작은 길, 예 WireGuard 1420) 조각 하나만 잃어도 둘 다 잃는다.
 	udpAudioDatagramMax = proto.VideoHeaderLen + proto.MaxShard
 )
 
@@ -124,8 +124,8 @@ func (o *udpAudioOut) codec(c uint32) error {
 
 func (o *udpAudioOut) send(p proto.Packet) error {
 	ss := o.ss
-	// Hub 부호기(attach 시청자)의 flac·opus 만.
-	hubEnc := ss.viewer != nil && (o.codecID == proto.CodecFlac || o.codecID == proto.CodecOpus)
+	// Hub 부호기의 flac·opus 만(공유 서버는 늘 raw 를 보낸다).
+	hubEnc := o.codecID == proto.CodecFlac || o.codecID == proto.CodecOpus
 	if hubEnc && !p.IsConfig() && len(p.Data) > udpAudioMax {
 		// 큰 flac 프레임(1024 샘플, 보통 2~4KB): raw 처럼 조각 + RS 패리티. seq 는 AUDIO 와 함께 센다. 다음 AUDIO 에 직전 프레임으로 싣지 않는다.
 		o.seq++
@@ -141,7 +141,7 @@ func (o *udpAudioOut) send(p proto.Packet) error {
 		return nil
 	}
 	if o.codecID == proto.CodecRaw {
-		// raw PCM(20ms 3840B)은 한 패킷에 실으면 IP 조각이 나서(WireGuard MTU 1420) 조각 하나만 잃어도 프레임을 잃는다.
+		// raw PCM(20ms 3840B)은 한 패킷에 실으면 IP 조각이 나서(VPN 터널처럼 MTU 가 작은 길, 예 WireGuard 1420) 조각 하나만 잃어도 프레임을 잃는다.
 		// 프레임마다 1200B 이하 조각 + RS 패리티로 보낸다(AUDIO_PIECE). 다시 보내기는 없다 — 기다리는 동안 뒤 소리가 막히지 않게.
 		if len(p.Data) == 0 {
 			return nil
@@ -163,9 +163,9 @@ func (o *udpAudioOut) send(p proto.Packet) error {
 	}
 	o.seq++
 	if p.IsConfig() {
-		// AAC csd·flac STREAMINFO·OpusHead: 0·50·200ms 에 세 번(같은 seq). 직전 프레임으로 싣지 않는다.
-		// 설정도 seq 하나를 쓰므로 설정 다음 AUDIO 에 설정 앞 프레임을 prev 로 싣지 않는다: 받는 쪽(0.6.4 까지의 앱)은 seq−1 이 비었다고 보고
-		// 이미 낸 프레임을 "빠진 직전 프레임" 으로 다시 냈다(스트림 중간 설정, 공유 서버 다시 띄움 등).
+		// flac STREAMINFO·OpusHead: 0·50·200ms 에 세 번(같은 seq). 직전 프레임으로 싣지 않는다.
+		// 설정도 seq 하나를 쓰므로 설정 다음 AUDIO 에 설정 앞 프레임을 prev 로 싣지 않는다(받는 쪽이 seq−1 을 빈 것으로 보고
+		// 이미 낸 프레임을 다시 내지 않게 — 스트림 중간 설정, 공유 서버 다시 띄움 등).
 		o.prev, o.prevHead = nil, 0
 		b := proto.AudioPacket{Flags: proto.FlagConfig, Session: ss.id, Seq: o.seq, Codec: o.codecID, Head: p.Head, Data: p.Data}.Encode()
 		ss.sendUDP(b, false)
@@ -291,7 +291,7 @@ func (ss *session) fromApp(addr *net.UDPAddr, typ byte, now time.Time) bool {
 	return false
 }
 
-// writeUDP 는 데이터그램 하나를 보낸다. 오류(EPERM·ENETUNREACH·ENOBUFS 등)는 세고 첫 번과 10초마다 한 줄(전엔 버렸다).
+// writeUDP 는 데이터그램 하나를 보낸다. 오류(EPERM·ENETUNREACH·ENOBUFS 등)는 세고 첫 번과 10초마다 한 줄.
 func (ss *session) writeUDP(b []byte, addr *net.UDPAddr) {
 	if _, err := ss.srv.udp.WriteToUDP(b, addr); err != nil {
 		if k, ok := ss.udpSendErr.Hit(time.Now(), udpLogGap); ok {

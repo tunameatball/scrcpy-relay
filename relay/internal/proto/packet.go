@@ -36,7 +36,7 @@ func (p Packet) Wire() []byte {
 	return b
 }
 
-// ReadVideoPacket 은 영상 패킷 하나(64MiB 까지). 오류 글은 0.5.1 세션과 같다(끝 줄 reason).
+// ReadVideoPacket 은 영상 패킷 하나(64MiB 까지). 오류 글은 끝 줄 reason 에 그대로 나온다.
 func ReadVideoPacket(r io.Reader) (Packet, error) {
 	var head [12]byte
 	if _, err := io.ReadFull(r, head[:]); err != nil {

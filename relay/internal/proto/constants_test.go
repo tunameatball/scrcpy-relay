@@ -7,7 +7,7 @@ import (
 	"github.com/tunameatball/scrcpy-relay/relay/internal/testutil"
 )
 
-// protocol/constants.json(규약 상수의 원본)과 중계기 상수가 같은지 본다. 앱(ProtocolConstantsTest)·웹(constants.test.ts)도 같은 파일을 본다.
+// protocol/constants.json(규약 상수의 원본)과 중계기 상수가 같은지 본다. 앱(ProtocolConstantsTest)·웹(protocol.test.ts)도 같은 파일을 본다.
 // shared 칸의 Hub 상수는 hub, log 칸은 logup 패키지 시험이 본다.
 func TestConstantsMatchProtocol(t *testing.T) {
 	c := testutil.Constants(t)

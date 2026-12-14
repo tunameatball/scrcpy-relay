@@ -53,7 +53,7 @@ func (ss *session) ctrlIn() error {
 			if ss.isClosed() {
 				return nil
 			}
-			// reason 은 그대로 app_closed(바깥 스크립트가 이 값을 본다), 실제 까닭(EOF·reset·WS close code)은 끝 줄 ctrl_err.
+			// reason 은 그대로 app_closed(로그를 보는 도구가 이 값에 기댄다), 실제 까닭(EOF·reset·WS close code)은 끝 줄 ctrl_err.
 			e := err.Error()
 			ss.ctrlErr.Store(&e)
 			ss.Close("app_closed")

@@ -1,6 +1,6 @@
 package relay
 
-// 웹 WebTransport 입구(protocol/PROTOCOL.md "웹 WebTransport"): HTTP/3(QUIC) 를 cfg.WTListen(기본 :27201/udp)에 연다.
+// 웹 WebTransport 입구(protocol/PROTOCOL.md "WebTransport media path"): HTTP/3(QUIC) 를 cfg.WTListen(기본 :27201/udp)에 연다.
 // 리버스 프록시를 거치지 않는 길이라 중계기가 모두 검사한다:
 //   - 출발 주소 ALLOW_CIDR: QUIC 핸드셰이크 전에 UDP 를 거른다(allowConn).
 //   - Origin: CONNECT 의 Origin 이 WebOrigins 가운데 하나.
@@ -225,7 +225,7 @@ func (w *wtServer) run() {
 	switch {
 	case err == nil:
 	case errors.Is(err, quic.ErrServerClosed) || errors.Is(err, net.ErrClosed) || errors.Is(err, context.Canceled):
-		// 닫는 중(SIGTERM·시험 끝): 오류가 아니다('wt serve err=context canceled' 가 오류처럼 남았다)
+		// 닫는 중(SIGTERM·시험 끝): 오류가 아니다
 		log.Printf("wt serve stopped why=shutdown")
 	default:
 		log.Printf("wt serve err=%v", err)

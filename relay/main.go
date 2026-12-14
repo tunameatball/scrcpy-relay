@@ -20,7 +20,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
-	_ "time/tzdata" // scratch 이미지에 시간대 파일이 없다: TZ(예: Asia/Seoul)를 바이너리 안의 표로 푼다
+	_ "time/tzdata" // scratch 이미지에 시간대 파일이 없다: TZ(예: Europe/Berlin)를 바이너리 안의 표로 푼다
 
 	"github.com/tunameatball/scrcpy-relay/relay/internal/hub"
 	"github.com/tunameatball/scrcpy-relay/relay/internal/obs"
@@ -57,7 +57,7 @@ func loadConfig() (relay.Config, error) {
 		TestSpike:  time.Duration(envFloat("TEST_SPIKE_MS", 0) * float64(time.Millisecond)),
 		TestEvery:  time.Duration(envFloat("TEST_EVERY_S", 0) * float64(time.Second)),
 		HTTPListen: env("HTTP_LISTEN", "0.0.0.0:27280"),
-		// WebTransport(UDP). "off" 면 끈다(브라우저는 모두 /ws/media). 방화벽으로 이 UDP 포트를 VPN 대역에만 연다.
+		// WebTransport(UDP). "off" 면 끈다(브라우저는 모두 /ws/media). ALLOW_CIDR 밖의 UDP 는 QUIC 전에 버린다.
 		WTListen: env("WT_LISTEN", "0.0.0.0:27201"),
 		WebFS:    webui.FS(),
 		NoSweep:  os.Getenv("DEV_NO_SWEEP") == "1",
@@ -127,7 +127,7 @@ func healthcheck() int {
 		fmt.Println("unhealthy: no HEALTH_OK", err)
 		return 1
 	}
-	// 답의 adb= 는 정보로만 찍는다(Redroid 는 자기 헬스체크·워치독이 본다. adb 가 안 돼도 중계기는 healthy).
+	// 답의 adb= 는 정보로만 찍는다(Redroid 상태는 따로 감시한다. adb 가 안 돼도 중계기는 healthy).
 	fmt.Printf("healthy %s\n", p)
 	return 0
 }
@@ -136,7 +136,7 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
 	}
-	// 줄 머리: 2026-01-02T15:04:05.000+09:00(날짜·밀리초·시간대). 시간대는 TZ 환경 변수.
+	// 줄 머리: 2026-01-02T15:04:05.000+00:00(날짜·밀리초·시간대). 시간대는 TZ 환경 변수.
 	log.SetFlags(0)
 	log.SetOutput(obs.NewStampWriter(os.Stderr))
 	cfg, err := loadConfig()
@@ -147,7 +147,7 @@ func main() {
 		log.Print("warn ALLOW_CIDR is empty: every connection is refused. Set it to the networks that may connect, e.g. ALLOW_CIDR=192.168.0.0/16 (LAN), 10.0.0.0/24 (VPN) or 0.0.0.0/0,::/0 (anyone)")
 	}
 	if cfg.HTTPListen != "" && len(cfg.WebOrigins) == 0 {
-		log.Print("warn WEB_ORIGINS is empty: browsers will be refused on /ws and /ws/media (set e.g. WEB_ORIGINS=https://relay.example.com)")
+		log.Print("warn WEB_ORIGINS is empty: browsers will be refused on /ws, /ws/media and /wt (set e.g. WEB_ORIGINS=https://relay.example.com)")
 	}
 	srv, err := relay.NewServer(cfg)
 	if err != nil {

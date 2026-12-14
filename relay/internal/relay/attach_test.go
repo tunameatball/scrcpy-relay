@@ -268,9 +268,6 @@ func TestAttachUDPAndTCPTogether(t *testing.T) {
 	if got := f.KillCmds(); len(got) != 1 || got[0] != fmt.Sprintf(fakeadb.KillTemplate, inst.Scid) {
 		t.Fatalf("kills %q", got)
 	}
-	if strings.Contains(logs.String(), " server_kill scid=00000000") {
-		t.Fatal("attach session ran its own server_kill")
-	}
 	for _, want := range []string{"attach=1 fps=60 max_size=0 audio_want=raw apply=false", "attach=1 fps=60 max_size=0 audio=raw viewers=2", "end reason=app_closed mode=udp", "attach=1 skip_to_key_n=0"} {
 		if !strings.Contains(logs.String(), want) {
 			t.Fatalf("no %q in log:\n%s", want, logs)
@@ -363,7 +360,7 @@ func TestAttachLimits(t *testing.T) {
 	}
 }
 
-// attach 가 아닌 HELLO(0.5.x 의 옛 꼴)는 받지 않는다: ERR 로 답하고 닫는다.
+// attach 가 아닌 HELLO 는 받지 않는다: ERR 로 답하고 닫는다.
 func TestNonAttachHelloRejected(t *testing.T) {
 	f := fakeadb.NewRedroid(t)
 	srv := startRelay(t, f.Addr(), Config{})

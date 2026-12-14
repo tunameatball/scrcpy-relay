@@ -38,7 +38,7 @@ type Config struct {
 	TestLoss  float64       // 시험용: UDP 보내기를 이 확률로 버린다(0~1, 기본 0)
 	TestSpike time.Duration // 시험용: TestEvery 마다 보내기를 이만큼 멈춘다(UDP·tcp-relay 모두)
 	TestEvery time.Duration
-	// 세션이 끝날 때 그 scid 의 scrcpy 서버를 끝내는 adb shell 에 주는 시간(0 이면 3초). Close 는 기다리지 않는다.
+	// 공유 서버 끝내기·쓸기 adb shell 에 주는 시간(0 이면 3초, hub.Config.KillTimeout).
 	KillTimeout time.Duration
 	// 공유 서버: 마지막 시청자가 나간 뒤 끝내기까지(0 이면 SharedIdle = 60초).
 	SharedIdle time.Duration
@@ -52,7 +52,7 @@ type Config struct {
 	HTTPListen string
 	WebOrigins []string
 	WebFS      fs.FS
-	// 개발용(DEV_NO_SWEEP): 시작·끝낼 때 공유 서버(7fff····) 쓸기를 하지 않는다. 맥의 개발 중계기가 운영 중계기의 공유 서버를 끝내지 않게.
+	// 개발용(DEV_NO_SWEEP): 시작·끝낼 때 공유 서버(7fff····) 쓸기를 하지 않는다. 같은 기기에 붙은 개발 중계기가 운영 중계기의 공유 서버를 끝내지 않게.
 	NoSweep bool
 	// LogUpload: 진단 로그 올리기(선택, 기본 끔 — main.go LOG_UPLOAD=1 일 때만). 켜면 앱의 LOG_* 와 웹 로그(W_LOG)를
 	// Redroid /data/local/tmp/viewer-logs/ 에 붙인다. 끄면 LOG_* 는 ERR 로 거절하고, 웹 로그는 Session·Stats 줄만 중계기 로그에 남긴다.
@@ -96,7 +96,7 @@ type Server struct {
 	httpSrv  *http.Server
 	webFiles map[string]*webFile
 
-	// 로그 수치: 앱 UDP 입구에서 버린 것(누적, 1분 stats 줄은 델타), 조용히 닫던 TCP 입구(10초에 한 줄로 묶음)
+	// 로그 수치: 앱 UDP 입구에서 버린 것(누적, 1분 stats 줄은 델타), 거절한 TCP 입구(10초에 한 줄로 묶음)
 	udpInUnknownN, udpInBadN atomic.Int64
 	udpReadErr               obs.Counter
 	rejectTCP, rejectAttach  obs.Counter
@@ -171,7 +171,7 @@ func (s *Server) InCounts() (udpUnknown, udpBad, ctrlDrop int64) {
 // HubSrc 는 1분 stats 줄의 원천 영상 칸(hub.SrcStats, 창을 비운다).
 func (s *Server) HubSrc() (hub.SrcStat, time.Duration) { return s.hub.SrcStats() }
 
-// rejectLog 는 조용히 닫던 TCP 입구를 남긴다. 같은 갈래는 첫 번과 10초마다 한 줄, 사이는 n=.
+// rejectLog 는 거절한 TCP 입구를 남긴다. 같은 갈래는 첫 번과 10초마다 한 줄, 사이는 n=.
 func (s *Server) rejectLog(c *obs.Counter, format string, args ...any) {
 	if k, ok := c.Hit(time.Now(), 10*time.Second); ok {
 		log.Printf(format+" n=%d", append(args, k)...)
@@ -250,14 +250,14 @@ func (s *Server) Shutdown() {
 		time.Sleep(20 * time.Millisecond)
 	}
 	// 공유 서버를 띄우는 중이었으면(adb·jar·소켓 열기는 길게 걸린다) 그 띄우기가 끝내기 전에 프로세스가 끝날 수 있다:
-	// 7fff 서버를 한 번 쓸어 둔다(그 뒤에 뜬 것은 다음 중계기가 시작할 때 쓴다). stop_grace_period 10초 안.
+	// 7fff 서버를 한 번 쓸어 둔다(그 뒤에 뜬 것은 다음 중계기가 시작할 때 쓴다). docker stop 기본 10초 안.
 	if s.pending() > 0 && !s.cfg.NoSweep {
 		r := scrcpy.KillSharedOrphans(s.cfg.AdbAddr, s.hub.Prefix(), s.killTimeout())
 		log.Printf("shared orphan_kill why=shutdown result=%s n=%s err=%v", r.Result, r.N, r.Err)
 	}
 }
 
-// pending 은 아직 끝나지 않은 서버 끝내기(세션)와 공유 서버 띄우기·끝내기(Hub) 수.
+// pending 은 아직 끝나지 않은 공유 서버 띄우기·끝내기 수(hub.Pending).
 func (s *Server) pending() int64 { return s.hub.Pending() }
 
 // SweepSharedOrphans 는 시작할 때 한 번(Serve 전에): 앞 중계기가 남긴 공유 서버를 끝낸다(hub.SweepOrphans).
@@ -338,7 +338,7 @@ func (s *Server) handleConn(c net.Conn, healthOnly bool) {
 			return
 		}
 		if !h.Attach {
-			// attach 가 아닌 HELLO(0.5.x 꼴)는 받지 않는다. 앱·웹은 늘 attach(공유 서버 시청자)다.
+			// attach 가 아닌 HELLO 는 받지 않는다. 앱·웹은 늘 attach(공유 서버 시청자)다.
 			log.Printf("reject hello from=%s prefix=%04x reason=attach_required", c.RemoteAddr(), h.Prefix)
 			_ = proto.WriteFrame(c, proto.TypeErr, []byte("attach required"))
 			c.Close()
@@ -433,10 +433,9 @@ func (s *Server) startSession(ctrl ctrlPath, h proto.Hello, web *webInfo) {
 	if web != nil {
 		ss.wm = newWSMedia(ss)
 	}
-	if h.Attach {
-		want, _ := h.WantAudio()
-		ss.viewer = hub.NewViewer(fmt.Sprintf("%08x", ss.id), h.Prefix, h.Audio, want, ss.closed, ss.fail)
-	}
+	// 앱 HELLO 는 위에서 attach 만 받고, 웹 W_HELLO 는 늘 attach 다.
+	want, _ := h.WantAudio()
+	ss.viewer = hub.NewViewer(fmt.Sprintf("%08x", ss.id), h.Prefix, h.Audio, want, ss.closed, ss.fail)
 	ss.touch()
 	s.mu.Lock()
 	byPrefix := s.byPrefix

@@ -6,7 +6,7 @@ package relay
 //   2. 혼잡 문턱: quic-go 는 데이터그램 줄(32개)이 차면 SendDatagram 이 기다린다. 키프레임·설정이 아닌 영상 프레임이 속도 몫보다 wtLateMs 넘게
 //      걸리면 남은 샤드를 버린다(브라우저가 NACK·키프레임 기다리기로 처리, wt_late_drop_n).
 //   3. 받는 데이터그램(U_HELLO·U_PING·NACK)에 속도 상한(wtInRate). 넘으면 버린다(wt_in_drop_n).
-// 앱 UDP 코드는 바꾸지 않는다(포트도 따로) — 같은 규칙을 이 파일에 따로 둔다.
+// 앱 UDP(media_udp.go)와 규칙은 같지만 코드는 따로 둔다(포트도 따로).
 
 import (
 	"context"
@@ -393,14 +393,14 @@ func (w *wtSink) quicStats() string {
 }
 
 // closeErr 는 세션이 닫혔으면 webtransport 가 기억한 닫은 오류(아니면 nil). 받기 오류(recvErr)는 CONNECT 길의 context 원인이라
-// 브라우저가 닫아도 "stream closed" 뿐일 수 있다(그러면 why=err 로 찍혔다). 닫혔으면 webtransport 는 그 오류를 스트림 받기에서 돌려준다:
+// 브라우저가 닫아도 "stream closed" 뿐일 수 있다. 닫혔으면 webtransport 는 그 오류를 스트림 받기에서 돌려준다:
 // 이미 취소한 ctx 로 AcceptUniStream 을 불러 그것만 읽는다(브라우저는 스트림을 열지 않는다, 닫히지 않았으면 ctx 오류).
 func (w *wtSink) closeErr() error {
 	if w.sess == nil {
 		return nil
 	}
 	// 받기 오류가 세션보다 먼저 올 수 있다: 세션은 CONNECT 길에서 닫음을 읽어 닫은 오류를 기억한 '뒤에' 자기 context 를 닫는다.
-	// 그 context 가 닫힐 때까지 조금(최대 wtCloseWait) 기다려야 브라우저의 닫음 꼴을 놓치지 않는다(TestWTClientClose 가 -race 에서 40번에 2번 놓쳤다).
+	// 그 context 가 닫힐 때까지 조금(최대 wtCloseWait) 기다려야 브라우저의 닫음 꼴을 놓치지 않는다(기다리지 않으면 -race 에서 가끔 놓친다, TestWTClientClose).
 	select {
 	case <-w.sess.Context().Done():
 	case <-time.After(wtCloseWait):

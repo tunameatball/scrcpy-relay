@@ -11,7 +11,7 @@ import (
 )
 
 // 스트림 중간 설정(공유 서버 다시 띄움 등): 설정은 seq 하나를 쓰고, 설정 다음 AUDIO 는 설정 앞 프레임을 prev 로 싣지 않는다
-// (받는 쪽이 이미 낸 프레임을 "빠진 직전 프레임" 으로 다시 내던 것).
+// (받는 쪽이 이미 낸 프레임을 "빠진 직전 프레임" 으로 다시 내지 않게).
 func TestUDPAudioNoPrevAcrossConfig(t *testing.T) {
 	rx, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {

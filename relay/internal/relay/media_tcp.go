@@ -58,7 +58,7 @@ func (o *tcpVideoOut) send(p proto.Packet) error {
 	return nil
 }
 
-// tcpAudioOut: tcp-relay 소리 연결(공유 서버 시청자). 첫 4바이트는 코덱, 그 뒤 패킷 그대로(옛 길의 바이트 복사와 같은 꼴).
+// tcpAudioOut: tcp-relay 소리 연결(공유 서버 시청자). 첫 4바이트는 코덱, 그 뒤 패킷 그대로(scrcpy 소리 소켓과 같은 꼴).
 // 다시 띄운 공유 서버가 같은 코덱을 다시 보내면 넘기고, 다른 코덱이면 이 연결을 끝낸다(바이트 흐름 중간에 코덱을 바꿀 수 없다).
 type tcpAudioOut struct {
 	ss        *session

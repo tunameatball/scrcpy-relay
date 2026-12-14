@@ -16,16 +16,15 @@ import (
 func TestStampWriter(t *testing.T) {
 	var b bytes.Buffer
 	w := NewStampWriter(&b)
-	seoul := time.FixedZone("KST", 9*3600)
-	w.now = func() time.Time { return time.Date(2026, 12, 12, 15, 36, 13, 431_900_000, seoul) }
+	w.now = func() time.Time { return time.Date(2026, 12, 12, 15, 36, 13, 431_900_000, time.FixedZone("", 2*3600)) }
 	l := log.New(w, "", 0)
 	l.Printf("session id=%08x end reason=%s", 0xabc, "idle")
 	l.Print("two")
-	want := "2026-12-12T15:36:13.431+09:00 session id=00000abc end reason=idle\n2026-12-12T15:36:13.431+09:00 two\n"
+	want := "2026-12-12T15:36:13.431+02:00 session id=00000abc end reason=idle\n2026-12-12T15:36:13.431+02:00 two\n"
 	if b.String() != want {
 		t.Fatalf("got %q want %q", b.String(), want)
 	}
-	// UTC(시간대 없는 맥·scratch)면 +00:00
+	// 밀리초는 늘 세 자리(UTC 는 +00:00, 시간대 없는 scratch 이미지도 UTC)
 	b.Reset()
 	w.now = func() time.Time { return time.Date(2026, 12, 12, 6, 36, 13, 5_000_000, time.UTC) }
 	l.Print("x")

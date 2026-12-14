@@ -57,7 +57,7 @@ func (f *Redroid) ServeRemoteIme(on bool) {
 	}
 }
 
-// ImeState 는 흉내 입력기가 중계기로 STATE 한 줄을 보낸다(② 포커스 시험).
+// ImeState 는 흉내 입력기가 중계기로 STATE 한 줄을 보낸다(포커스 알림 시험).
 func (f *Redroid) ImeState(line string) {
 	f.mu.Lock()
 	st := f.imeStream

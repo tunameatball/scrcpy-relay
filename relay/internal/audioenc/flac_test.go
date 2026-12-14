@@ -121,7 +121,7 @@ func firstDiff(a, b []byte) int {
 
 // 설정 패킷은 "fLaC" + STREAMINFO(마지막 블록, 34B): 블록 1024/1024, 프레임 크기 모름(0), 48000Hz·2채널·16비트, 길이 모름, MD5 0.
 // scrcpy 서버(Streamer.fixFlacConfigPacket)는 34B 본문만 보내지만, 앱(MediaCodec csd-0)·웹(WebCodecs description)은 fLaC 로 시작하는
-// 이 꼴을 그대로 쓴다(PROTOCOL "공유 서버·attach" 소리).
+// 이 꼴을 그대로 쓴다(PROTOCOL.md "Shared server · attach" 소리).
 func TestFlacConfigBytes(t *testing.T) {
 	e := newFlac(t)
 	want := "664c6143" + "80000022" + "04000400" + "000000" + "000000" + "0bb802f0" + "00000000" + strings.Repeat("00", 16)

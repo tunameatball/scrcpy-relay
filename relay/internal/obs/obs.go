@@ -9,11 +9,11 @@ import (
 	"time"
 )
 
-// StampLayout 은 줄 머리 시각: 날짜·밀리초·시간대가 있는 ISO 8601(규칙 1, 예 2026-12-12T15:36:13.431+09:00).
+// StampLayout 은 줄 머리 시각: 날짜·밀리초·시간대가 있는 ISO 8601(예 2026-01-02T15:04:05.000+00:00).
 const StampLayout = "2006-01-02T15:04:05.000-07:00"
 
 // StampWriter 는 log 출력 앞에 시각을 붙인다(log.SetFlags(0) 와 함께). log.Logger 가 줄마다 Write 를 한 번 부른다.
-// 시간대는 time.Local(컨테이너는 TZ=Asia/Seoul + time/tzdata). 버퍼를 다시 써서 줄마다 할당하지 않는다.
+// 시간대는 time.Local(컨테이너는 TZ 환경 변수 + time/tzdata, 기본 UTC). 버퍼를 다시 써서 줄마다 할당하지 않는다.
 type StampWriter struct {
 	mu  sync.Mutex
 	w   io.Writer

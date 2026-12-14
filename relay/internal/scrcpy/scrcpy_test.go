@@ -15,9 +15,8 @@ import (
 	"github.com/tunameatball/scrcpy-relay/relay/internal/proto"
 )
 
-// 공유 서버 명령은 앱 ScrcpyServer.command(scid, maxFps, audio=true, audioCodec="raw") 와 글자까지 같다(max_size 0 일 때).
-// 소리는 늘 raw, raw 라 audio_bit_rate 가 없다.
-func TestStartCommandMatchesApp(t *testing.T) {
+// 공유 서버 명령은 아래 글과 글자까지 같다(max_size 0 이면 칸이 없다). 소리는 늘 raw, raw 라 audio_bit_rate 가 없다.
+func TestStartCommandExact(t *testing.T) {
 	for _, c := range []struct {
 		p    proto.ServerParams
 		want string
@@ -164,7 +163,7 @@ func TestStartScrcpyServer(t *testing.T) {
 	}
 }
 
-// 앱 ScrcpySessionTest 와 같은 판단.
+// 캡처 다시 시작 줄 판단(DisplayMonitor 는 앞뒤가 다를 때만).
 func TestCaptureResetLine(t *testing.T) {
 	for line, want := range map[string]bool{
 		"[server] DEBUG: Video capture reset":                                              true,
@@ -213,10 +212,10 @@ func TestKillCommandMatchesOnlyItsScid(t *testing.T) {
 	}
 	for _, other := range []string{
 		server("4fa61fc7"), server("4fa60000"), server("0fa61fc6"), server("4fa61fc"), server("ffffffff"),
-		"app_process / com.genymobile.scrcpy.Server 1.19-ws8 web ERROR 8886 true", // ws-scrcpy
+		"app_process / com.genymobile.scrcpy.Server 1.19-ws8 web ERROR 8886 true", // scid= 없는 다른 서버
 		"/system/bin/sh -c " + cmd,                                   // 이 명령을 실행하는 sh 자신
-		"/system/bin/sh -c pkill -f '[s]cid=4fa61fc6'; echo exit=$?", // 앱의 ScrcpyServer.kill
-		`/system/bin/sh -c n=$(pgrep -f '^app_process / [c]om\.genymobile\.scrcpy\.Server 5\.0\.1 scid=4fa6' | wc -l)`, // 앱의 killOwn
+		"/system/bin/sh -c pkill -f '[s]cid=4fa61fc6'; echo exit=$?", // 같은 패턴을 글로 가진 다른 sh
+		`/system/bin/sh -c n=$(pgrep -f '^app_process / [c]om\.genymobile\.scrcpy\.Server 5\.0\.1 scid=4fa6' | wc -l)`, // 앞 4자리만 맞는 패턴
 	} {
 		if re.MatchString(other) {
 			t.Fatalf("pattern %q matches %q", killPattern(scid), other)
@@ -240,7 +239,7 @@ func TestParseKill(t *testing.T) {
 	}
 }
 
-// 명령 틀에 들어가는 값은 16진 8자리 scid 뿐이다(웹 세션이 같은 함수를 쓸 때도).
+// 명령 틀에 들어가는 값은 16진 8자리 scid 뿐이다.
 func TestKillCommandRejectsBadScid(t *testing.T) {
 	for _, bad := range []string{"", "4fa61fc", "4fa61fc6a", "4FA61FC6", "4fa61fcg", "4fa6'; x", "4fa61fc6\n", "........"} {
 		if c, err := killCommandHex(bad); err == nil {

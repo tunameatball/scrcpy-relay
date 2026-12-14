@@ -68,7 +68,7 @@ func TestWTSessionEndLines(t *testing.T) {
 	}
 }
 
-// wt end why= 의 까닭 나누기(웹의 [연결 끊기] 가 why=err 로 찍히던 것).
+// wt end why= 의 까닭 나누기.
 func TestWTErrWhy(t *testing.T) {
 	cases := []struct {
 		err  error
@@ -94,7 +94,7 @@ func TestWTErrWhy(t *testing.T) {
 	}
 }
 
-// 브라우저가 코드 0 으로 닫으면(웹 끊기·탭 닫기 전 close({closeCode:0})) 조작 길이 살아 있어도 wt end why=client_close(전에는 why=err 로 찍혔다).
+// 브라우저가 코드 0 으로 닫으면(웹 끊기·탭 닫기 전 close({closeCode:0})) 조작 길이 살아 있어도 wt end why=client_close.
 func TestWTClientClose(t *testing.T) {
 	logs := testutil.CaptureLog(t)
 	f := fakeadb.NewRedroid(t)

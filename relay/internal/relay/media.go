@@ -1,8 +1,8 @@
 package relay
 
 // 미디어 길의 이음매. attach 시청자의 미디어 = Hub 대기열(Viewer) → 보내기 고루틴(pumpVideo·pumpAudio) → 미디어 길 하나.
-// 미디어 길은 mediaPath: tcp-relay(media_tcp.go)·UDP(media_udp.go). 웹 미디어 길(`/ws/media`, 채널 u8 + scrcpy 머리 + 데이터)은
-// 같은 꼴로 옆에 더한다(session.mediaPath 에서 고른다).
+// 미디어 길은 mediaPath: tcp-relay(media_tcp.go)·UDP(media_udp.go). 웹 미디어 길(`/ws/media`·WT, media_ws.go)도
+// 같은 꼴이다(session.mediaPath 에서 고른다).
 
 import (
 	"errors"
@@ -55,8 +55,7 @@ func (ss *session) pumpVideo(out videoSender) error {
 		}
 		p := it.Packet()
 		if it.Prefilled() {
-			// 기억한 패킷의 At 은 서버에서 온 때(세션 메타면 서버 시작 때)다. 늦게 붙은 시청자의 첫 STATS 가
-			// relay_age_max_ms=104240 을 내던 것: 나이 셈에서 뺀다.
+			// 기억한 패킷의 At 은 서버에서 온 때(세션 메타면 서버 시작 때)라 나이 셈에서 뺀다.
 			p.At = time.Time{}
 		}
 		if err := out.send(p); err != nil {

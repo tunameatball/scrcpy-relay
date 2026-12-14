@@ -90,7 +90,7 @@ func TestSessionLogLinesUDP(t *testing.T) {
 	if !regexp.MustCompile(`ctrl_err="(EOF|.*connection reset by peer)" idle_ms=\d+ `).MatchString(end) {
 		t.Errorf("ctrl_err: %s", end)
 	}
-	// UDP 길도 중계기 안 나이를 잰다(전엔 늘 0), 끝 줄은 세션 전체 최대(5초 창 값이 아니다)
+	// UDP 길도 중계기 안 나이를 잰다, 끝 줄은 세션 전체 최대(5초 창 값이 아니다)
 	m := regexp.MustCompile(` age_max_ms=(\d+) `).FindStringSubmatch(end)
 	if m == nil {
 		t.Fatalf("no age: %s", end)

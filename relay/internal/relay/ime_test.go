@@ -80,7 +80,7 @@ func TestImeSyncSetBroadcast(t *testing.T) {
 	if !strings.Contains(logs.String(), "ime set want=on by=app:2222 was=off now=on remote=absent result=ok") {
 		t.Fatal("set log")
 	}
-	// HELLO bit4 가 없는 옛 앱에는 보내지 않는다(받은 IME_SET 도 버린다).
+	// HELLO bit4 가 없는 클라이언트에는 보내지 않는다(받은 IME_SET 도 버린다).
 	c3, r3, _ := attachHello(t, srv, proto.Hello{Prefix: 0x3333, Attach: true, MaxFps: 60})
 	_ = proto.WriteFrame(c3, proto.TypeImeSet, []byte{0})
 	testutil.WaitFor(t, "old drop", 2*time.Second, func() bool { return strings.Contains(logs.String(), "ime_set_drop len=1 attach=true ready=false") })
@@ -207,7 +207,7 @@ func TestImeLinkForwardsEdits(t *testing.T) {
 	if got := nextFrame(t, r, c, proto.TypeImeInfo); got != "ime=up focus=0 show=0 kind=none action=0 sid=0 ime_top=0 disp_h=0 comp=0" {
 		t.Fatalf("info %q", got)
 	}
-	// ② 포커스: 입력기 STATE 가 오면 IME_INFO 로 알린다(바뀐 칸만, 글은 없다).
+	// 포커스 알림: 입력기 STATE 가 오면 IME_INFO 로 알린다(바뀐 칸만, 글은 없다).
 	f.ImeState("why=show sid=3 focus=1 show=1 kind=text action=6 input_type=0x80001")
 	if got := nextFrame(t, r, c, proto.TypeImeInfo); got != "ime=up focus=1 show=1 kind=text action=6 sid=3 ime_top=0 disp_h=0 comp=0" {
 		t.Fatalf("focus info %q", got)
@@ -260,7 +260,7 @@ func nextFrame(t *testing.T, r *bufio.Reader, c interface{ SetReadDeadline(time.
 	}
 }
 
-// A5: 포커스가 그대로여도 입력기 사건(why=edit_drop·connect, 누계 바뀜)은 로그에 남긴다(링크마다 5초에 한 줄까지). IME_INFO 는 그대로.
+// 포커스가 그대로여도 입력기 사건(why=edit_drop·connect, 누계 바뀜)은 로그에 남긴다(링크마다 5초에 한 줄까지). IME_INFO 는 그대로.
 func TestImeStateLogCounters(t *testing.T) {
 	var g imeStateLog
 	t0 := time.Unix(1000, 0)
@@ -292,7 +292,7 @@ func TestImeStateLogCounters(t *testing.T) {
 			t.Fatalf("step %d (%q): want %v got %v", i, st.s, st.want, got)
 		}
 	}
-	// 옛 입력기(누계 칸 없음): 포커스가 그대로면 지금처럼 남기지 않는다.
+	// 누계 칸이 없는 STATE: 포커스가 그대로면 남기지 않는다.
 	var old imeStateLog
 	if old.want("why=state "+base, false, at(9000)) {
 		t.Fatal("old ime line without counters logged")

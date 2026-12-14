@@ -1,6 +1,6 @@
 package relay
 
-// 웹 미디어 길 `/ws/media`(protocol/PROTOCOL.md "웹"): 첫 메시지 ATTACH(stream 2), 그 뒤 중계기→브라우저 메시지 하나 =
+// 웹 미디어 길 `/ws/media`(protocol/PROTOCOL.md "Web"): 첫 메시지 ATTACH(stream 2), 그 뒤 중계기→브라우저 메시지 하나 =
 // 채널 u8(0 영상, 1 소리, 2 소리 꼴) + 내용. 영상·소리가 한 길이라 쓰기는 하나씩(wsMedia.mu).
 //
 // 다시 붙기: 미디어 길이 끊겨도 세션(조작 길)은 산다. 끊긴 때부터 mediaReattach(10초) 안에 같은 session·token 으로 다시 ATTACH 하면
@@ -154,7 +154,7 @@ func (m *wsMedia) attach(c *websocket.Conn) {
 	}
 }
 
-// close 는 세션이 닫힐 때. 세션 끝 줄 바로 앞에 길 요약 한 줄(끝 줄 mode 는 시작 값이라 WT 를 썼어도 ws).
+// close 는 세션이 닫힐 때. 세션 끝 줄 바로 앞에 길 요약 한 줄(media_end).
 func (m *wsMedia) close() {
 	p, _ := m.path.Load().(string)
 	if p == "" {
@@ -351,7 +351,7 @@ func (m *wsMedia) sendVideo(p proto.Packet) error {
 		return nil
 	}
 	// 나이는 영상 프레임만(붙을 때 먼저 넣은 메타·설정은 서버를 띄운 때 읽은 것이라 수십 초가 나온다)
-	// At 이 0 이면 붙을 때 먼저 넣은 GOP(pumpVideo 가 지움): tcp·wt 길처럼 건너뛴다(전엔 9.2e12ms 가 나왔다)
+	// At 이 0 이면 붙을 때 먼저 넣은 GOP(pumpVideo 가 지움): tcp·wt 길처럼 건너뛴다
 	if !p.IsMeta() && !p.IsConfig() && !p.At.IsZero() {
 		if age := time.Since(p.At).Milliseconds(); age > ss.ageMaxMs.Load() {
 			ss.ageMaxMs.Store(age)

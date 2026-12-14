@@ -27,7 +27,7 @@ import (
 const devOrigin = "http://localhost:5173"
 
 var testWebFS = fstest.MapFS{
-	"index.html":            {Data: []byte("<!doctype html><title>Redroid 화면</title>" + strings.Repeat("<p>안녕</p>", 50))},
+	"index.html":            {Data: []byte("<!doctype html><title>scrcpy-relay</title>" + strings.Repeat("<p>안녕</p>", 50))},
 	"assets/main-AB12.js":   {Data: []byte(strings.Repeat("console.log(1);", 40))},
 	"assets/style-CD34.css": {Data: []byte("body{}")},
 	".hidden":               {Data: []byte("x")},
@@ -101,7 +101,7 @@ func TestWebStaticAndHeaders(t *testing.T) {
 	srv := startWebRelay(t, f.Addr(), Config{})
 	res := get(t, srv, "/", nil)
 	body, _ := io.ReadAll(res.Body)
-	if res.StatusCode != 200 || !strings.Contains(string(body), "Redroid 화면") || res.Header.Get("Content-Type") != "text/html; charset=utf-8" {
+	if res.StatusCode != 200 || !strings.Contains(string(body), "scrcpy-relay") || res.Header.Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Fatalf("index %d %q", res.StatusCode, res.Header)
 	}
 	h := res.Header
@@ -498,7 +498,7 @@ func TestWebAudioOffAndBadAttach(t *testing.T) {
 			break
 		}
 	}
-	// 앱 HELLO 는 이제 /ws 첫 틀이 될 수 없다
+	// 앱 HELLO 는 /ws 첫 틀이 될 수 없다
 	c := dialWS(t, srv, "/ws")
 	wsSend(t, c, proto.TypeHello, proto.Hello{Prefix: 1}.Encode())
 	if _, err := wsRead(t, c, 3*time.Second); err == nil {
