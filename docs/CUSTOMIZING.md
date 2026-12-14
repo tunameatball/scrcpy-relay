@@ -1,0 +1,59 @@
+English | [한국어](CUSTOMIZING.ko.md)
+
+# Customizing scrcpy-relay
+
+A map for adapting this code to your own setup — for people and for coding assistants alike.
+It describes where things live and what to keep in sync; it is not a set of rules.
+Paths are relative to the repository root. `APP` below means
+`android/app/src/main/java/io/github/tunameatball/scrcpyrelay`.
+
+## How the pieces connect
+
+```
+ android/app (viewer)  ──TCP 27200 control / UDP 27200 media──┐
+                                                               ├─► relay/ (Go) ──adb──► device: scrcpy-server + android/ime
+ web/ (browser)  ──HTTPS proxy → 27280 /ws, /ws/media; UDP 27201 /wt──┘
+```
+
+- **relay/** owns the device: it connects to adbd (`ADB_ADDR`), pushes the embedded scrcpy-server, starts one
+  shared session (`internal/hub`) and fans video/audio out to every viewer. Entry point and all environment
+  variables: `relay/main.go`. Listeners and per-viewer transports: `relay/internal/relay/`.
+- **web/** is a static TypeScript client. `npm run build` writes it into `relay/webui/dist`, which the relay
+  embeds (`relay/webui/embed.go`) and serves on `HTTP_LISTEN`.
+- **android/app** is the phone viewer. Protocol code: `APP/relay/`; scrcpy control messages: `APP/scrcpy/`;
+  decoding/rendering: `APP/VideoDecoder.kt`, `APP/audio/`; optional WireGuard tunnel: `APP/vpn/`.
+- **android/ime** (RemoteIme) runs inside the device. The relay talks to it over adb
+  (`relay/internal/relay/imelink.go`, `ime.go`) and forwards text from the clients.
+- **protocol/** documents the wire format (`PROTOCOL.md` in English, `PROTOCOL.ko.md` in Korean) and holds test vectors
+  (`constants.json`, `vectors.json`, `web_vectors.json`, `ime_vectors.json`, `audio_pieces.bin`) that the Go,
+  TypeScript and Kotlin tests all read. If one side changes a constant, the other sides' tests fail.
+
+## I want to … → where to look
+
+| Goal | Where | Notes |
+|---|---|---|
+| Rename the app / change the launcher name | `android/app/src/main/res/values/strings.xml` (`app_name`), `android/ime/src/main/res/values/strings.xml` (`ime_name`) | The UI is English and Korean; other languages can go in `values-<lang>/`. |
+| Change the icons | App: `android/app/src/main/res/drawable/ic_launcher_bg.xml`, `ic_launcher_fg.xml`. Web: `web/src/icons/` (`favicon.svg`; PNGs are produced by `web/scripts/icons.mjs`) | The PNGs are committed because the image build has no browser. |
+| Change the Android package name | `applicationId`/`namespace` in `android/app/build.gradle.kts` and `android/ime/build.gradle.kts`, the source directories under `src/*/java/`, and the IME component name `imeRemoteID` in `relay/internal/relay/ime.go` (also `relay/internal/fakeadb/redroid.go` for tests) | The relay selects the IME by its component name; if they differ, Korean input silently falls back to key injection. |
+| Bake in a default relay address | `./gradlew assembleRelease -PdefaultRelayHost=relay.example.org [-PfallbackRelayIp=10.0.0.1]` → `APP/connect/Endpoints.kt` | Users can still change it in the app's settings. Default port is `RelayProtocol.PORT` (27200). |
+| Use it without a VPN | Nothing to build differently: the app's WireGuard tunnel (`APP/vpn/`) is only used when a config is imported and auto-connect is enabled | Exposing the relay without a VPN is unsafe: it has no user authentication. Use at least a TLS reverse proxy with authentication in front of the web entry and a tight `ALLOW_CIDR`. |
+| Remove the built-in WireGuard tunnel entirely | `APP/vpn/` (and `vpn/tunnel/`), its callers in `MainActivity.kt`, `SettingsActivity.kt`, `RedroidApp.kt`, the `com.wireguard.android:tunnel`, zxing and CameraX dependencies in `android/app/build.gradle.kts`, and the `CAMERA` permission | Expect a fair amount of compile-error-driven cleanup; the reachability check (`VpnPath`) also runs without a tunnel. |
+| Control who may connect | `ALLOW_CIDR` (source networks, all listeners), `WEB_ORIGINS` (allowed browser `Origin`s), set in `compose.yaml` / env; checks in `relay/internal/relay/server.go`, `web.go`, `wt.go` | Both are empty by default: an empty `ALLOW_CIDR` refuses every connection (only a HEALTH request from loopback is answered), an empty `WEB_ORIGINS` refuses all browsers. Examples: LAN only `ALLOW_CIDR=192.168.0.0/16`; VPN only `ALLOW_CIDR=10.0.0.0/24` (the setup it was built for); open to anyone `ALLOW_CIDR=0.0.0.0/0,::/0`, only behind a TLS reverse proxy that authenticates users — the relay has no user accounts. UDP and WebTransport media need a per-session token handed out on the control channel (`media_udp.go`, `wt.go`); it binds media to a control session and is not a login. |
+| Change video quality, fps or size | Server command: `startTemplate` in `relay/internal/scrcpy/scrcpy.go` (`video_bit_rate=8000000`, H.264). Allowed fps/size values: `relay/internal/proto/params.go` (`MaxFps` 30/60, `MaxSize` 0/1280/960) | New values must also be offered by the clients (web settings sheet in `web/src/main.ts`, app settings) and accepted by `Validate()`. The scrcpy test in `relay/internal/scrcpy/scrcpy_test.go` checks the exact command. |
+| Change audio formats or the default | Encoders: `relay/internal/audioenc/` (FLAC, Opus via cgo; `noaudioenc` build tag disables them). Per-viewer choice: `relay/internal/hub/`. Defaults: `web/src/main.ts` (`"opus"`), `APP/audio/AudioCodecDefault.kt` | The device always captures raw PCM (48 kHz stereo); the relay encodes per format only while someone uses it. |
+| Change the on-screen keyboard / IME behaviour | Relay side: `relay/internal/relay/ime.go` (AOSP LatinIME on/off, remembered in `STATE_DIR/ime`), `imelink.go`. Device side: `android/ime/src/main/java/.../ime/RemoteIme.kt`. Clients: `web/src/input/`, `APP/input/` | Message formats are in `protocol/PROTOCOL.md` ("Remote input method") and `protocol/ime_vectors.json`. |
+| Upgrade scrcpy-server | `relay/scripts/fetch-scrcpy-server.sh` (`VERSION`, `SHA256`), `relay/internal/scrcpy/scrcpy.go` (`scrcpyVersion`, `JarSHA`, `//go:embed` file name, `startTemplate` options), `APP/scrcpy/ScrcpyServer.kt` (`VERSION`) | Take the SHA-256 from the official release. Re-check the server options and the control/stream formats against the scrcpy release notes — the relay parses the server's streams directly, and the web/app build control messages byte by byte (`web/src/coords.ts`, `APP/scrcpy/Control.kt`). |
+| Add a field to the relay protocol | Go: `relay/internal/proto/`; TypeScript: `web/src/proto.ts`; Kotlin: `APP/relay/RelayProtocol.kt` (IME: `android/ime/.../Wire.kt`); vectors: `protocol/*.json`; docs: `protocol/PROTOCOL.md` and `protocol/PROTOCOL.ko.md` | Update all three implementations and the vectors together; each side has a constants/vectors test (`*/constants_test.go`, `web/test/protocol.test.ts`, `ProtocolConstantsTest.kt`). Append fields rather than reordering, so older clients keep working. |
+| Use a real phone or the Android emulator instead of Redroid | `ADB_ADDR=<device>:5555` (enable adb over TCP on the device), `DEV_VIDEO_ENCODER=<encoder>` (e.g. `c2.android.avc.encoder`); see `relay/main.go` | The default encoder name is Redroid's (`OMX.redroid.h264.encoder` in `scrcpy.go`). RemoteIme can be installed on any Android 11+ device. |
+| Enable diagnostic log upload | Relay `LOG_UPLOAD=1`, plus the switch in the app's settings; code: `relay/internal/logup/`, `relay/internal/relay/web_log.go`, `APP/log/LogSync.kt` | Logs are stored inside the device under `/data/local/tmp/viewer-logs`. Off by default; while it is off the app also does not run its network path probe. |
+| Change ports | `LISTEN`, `HTTP_LISTEN`, `WT_LISTEN` (relay env), published ports in `compose.yaml`, default app port `RelayProtocol.PORT` | The app uses the same port for TCP and UDP. |
+
+## Building and testing
+
+```bash
+relay/scripts/fetch-scrcpy-server.sh                       # required before go build/test
+(cd web && npm ci && npm run typecheck && npm test && npm run build)
+(cd relay && go vet ./... && go test ./...)                 # needs libFLAC/libopus; or -tags noaudioenc
+(cd android && ./gradlew testDebugUnitTest assembleDebug)
+docker build -f relay/Dockerfile --target test .            # full relay test in a container
+```

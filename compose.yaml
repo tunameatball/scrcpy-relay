@@ -1,0 +1,58 @@
+# Minimal example: one Redroid container + the relay.
+#
+#   docker compose up -d --build
+#
+# Redroid needs a Linux host with binder support (see https://github.com/remote-android/redroid-doc).
+# The relay has NO user authentication: anyone who can reach its ports can see and control the device.
+# Ports are published on all interfaces (BIND_ADDR, default 0.0.0.0); who may connect is decided by ALLOW_CIDR below,
+# which is empty (= everything refused) until you set it. See README "Security".
+name: scrcpy-relay
+
+services:
+  redroid:
+    image: redroid/redroid:14.0.0-latest
+    privileged: true
+    restart: unless-stopped
+    volumes:
+      - redroid-data:/data
+    command:
+      - androidboot.redroid_width=1280
+      - androidboot.redroid_height=720
+      - androidboot.redroid_dpi=240
+    # adbd listens on 5555 inside the compose network only; it is not published.
+
+  relay:
+    build:
+      context: .
+      dockerfile: relay/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - redroid
+    environment:
+      ADB_ADDR: redroid:5555
+      LISTEN: 0.0.0.0:27200          # Android app: TCP + UDP on the same port
+      HTTP_LISTEN: 0.0.0.0:27280     # web client (put a TLS reverse proxy in front of it)
+      WT_LISTEN: 0.0.0.0:27201       # WebTransport (UDP), "off" to disable
+      # Networks allowed to connect (comma-separated). Empty = everything is refused. Choose one, e.g.:
+      #   LAN only:  192.168.0.0/16      VPN only: 10.0.0.0/24
+      #   anyone:    0.0.0.0/0,::/0      (only behind a TLS reverse proxy that authenticates users)
+      ALLOW_CIDR: ${ALLOW_CIDR:-}
+      # Origins browsers may connect from (comma-separated). Empty = browsers are refused.
+      #   e.g. https://relay.example.com (your reverse proxy), or http://localhost:27280 to try it on this machine
+      #   (WebCodecs needs a secure context: https or localhost).
+      WEB_ORIGINS: ${WEB_ORIGINS:-}
+      # Diagnostic log upload into the device (/data/local/tmp/viewer-logs). Off unless set to 1.
+      LOG_UPLOAD: ${LOG_UPLOAD:-}
+      STATE_DIR: /state
+      TZ: ${TZ:-UTC}
+    volumes:
+      - relay-state:/state
+    ports:
+      - ${BIND_ADDR:-0.0.0.0}:27200:27200/tcp
+      - ${BIND_ADDR:-0.0.0.0}:27200:27200/udp
+      - ${BIND_ADDR:-0.0.0.0}:27280:27280/tcp
+      - ${BIND_ADDR:-0.0.0.0}:27201:27201/udp
+
+volumes:
+  redroid-data:
+  relay-state:

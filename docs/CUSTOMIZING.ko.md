@@ -1,0 +1,59 @@
+[English](CUSTOMIZING.md) | 한국어
+
+# scrcpy-relay 고쳐 쓰기
+
+이 코드를 자기 환경에 맞게 바꾸기 위한 지도입니다 — 사람에게도, 코딩 도우미에게도.
+무엇이 어디에 있고 무엇을 함께 맞춰야 하는지 적은 것이지, 규칙 모음이 아닙니다.
+경로는 저장소 뿌리 기준입니다. 아래의 `APP` 은
+`android/app/src/main/java/io/github/tunameatball/scrcpyrelay` 를 뜻합니다.
+
+## 조각들이 이어지는 방식
+
+```
+ android/app (viewer)  ──TCP 27200 control / UDP 27200 media──┐
+                                                               ├─► relay/ (Go) ──adb──► device: scrcpy-server + android/ime
+ web/ (browser)  ──HTTPS proxy → 27280 /ws, /ws/media; UDP 27201 /wt──┘
+```
+
+- **relay/** 가 기기를 맡습니다: adbd(`ADB_ADDR`)에 붙고, 넣어 둔 scrcpy-server 를 올리고, 함께 쓰는 세션
+  하나(`internal/hub`)를 띄워 영상·소리를 모든 시청자에게 나눕니다. 시작점과 모든 환경 변수:
+  `relay/main.go`. 입구와 시청자별 전송: `relay/internal/relay/`.
+- **web/** 은 정적 TypeScript 클라이언트입니다. `npm run build` 가 `relay/webui/dist` 에 써 넣고, 중계기가
+  그것을 바이너리에 넣어(`relay/webui/embed.go`) `HTTP_LISTEN` 에서 냅니다.
+- **android/app** 은 폰 보기 앱입니다. 규약 코드: `APP/relay/`; scrcpy 조작 메시지: `APP/scrcpy/`;
+  풀기·그리기: `APP/VideoDecoder.kt`, `APP/audio/`; 선택 WireGuard 터널: `APP/vpn/`.
+- **android/ime**(RemoteIme)는 기기 안에서 돕니다. 중계기는 adb 로 그것과 이야기하고
+  (`relay/internal/relay/imelink.go`, `ime.go`) 클라이언트의 글을 넘겨 줍니다.
+- **protocol/** 은 통신 형식(`PROTOCOL.md` 영어, [`PROTOCOL.ko.md`](../protocol/PROTOCOL.ko.md) 한국어)을 적고, Go·
+  TypeScript·Kotlin 시험이 모두 읽는 시험 벡터(`constants.json`, `vectors.json`, `web_vectors.json`, `ime_vectors.json`,
+  `audio_pieces.bin`)를 둡니다. 한쪽이 상수를 바꾸면 다른 쪽 시험이 실패합니다.
+
+## 이걸 하고 싶다 → 볼 곳
+
+| 목표 | 어디 | 참고 |
+|---|---|---|
+| 앱 이름 / 런처 이름 바꾸기 | `android/app/src/main/res/values/strings.xml` (`app_name`), `android/ime/src/main/res/values/strings.xml` (`ime_name`) | 화면은 영어와 한국어입니다. 다른 언어는 `values-<lang>/` 에 넣으면 됩니다. |
+| 아이콘 바꾸기 | 앱: `android/app/src/main/res/drawable/ic_launcher_bg.xml`, `ic_launcher_fg.xml`. 웹: `web/src/icons/` (`favicon.svg`; PNG 는 `web/scripts/icons.mjs` 가 만듦) | 이미지 빌드에 브라우저가 없어서 PNG 를 커밋해 둡니다. |
+| 안드로이드 패키지 이름 바꾸기 | `android/app/build.gradle.kts` 와 `android/ime/build.gradle.kts` 의 `applicationId`/`namespace`, `src/*/java/` 아래 소스 폴더, `relay/internal/relay/ime.go` 의 입력기 컴포넌트 이름 `imeRemoteID`(시험용 `relay/internal/fakeadb/redroid.go` 도) | 중계기는 컴포넌트 이름으로 입력기를 고릅니다. 이름이 다르면 한국어 입력이 말없이 키 주입으로 내려갑니다. |
+| 기본 중계기 주소 넣어 두기 | `./gradlew assembleRelease -PdefaultRelayHost=relay.example.org [-PfallbackRelayIp=10.0.0.1]` → `APP/connect/Endpoints.kt` | 사용자는 앱 설정에서 여전히 바꿀 수 있습니다. 기본 포트는 `RelayProtocol.PORT`(27200). |
+| VPN 없이 쓰기 | 다르게 빌드할 것은 없습니다: 앱의 WireGuard 터널(`APP/vpn/`)은 설정을 가져오고 자동 연결을 켰을 때만 씁니다 | VPN 없이 중계기를 여는 것은 위험합니다: 사용자 인증이 없습니다. 적어도 웹 입구 앞에 인증하는 TLS 리버스 프록시를 두고 `ALLOW_CIDR` 를 좁게 잡으세요. |
+| 내장 WireGuard 터널을 아예 빼기 | `APP/vpn/`(와 `vpn/tunnel/`), `MainActivity.kt`, `SettingsActivity.kt`, `RedroidApp.kt` 안의 호출, `android/app/build.gradle.kts` 의 `com.wireguard.android:tunnel`·zxing·CameraX 의존성, `CAMERA` 권한 | 컴파일 오류를 따라가며 꽤 정리해야 합니다. 닿기 확인(`VpnPath`)은 터널 없이도 돕니다. |
+| 누가 접속할 수 있는지 정하기 | `ALLOW_CIDR`(출발 네트워크, 모든 입구), `WEB_ORIGINS`(허용할 브라우저 `Origin`), `compose.yaml` / 환경 변수로 설정; 검사는 `relay/internal/relay/server.go`, `web.go`, `wt.go` | 둘 다 기본은 비어 있습니다: 빈 `ALLOW_CIDR` 는 모든 연결을 거절하고(루프백에서 온 HEALTH 요청에만 답함), 빈 `WEB_ORIGINS` 는 모든 브라우저를 거절합니다. 예: LAN 만 `ALLOW_CIDR=192.168.0.0/16`; VPN 만 `ALLOW_CIDR=10.0.0.0/24`(처음부터 염두에 둔 구성); 누구에게나 `ALLOW_CIDR=0.0.0.0/0,::/0`, 사용자를 인증하는 TLS 리버스 프록시 뒤에서만 — 중계기에는 사용자 계정이 없습니다. UDP·WebTransport 미디어는 조작 채널에서 나눠 주는 세션별 토큰이 필요합니다(`media_udp.go`, `wt.go`). 이 토큰은 미디어를 조작 세션에 묶을 뿐 로그인이 아닙니다. |
+| 화질·fps·크기 바꾸기 | 서버 명령: `relay/internal/scrcpy/scrcpy.go` 의 `startTemplate`(`video_bit_rate=8000000`, H.264). 허용 fps·크기 값: `relay/internal/proto/params.go`(`MaxFps` 30/60, `MaxSize` 0/1280/960) | 새 값은 클라이언트도 내놓아야 하고(`web/src/main.ts` 의 웹 설정 칸, 앱 설정) `Validate()` 도 받아야 합니다. `relay/internal/scrcpy/scrcpy_test.go` 의 scrcpy 시험이 명령을 글자 그대로 확인합니다. |
+| 소리 형식이나 기본값 바꾸기 | 부호기: `relay/internal/audioenc/`(FLAC, Opus, cgo; `noaudioenc` 빌드 태그로 끔). 시청자별 선택: `relay/internal/hub/`. 기본값: `web/src/main.ts`(`"opus"`), `APP/audio/AudioCodecDefault.kt` | 기기는 늘 raw PCM(48 kHz 스테레오)으로 잡습니다. 중계기는 누군가 쓰는 동안만 형식별로 부호화합니다. |
+| 화면 키보드 / 입력기 동작 바꾸기 | 중계기 쪽: `relay/internal/relay/ime.go`(AOSP LatinIME 켜기·끄기, `STATE_DIR/ime` 에 기억), `imelink.go`. 기기 쪽: `android/ime/src/main/java/.../ime/RemoteIme.kt`. 클라이언트: `web/src/input/`, `APP/input/` | 메시지 형식은 `protocol/PROTOCOL.ko.md`("원격 입력기")와 `protocol/ime_vectors.json` 에 있습니다. |
+| scrcpy-server 올리기 | `relay/scripts/fetch-scrcpy-server.sh`(`VERSION`, `SHA256`), `relay/internal/scrcpy/scrcpy.go`(`scrcpyVersion`, `JarSHA`, `//go:embed` 파일 이름, `startTemplate` 옵션), `APP/scrcpy/ScrcpyServer.kt`(`VERSION`) | SHA-256 은 공식 릴리스에서 가져오세요. 서버 옵션과 조작·스트림 형식을 scrcpy 릴리스 노트와 다시 맞춰 보세요 — 중계기는 서버 스트림을 직접 읽고, 웹·앱은 조작 메시지를 바이트 단위로 만듭니다(`web/src/coords.ts`, `APP/scrcpy/Control.kt`). |
+| 중계기 규약에 칸 더하기 | Go: `relay/internal/proto/`; TypeScript: `web/src/proto.ts`; Kotlin: `APP/relay/RelayProtocol.kt`(입력기: `android/ime/.../Wire.kt`); 벡터: `protocol/*.json`; 문서: `protocol/PROTOCOL.md` 와 `protocol/PROTOCOL.ko.md` | 세 구현과 벡터를 함께 고치세요. 쪽마다 상수·벡터 시험이 있습니다(`*/constants_test.go`, `web/test/protocol.test.ts`, `ProtocolConstantsTest.kt`). 옛 클라이언트가 계속 돌도록 칸 순서를 바꾸지 말고 끝에 더하세요. |
+| Redroid 대신 실제 폰이나 안드로이드 에뮬레이터 쓰기 | `ADB_ADDR=<device>:5555`(기기에서 TCP adb 켜기), `DEV_VIDEO_ENCODER=<encoder>`(예: `c2.android.avc.encoder`); `relay/main.go` 참고 | 기본 부호기 이름은 Redroid 의 것입니다(`scrcpy.go` 의 `OMX.redroid.h264.encoder`). RemoteIme 는 Android 11 이상 어느 기기에나 깔 수 있습니다. |
+| 진단 로그 올리기 켜기 | 중계기 `LOG_UPLOAD=1`, 그리고 앱 설정의 스위치; 코드: `relay/internal/logup/`, `relay/internal/relay/web_log.go`, `APP/log/LogSync.kt` | 로그는 기기 안 `/data/local/tmp/viewer-logs` 에 저장됩니다. 기본은 꺼짐이고, 꺼져 있는 동안 앱은 네트워크 경로 점검도 하지 않습니다. |
+| 포트 바꾸기 | `LISTEN`, `HTTP_LISTEN`, `WT_LISTEN`(중계기 환경 변수), `compose.yaml` 의 공개 포트, 앱 기본 포트 `RelayProtocol.PORT` | 앱은 TCP 와 UDP 에 같은 포트를 씁니다. |
+
+## 빌드와 시험
+
+```bash
+relay/scripts/fetch-scrcpy-server.sh                       # required before go build/test
+(cd web && npm ci && npm run typecheck && npm test && npm run build)
+(cd relay && go vet ./... && go test ./...)                 # needs libFLAC/libopus; or -tags noaudioenc
+(cd android && ./gradlew testDebugUnitTest assembleDebug)
+docker build -f relay/Dockerfile --target test .            # full relay test in a container
+```
