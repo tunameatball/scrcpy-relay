@@ -16,7 +16,7 @@ COPY web/ ./
 ARG WEB_COMMIT=
 RUN mkdir -p /src/relay/webui/dist && npm run typecheck && npm test && npm run build
 
-FROM golang:1.27.3-alpine@sha256:fa3d596898d9f126af7c01d14ee7597bab3f39cccf392ef36b69fe77cd681f18 AS deps
+FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS deps
 # libFLAC 은 Alpine 꾸러미(flac-static, Ogg 지원이라 libogg 도 정적으로), libopus 는 Alpine 에 정적 라이브러리 꾸러미가 없어
 # 소스에서 빌드한다(xiph 가 공개한 SHA256 으로 확인).
 RUN apk add --no-cache gcc musl-dev pkgconf make flac-dev flac-static libogg-static

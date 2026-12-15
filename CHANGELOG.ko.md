@@ -7,6 +7,18 @@ scrcpy-relay 의 눈여겨볼 변경입니다. 꼴은 [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### 보안
+
+- 중계기 이미지를 Go 1.27.5(`golang:1.27.5-alpine`, digest 고정)로 빌드하고, `relay/go.mod` 의 golang.org/x/net 을
+  v0.65.0, golang.org/x/crypto 를 v0.61.0 으로 올렸습니다(`go mod tidy` 로 golang.org/x/text 도 v0.45.0).
+  - Go 1.27.4·1.27.5: net/http 서버 크래시(CVE-2026-97054), JSON 디코딩 메모리(CVE-2026-97050), media type 과
+    Content-Disposition 파싱(CVE-2026-97048, CVE-2026-97049), IDNA CPU(CVE-2026-97044), ReverseProxy trailers
+    (CVE-2026-97047), HTTPS 프록시 HTTP/2 연결 재사용(CVE-2026-97053). 앞의 둘과 trailers 는 중계기가 실제로 부르는 길입니다.
+  - golang.org/x/net: HTTP/2(CVE-2026-78659, CVE-2026-78660, CVE-2026-78669, CVE-2026-78663, CVE-2026-97032),
+    idna(CVE-2026-39821), html(CVE-2026-78661, CVE-2026-97045).
+  - golang.org/x/crypto: ssh(CVE-2026-56854, CVE-2026-78662, CVE-2026-56855). 중계기는 ssh 를 쓰지 않습니다.
+  - govulncheck(`-tags noaudioenc`)는 이제 어느 단계에서도 취약점을 찾지 않습니다.
+
 ## [0.2.0] - 2026-12-14
 
 ### 더한 것

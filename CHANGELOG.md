@@ -7,6 +7,19 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ## [Unreleased]
 
+### Security
+
+- Relay image builds with Go 1.27.5 (`golang:1.27.5-alpine`, digest pinned), and `relay/go.mod` moves to
+  golang.org/x/net v0.65.0 and golang.org/x/crypto v0.61.0 (golang.org/x/text v0.45.0 follows through `go mod tidy`).
+  - Go 1.27.4 and 1.27.5: net/http server crash (CVE-2026-97054), JSON decoding memory (CVE-2026-97050), media type
+    and Content-Disposition parsing (CVE-2026-97048, CVE-2026-97049), IDNA CPU (CVE-2026-97044), ReverseProxy trailers
+    (CVE-2026-97047), HTTPS proxy HTTP/2 pooling (CVE-2026-97053). The first two and the trailers fix are on paths
+    the relay calls.
+  - golang.org/x/net: HTTP/2 (CVE-2026-78659, CVE-2026-78660, CVE-2026-78669, CVE-2026-78663, CVE-2026-97032),
+    idna (CVE-2026-39821) and html (CVE-2026-78661, CVE-2026-97045).
+  - golang.org/x/crypto: ssh (CVE-2026-56854, CVE-2026-78662, CVE-2026-56855). The relay does not use ssh.
+  - govulncheck (`-tags noaudioenc`) now reports no vulnerabilities at any level.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added
