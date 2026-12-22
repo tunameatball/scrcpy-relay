@@ -7,8 +7,18 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-22
+
+**Updating:** install the new input method (`android/ime`) first, then update the relay. The new relay rejects an
+input method from 0.2.0 or earlier; until it is updated, text falls back to key injection and the clipboard.
+
 ### Security
 
+- **Remote input method check**: any app in the device could open the `rv-ime` socket name first and receive the text
+  meant for the input method. The relay now sends a one-time nonce through adb shell, checks that our input method is
+  the selected one, and sends text only after the right HMAC answer (PROTOCOL "Nonce handshake"). A new input method
+  still works with an old relay. Log `ime_link reject why= hello= reject_n= next_s=`, with a
+  `hint=` when the input method is too old (README "Troubleshooting").
 - Relay image builds with Go 1.27.5 (`golang:1.27.5-alpine`, digest pinned), and `relay/go.mod` moves to
   golang.org/x/net v0.65.0 and golang.org/x/crypto v0.61.0 (golang.org/x/text v0.45.0 follows through `go mod tidy`).
   - Go 1.27.4 and 1.27.5: net/http server crash (CVE-2026-97054), JSON decoding memory (CVE-2026-97050), media type
@@ -19,6 +29,19 @@ and the whole repository shares one version number ([Semantic Versioning](https:
     idna (CVE-2026-39821) and html (CVE-2026-78661, CVE-2026-97045).
   - golang.org/x/crypto: ssh (CVE-2026-56854, CVE-2026-78662, CVE-2026-56855). The relay does not use ssh.
   - govulncheck (`-tags noaudioenc`) now reports no vulnerabilities at any level.
+
+### Fixed
+
+- Joining late no longer looks like fast-forward: the app and the browser draw the first key frame, decode the rest of
+  the cached GOP without drawing it, and draw again when they reach live (5 s at most, PROTOCOL "Late-join catch-up").
+  If the screen is still and nothing more arrives, they draw the newest frame after 80 ms.
+  Shared cases in `protocol/catchup_vectors.json`. The `Decoder catchup` log line gains `skip_n= why=`.
+- Three relay tests no longer fail now and then on slow machines.
+
+### Changed
+
+- STATS, the relay's 1-minute `stats` line and HEALTH_OK gain remote input method fields (`ime_link= ime_ver=` and
+  counters).
 
 ## [0.2.0] - 2026-12-14
 
@@ -80,6 +103,7 @@ First public release. Reference code, provided as is; no binaries are published 
   same connection after 0.2, 0.5 and 1 s, then falls back to a software decoder.
 - App reconnects back off (2, 4, 8 s) when they keep failing for the same reason.
 
-[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tunameatball/scrcpy-relay/releases/tag/v0.1.0

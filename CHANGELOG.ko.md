@@ -7,8 +7,17 @@ scrcpy-relay 의 눈여겨볼 변경입니다. 꼴은 [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-22
+
+**올릴 때:** 새 입력기(`android/ime`)를 먼저 깔고 중계기를 올리세요. 새 중계기는 0.2.0 이하의 입력기를 거절합니다.
+입력기를 올릴 때까지 글은 키 주입과 클립보드로 들어갑니다.
+
 ### 보안
 
+- **원격 입력기 확인**: 기기 안의 아무 앱이나 `rv-ime` 소켓 이름을 먼저 열어 입력기로 갈 글을 받을 수 있었습니다. 이제
+  중계기는 adb shell 로 한 번 쓰는 nonce 를 보내고, 고른 입력기가 우리 것인지 보고, 맞는 HMAC 답을 받은 뒤에만 글을
+  보냅니다(PROTOCOL "nonce 핸드셰이크"). 새 입력기는 옛 중계기와도 됩니다. 로그 `ime_link reject why= hello= reject_n= next_s=`,
+  입력기가 옛것이면 `hint=` 가 붙습니다(README "문제 해결").
 - 중계기 이미지를 Go 1.27.5(`golang:1.27.5-alpine`, digest 고정)로 빌드하고, `relay/go.mod` 의 golang.org/x/net 을
   v0.65.0, golang.org/x/crypto 를 v0.61.0 으로 올렸습니다(`go mod tidy` 로 golang.org/x/text 도 v0.45.0).
   - Go 1.27.4·1.27.5: net/http 서버 크래시(CVE-2026-97054), JSON 디코딩 메모리(CVE-2026-97050), media type 과
@@ -18,6 +27,17 @@ scrcpy-relay 의 눈여겨볼 변경입니다. 꼴은 [Keep a Changelog](https:/
     idna(CVE-2026-39821), html(CVE-2026-78661, CVE-2026-97045).
   - golang.org/x/crypto: ssh(CVE-2026-56854, CVE-2026-78662, CVE-2026-56855). 중계기는 ssh 를 쓰지 않습니다.
   - govulncheck(`-tags noaudioenc`)는 이제 어느 단계에서도 취약점을 찾지 않습니다.
+
+### 고친 것
+
+- 늦게 붙을 때 빨리감기처럼 보이던 것: 앱과 브라우저가 첫 키프레임을 그린 뒤, 기억해 둔 GOP 의 나머지는 그리지 않고
+  디코드만 하다가 실시간에 닿으면 다시 그립니다(최대 5초, PROTOCOL "늦게 붙기 따라잡기"). 화면이 멈춰 있어 더 오는 것이
+  없으면 80ms 뒤에 가장 새 프레임을 그립니다. 공용 시험 값은 `protocol/catchup_vectors.json`. `Decoder catchup` 로그 줄에 `skip_n= why=` 를 더했습니다.
+- 느린 기계에서 가끔 실패하던 중계기 시험 셋을 고쳤습니다.
+
+### 바꾼 것
+
+- STATS, 중계기의 1분 `stats` 줄, HEALTH_OK 에 원격 입력기 칸(`ime_link= ime_ver=` 와 셈)을 더했습니다.
 
 ## [0.2.0] - 2026-12-14
 
@@ -75,6 +95,7 @@ scrcpy-relay 의 눈여겨볼 변경입니다. 꼴은 [Keep a Changelog](https:/
   0.2·0.5·1초 뒤 다시 하고, 그래도 안 되면 소프트웨어 디코더로 내려갑니다.
 - 앱 다시 붙기: 같은 까닭으로 이어 실패하면 기다림을 늘립니다(2·4·8초).
 
-[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tunameatball/scrcpy-relay/releases/tag/v0.1.0
