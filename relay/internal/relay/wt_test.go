@@ -265,7 +265,14 @@ func TestWTFlow(t *testing.T) {
 	binary.BigEndian.PutUint64(ping, 123)
 	_ = sess.SendDatagram(dgram(proto.UDPPing, ok.Session, ping))
 	testutil.WaitFor(t, "pong", 3*time.Second, r.has(func(r *wtRecv) bool { return r.pongs >= 1 }))
-	if p := wsFrame(t, c, proto.TypeStats); !strings.HasPrefix(string(p), "relay_mode=wt ") || !strings.Contains(string(p), " wt_shard=") {
+	// STATS 는 150ms 마다 /ws 에 쌓인다: WT 가 붙기 전(relay_mode=ws) 것이 읽지 않은 채 남아 있을 수 있어 wt 가 나올 때까지 넘긴다.
+	var p []byte
+	for i := 0; i < 40; i++ {
+		if p = wsFrame(t, c, proto.TypeStats); strings.HasPrefix(string(p), "relay_mode=wt ") {
+			break
+		}
+	}
+	if !strings.HasPrefix(string(p), "relay_mode=wt ") || !strings.Contains(string(p), " wt_shard=") {
 		t.Fatalf("stats %q", p)
 	}
 	c.CloseNow()

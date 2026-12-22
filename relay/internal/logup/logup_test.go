@@ -63,7 +63,8 @@ func (lc *logClient) req(typ byte, r proto.LogReq) (proto.LogInfo, string) {
 	if err := proto.WriteFrame(lc.c, typ, proto.EncodeLog(typ, r)); err != nil {
 		lc.t.Fatal(err)
 	}
-	_ = lc.c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	// 답 기다림 15초: 정상은 수 ms 다. CI(-race, 느린 호스트)의 일시 정지에 흔들리지 않게 넉넉히 두고, 진짜 멈춤은 그래도 실패한다.
+	_ = lc.c.SetReadDeadline(time.Now().Add(15 * time.Second))
 	rt, p, err := proto.ReadFrame(lc.r)
 	if err != nil {
 		lc.t.Fatalf("no answer: %v", err)
@@ -226,28 +227,34 @@ func TestLogRejectsBadNameAndPrefix(t *testing.T) {
 	}
 }
 
-// 파일 하나 32MB, 접두 폴더 256MB 를 넘으면 too_big(중계기 로그에 남긴다).
+// 파일 하나·접두 폴더 합계 상한을 넘으면 too_big(중계기 로그에 남긴다). 운영 값은 32MB·256MB(protocol/constants.json, constants_test 가 본다).
+// 시험은 상한을 1MB·8MB 로 줄여 돈다: 운영 값 그대로 32MB 바이트를 만들고 흉내 adb 가 이어 붙이면 느린 기계의 -race 에서
+// 답이 5초를 넘길 수 있다. 판단 길은 같다.
 func TestLogSizeLimits(t *testing.T) {
+	const mb = 1 << 20
+	oldFile, oldDir := logMaxFile, logMaxDir
+	logMaxFile, logMaxDir = 1*mb, 8*mb
+	t.Cleanup(func() { logMaxFile, logMaxDir = oldFile, oldDir })
 	logs := testutil.CaptureLog(t)
 	f := fakeadb.NewRedroid(t)
 	srv := startLogServer(t, f.Addr())
-	big := make([]byte, 32<<20-10)
+	big := make([]byte, 1*mb-10)
 	f.ShareFile(logD+"/active.log.gz.part", big)
 	lc := newLogClient(t, srv)
-	if info := lc.ok(proto.TypeLogPut, proto.LogReq{Prefix: 0x254f, Name: "active.log.gz", Offset: uint64(len(big)), Data: make([]byte, 10)}); info.Size != 32<<20 {
+	if info := lc.ok(proto.TypeLogPut, proto.LogReq{Prefix: 0x254f, Name: "active.log.gz", Offset: uint64(len(big)), Data: make([]byte, 10)}); info.Size != 1*mb {
 		t.Fatalf("%+v", info)
 	}
-	if _, e := lc.req(proto.TypeLogPut, proto.LogReq{Prefix: 0x254f, Name: "active.log.gz", Offset: 32 << 20, Data: []byte{1}}); e != "too_big" {
+	if _, e := lc.req(proto.TypeLogPut, proto.LogReq{Prefix: 0x254f, Name: "active.log.gz", Offset: 1 * mb, Data: []byte{1}}); e != "too_big" {
 		t.Fatalf("file limit: %q", e)
 	}
-	// 폴더 합계: 32MB 조각 여덟 개 = 256MB(바이트는 하나를 함께 쓴다).
-	chunk := make([]byte, 32<<20)
+	// 폴더 합계: 1MB 조각 여덟 개 = 8MB(바이트는 하나를 함께 쓴다).
+	chunk := make([]byte, 1*mb)
 	f.RemoveFile(logD + "/active.log.gz.part")
 	for i := 0; i < 8; i++ {
 		f.ShareFile(logD+"/"+string(rune('a'+i))+".gz", chunk)
 	}
 	lc2 := newLogClient(t, srv)
-	if info := lc2.ok(proto.TypeLogStat, proto.LogReq{Prefix: 0x254f, Name: "a.gz"}); info.Size != 32<<20 || info.DirTotal != 256<<20 {
+	if info := lc2.ok(proto.TypeLogStat, proto.LogReq{Prefix: 0x254f, Name: "a.gz"}); info.Size != 1*mb || info.DirTotal != 8*mb {
 		t.Fatalf("%+v", info)
 	}
 	if _, e := lc2.req(proto.TypeLogPut, proto.LogReq{Prefix: 0x254f, Name: "0009.gz", Data: []byte{1}}); e != "too_big" {
@@ -257,7 +264,7 @@ func TestLogSizeLimits(t *testing.T) {
 	if _, e := lc3.req(proto.TypeLogMark, proto.LogReq{Prefix: 0x254f, Line: "m"}); e != "too_big" {
 		t.Fatalf("mark dir limit: %q", e)
 	}
-	if !strings.Contains(logs.String(), "logup too_big from=") || !strings.Contains(logs.String(), "prefix=254f name=0009.gz.part size=1 total=268435457") {
+	if !strings.Contains(logs.String(), "logup too_big from=") || !strings.Contains(logs.String(), "prefix=254f name=0009.gz.part size=1 total=8388609") {
 		t.Fatalf("no too_big line:\n%s", logs)
 	}
 }

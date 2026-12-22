@@ -25,8 +25,6 @@ import (
 
 const (
 	logRoot       = "/data/local/tmp/viewer-logs"
-	logMaxFile    = 32 << 20
-	logMaxDir     = 256 << 20
 	logMaxPut     = 512 << 10
 	logMaxLine    = 512
 	logMaxPrefix  = 0x7ffe
@@ -43,6 +41,12 @@ const (
 
 // 이름 허용 목록: 고정 셋과 닫힌 조각 `[A-Za-z0-9._-]{1,64}.gz`(첫 글자는 영숫자 — 숨은 이름·`-` 로 시작하는 이름을 막는다).
 var logNameRe = regexp.MustCompile(`^(active\.log\.gz|meta\.txt|marks\.log|[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.gz)$`)
+
+// 파일 하나·접두 폴더 합계의 상한. 시험은 작게 바꿔 쓴다(32MB·256MB 바이트를 만들면 느린 기계의 -race 에서 답이 5초를 넘길 수 있다).
+var (
+	logMaxFile int64 = 32 << 20
+	logMaxDir  int64 = 256 << 20
+)
 
 func validLogName(n string) bool { return logNameRe.MatchString(n) && !strings.Contains(n, "..") }
 

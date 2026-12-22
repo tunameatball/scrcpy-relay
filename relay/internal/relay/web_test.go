@@ -45,6 +45,11 @@ func startWebRelay(t *testing.T, adb string, cfg Config) *Server {
 	if cfg.WebFS == nil {
 		cfg.WebFS = testWebFS
 	}
+	// 웹·WT 시험은 조작 길에 PING 을 보내지 않는다: 시험 기본 IdleAfter(3초)면 느린 기계(-race)에서 세션이 idle 로 닫혀
+	// 흔들린다. idle 을 시험하는 곳은 값을 직접 준다.
+	if cfg.IdleAfter == 0 {
+		cfg.IdleAfter = 30 * time.Second
+	}
 	return startRelay(t, adb, cfg)
 }
 
