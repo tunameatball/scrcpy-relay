@@ -19,7 +19,7 @@ object RelayStatus {
         ADB_DOWN("adb_down"),
         VERSION("version"),
         VPN_OFF("vpn_off"),
-        /** 이름을 IP 로 풀지 못했다(1.0.7, 기본 이름이 아니고 앞서 풀린 주소도 없음). */
+        /** 이름을 IP 로 풀지 못했다(기본 이름이 아니고 앞서 풀린 주소도 없음). */
         NO_NAME("no_name"),
         DISABLED("disabled"),
         /** 칸이 잘못됐다: 상태를 숨기고 칸 오류만 보인다. */

@@ -30,7 +30,7 @@ class EndpointsSection(
     private val canCheck: () -> Boolean,
     private val onGo: () -> Unit,
 ) {
-    /** "호스트:포트" 한 칸(1.0.7). */
+    /** "호스트:포트" 한 칸. */
     private val relayHost: EditText = a.findViewById(R.id.relay_host)
     private val relayError: TextView = a.findViewById(R.id.relay_error)
     private val status = RelayStatusRow(a)
@@ -79,7 +79,7 @@ class EndpointsSection(
     private fun readFields(): Endpoints? = EndpointsInput.read(relayHost.text.toString())
 
     /**
-     * 칸별 검사(0.2.1): 잘못된 칸 바로 아래 한 줄에 이유를 보이고, [focus] 면 그 칸으로 옮긴다.
+     * 칸별 검사: 잘못된 칸 바로 아래 한 줄에 이유를 보이고, [focus] 면 그 칸으로 옮긴다.
      * 모두 맞으면 Endpoints.
      */
     private fun validateFields(focus: Boolean): Endpoints? {
@@ -97,7 +97,7 @@ class EndpointsSection(
     private fun showFieldError(err: Pair<EditText, Int>?) {
         relayHost.setBackgroundResource(if (err != null) R.drawable.field_error else R.drawable.field)
         if (err == null) { relayError.visibility = View.INVISIBLE; status.row.visibility = View.VISIBLE; return }
-        // 오류 줄은 TalkBack 이 바뀐 글을 스스로 읽게 둔다(0.5.0: announceForAccessibility 는 Android 16 에서 deprecated).
+        // 오류 줄은 TalkBack 이 바뀐 글을 스스로 읽게 둔다(announceForAccessibility 는 Android 16 에서 deprecated).
         relayError.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         relayError.text = a.getString(err.second)
         relayError.visibility = View.VISIBLE
@@ -120,7 +120,7 @@ class EndpointsSection(
     /** 확인 하나(스케줄러가 부른다). 끝나면 반드시 relayCheck.finished(). */
     private fun runRelayCheck(manual: Boolean) {
         if (!canCheck()) { status.stopSpin(); relayCheck.finished(); return }
-        // 내장 터널을 켜고 닿기를 보는 중(0.3.2): 응답 없음·거부 대신 "VPN 켜는 중…". 닿으면 첫 화면이 다시 확인을 부른다.
+        // 내장 터널을 켜고 닿기를 보는 중: 응답 없음·거부 대신 "VPN 켜는 중…". 닿으면 첫 화면이 다시 확인을 부른다.
         if (io.github.tunameatball.scrcpyrelay.vpn.VpnPath.bringingUp) {
             status.last = null
             status.vpnTurningOn()
@@ -139,7 +139,7 @@ class EndpointsSection(
         if (status.last == null) status.checking()
         val host = ri.host; val port = ri.port
         Bg.launch("relay-status", a.lifecycleScope, onError = { a.runOnUiThread { status.stopSpin(); relayCheck.finished() } }) {
-            // 이름이면 IP 로(1.0.7): 캐시가 있으면 기다리지 않고, 처음 보는 이름만 최대 1.5초. 못 풀면 "주소 이름을 찾지 못함".
+            // 이름이면 IP 로: 캐시가 있으면 기다리지 않고, 처음 보는 이름만 최대 1.5초. 못 풀면 "주소 이름을 찾지 못함".
             val ip = HostResolver.forConnect(host).ip
             val vpn = io.github.tunameatball.scrcpyrelay.log.VpnWatch.isUp(a)
             val st = if (ip == null) RelayStatus.Status(RelayStatus.State.NO_NAME)
@@ -170,7 +170,7 @@ class EndpointsSection(
             status.checking()
             relayCheck.manual()
         }
-        // 주소는 영문으로 친다: 폰 키보드에 영어 배열을 권한다(한글 배열이면 "abc" 가 조합된다, 1.0.7).
+        // 주소는 영문으로 친다: 폰 키보드에 영어 배열을 권한다(한글 배열이면 "abc" 가 조합된다).
         relayHost.imeHintLocales = android.os.LocaleList(java.util.Locale.US)
         fill(saved())
         for (f in listOf(relayHost)) {
@@ -193,7 +193,7 @@ class EndpointsSection(
         updateResetVisibility()
     }
 
-    /** 네트워크가 바뀌었거나 터널이 닿았다(0.3.2): 중계기 상태를 다시 본다(1초 간격·한 번에 하나 규칙은 스케줄러). */
+    /** 네트워크가 바뀌었거나 터널이 닿았다: 중계기 상태를 다시 본다(1초 간격·한 번에 하나 규칙은 스케줄러). */
     fun recheck() = relayCheck.request(manual = false)
 
     /** 보일 때: 중계기 상태를 바로, 그 뒤 15초마다. */
@@ -214,7 +214,7 @@ class EndpointsSection(
     fun validateForConnect(): Endpoints? = validateFields(focus = true)
 
     /**
-     * 설정 화면을 떠날 때(0.4.0): 칸이 맞으면 저장한다(틀린 칸이 있으면 저장하지 않고 false). 바뀐 것만 남긴다.
+     * 설정 화면을 떠날 때: 칸이 맞으면 저장한다(틀린 칸이 있으면 저장하지 않고 false). 바뀐 것만 남긴다.
      */
     fun saveIfValid(): Boolean {
         val ep = readFields() ?: return false

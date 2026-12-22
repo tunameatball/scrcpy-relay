@@ -16,7 +16,7 @@ import io.github.tunameatball.scrcpyrelay.log.AppLog
 import io.github.tunameatball.scrcpyrelay.relay.RelayStatus
 
 /**
- * 첫 화면 상태 한 덩어리(0.4.0): 중계기 주소·상태·VPN 세 줄(앱은 늘 중계기로 붙는다). 문제가 있을 때만 색과 할 일 한 줄(결과와 영향).
+ * 첫 화면 상태 한 덩어리: 중계기 주소·상태·VPN 세 줄(앱은 늘 중계기로 붙는다). 문제가 있을 때만 색과 할 일 한 줄(결과와 영향).
  * 중계기는 보일 때 바로, 15초마다, 네트워크가 바뀌면([recheck]) 본다(한 번에 하나). 카드 전체를 누르면 설정 화면.
  * 주소를 고치는 것은 설정 화면(EndpointsSection)이 한다. 여기는 저장된 주소만 읽는다.
  */
@@ -52,14 +52,14 @@ class HomeStatus(
         if (running || !canCheck()) return
         val ep = saved()
         if (io.github.tunameatball.scrcpyrelay.vpn.VpnPath.bringingUp) { showRelay(Look.Busy(a.getString(R.string.relay_vpn_turning_on))); return }
-        // 자동 켜기가 아직 결정·켜는 중(1.0.10): 터널이 오르기 전에 보면 잠깐 "꺼져 있음" 이 뜬다. 끝나면 onReady 가 다시 부른다.
+        // 자동 켜기가 아직 결정·켜는 중: 터널이 오르기 전에 보면 잠깐 "꺼져 있음" 이 뜬다. 끝나면 onReady 가 다시 부른다.
         if (io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.pending) { if (last == null) showRelay(Look.Busy(a.getString(R.string.relay_checking))); return }
         val host = ep.host; val port = ep.port
         running = true
         if (last == null) showRelay(Look.Busy(a.getString(R.string.relay_checking)))
         // 확인 한 번은 화면이 닫혀도 끝까지 간다(running 을 풀어야 다음 확인이 된다).
         Bg.launch("home-relay", onError = { running = false }) {
-            // 이름이면 IP 로 바꿔 본다(1.0.7): 캐시가 있으면 기다리지 않는다.
+            // 이름이면 IP 로 바꿔 본다: 캐시가 있으면 기다리지 않는다.
             val ip = io.github.tunameatball.scrcpyrelay.connect.HostResolver.forConnect(host).ip
             val st = if (ip == null) RelayStatus.Status(RelayStatus.State.NO_NAME)
                 else RelayStatus.classify(enabled = true, inputValid = true, vpnUp = io.github.tunameatball.scrcpyrelay.log.VpnWatch.isUp(a), probe = RelayStatus.probe(ip, port))
@@ -70,7 +70,7 @@ class HomeStatus(
     /** 중계기 주소·VPN 줄(저장 값과 지금 VPN). */
     fun render() {
         val ep = saved()
-        server.text = ep.text // "호스트:포트"(1.0.7, 설정 칸과 같은 꼴)
+        server.text = ep.text // "호스트:포트"(설정 칸과 같은 꼴)
         vpn.text = a.getString(when {
             io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelStore.has(a) && io.github.tunameatball.scrcpyrelay.vpn.tunnel.EmbeddedTunnel.isUp -> R.string.home_vpn_embedded_on
             io.github.tunameatball.scrcpyrelay.log.VpnWatch.isUp(a) -> R.string.home_vpn_other_on
@@ -92,7 +92,7 @@ class HomeStatus(
             RelayStatus.State.REFUSED -> Look.Bad(a.getString(R.string.relay_refused))
             RelayStatus.State.ADB_DOWN -> Look.Warn(a.getString(R.string.relay_adb_down))
             RelayStatus.State.VERSION -> Look.Warn(a.getString(R.string.relay_version))
-            // 1.0.2: VPN 꺼짐은 아래 VPN 줄에만. 상태 줄은 중계기 상태만('확인 못 함').
+            // VPN 꺼짐은 아래 VPN 줄에만. 상태 줄은 중계기 상태만('확인 못 함').
             RelayStatus.State.VPN_OFF -> Look.Off(a.getString(R.string.relay_unchecked))
             RelayStatus.State.NO_NAME -> Look.Bad(a.getString(R.string.relay_no_name))
             RelayStatus.State.DISABLED, RelayStatus.State.HIDDEN -> Look.Busy(a.getString(R.string.relay_checking))
@@ -114,7 +114,7 @@ class HomeStatus(
             is Look.Off, is Look.Busy -> R.color.text_muted
         })
         dot.setTextColor(c)
-        // 꽉 찬 점은 확인한 상태, 빈 원은 꺼진·사용 안 함(0.2.1 규칙)
+        // 꽉 찬 점은 확인한 상태, 빈 원은 꺼진·사용 안 함
         dot.text = if (l is Look.Off) "○" else "●"
         relay.setTextColor(a.getColor(if (l is Look.Good || l is Look.Off || l is Look.Busy) R.color.text else if (l is Look.Bad) R.color.error else R.color.warn))
         if (l is Look.Busy || l is Look.Good || l is Look.Off) action.visibility = View.GONE

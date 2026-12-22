@@ -36,7 +36,7 @@ class ControlWriter(private val out: (Buffer) -> Unit) {
         writeInt(0) // metaState
     }
 
-    /** 키 (type 0), 메타 상태와 함께(키보드 입력, 1.0.0). */
+    /** 키 (type 0), 메타 상태와 함께(키보드 입력). */
     fun key(action: Int, keycode: Int, meta: Int) = send {
         writeByte(0)
         writeByte(action)

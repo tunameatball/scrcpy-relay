@@ -34,7 +34,7 @@ import io.github.tunameatball.scrcpyrelay.log.AppLog
 import java.util.concurrent.Executors
 
 /**
- * QR 로 찍기(0.3.0): CameraX ProcessCameraProvider 로 미리보기(PreviewView)·분석을 화면 수명에 묶고, 인식은 zxing-cpp 로
+ * QR 로 찍기: CameraX ProcessCameraProvider 로 미리보기(PreviewView)·분석을 화면 수명에 묶고, 인식은 zxing-cpp 로
  * 기기 안에서만 한다. 외부로 보내는 구성 요소가 없다. (CameraController 는 녹화 모듈을 끌고 와 쓰지 않는다: build.gradle.kts)
  * 미리보기에 키가 담긴 QR 이 보이므로 FLAG_SECURE·최근 앱 미리보기 끔. 화면을 떠나면 카메라를 놓고 닫는다(cancelled).
  * 읽은 글은 [Holder] 로 메모리에서만 넘긴다(Intent 에 싣지 않는다). 로그는 `Tunnel qr_scan source=camera result= ms=` 만.

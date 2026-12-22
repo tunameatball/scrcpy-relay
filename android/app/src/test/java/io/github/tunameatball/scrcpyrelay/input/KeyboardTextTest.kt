@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 글자 종류별 시험 표(1.0.0, 특수문자도 놓치지 않게). 웹 web/test/keys.test.ts 와 같은 16줄. */
+/** 글자 종류별 시험 표(특수문자도 놓치지 않게). 웹 web/test/keys.test.ts 와 같은 16줄. */
 class KeyboardTextTest {
 
     private val table = listOf(
@@ -168,7 +168,7 @@ class ComposeQueueTest {
     }
 }
 
-/** 1.0.7: 조합 보이기는 저장값이 없을 때만 켬, 사용자가 끈 값·켠 값은 그대로. */
+/** 조합 보이기는 저장값이 없을 때만 켬, 사용자가 끈 값·켠 값은 그대로. */
 class ComposePrefTest {
     @org.junit.Test fun defaultOnKeepsSaved() {
         val p = io.github.tunameatball.scrcpyrelay.connect.FakePrefs()

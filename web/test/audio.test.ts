@@ -447,7 +447,7 @@ test("regulator pts 따르기: 닻이 있을 때 조용함을 끼우거나 버�
   assert.equal(r.headPtsUs, 9_000_000);
 });
 
-// 맥 모의(60초, 1024 프레임): 목표 60·잃음 1/50 underrun 19 → 0, 1/20 70 → 0. 목표 40 은 잃음 하나가 42ms 빈틈이라 1/50 57 → 3.
+// 목표 60 이면 잃음 하나(42ms 빈틈)를 덮어 underrun 이 없어지고, 목표 40 은 그보다 작아 조금 남는다.
 test("regulator pts 따르기: 따로 떨어진 잃음(50개에 하나)을 채우면 줄이 목표 근처에 머물고 underrun 이 없다", () => {
   const r = new AudioRegulator(60);
   const chunk = newChunk();
@@ -491,7 +491,7 @@ test("volume: dB 곡선 — 100% 0dB, 50% −20dB, 10% −36dB, 0% 소리 없음
 });
 
 test("regulator: 잃음 알림 없는 pts 흔들림(raw ±1 덩어리)은 채우지 않고 닻 — 줄이 자라지 않는다", () => {
-  // 실제 raw 세션에서 +21ms 뒤 −21ms 가 이어져 채움 65ms·버퍼 78→130ms 였다.
+  // +21ms 뒤 −21ms 가 이어질 때 채우기만 하면 버퍼가 계속 자란다.
   const r = new AudioRegulator(60);
   let pts = 1_000_000;
   for (let i = 0; i < 4; i++) { r.push(pkt(), pts); pts += P; }

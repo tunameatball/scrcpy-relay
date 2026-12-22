@@ -15,16 +15,16 @@ import java.time.ZoneId
 import java.util.zip.GZIPOutputStream
 
 /**
- * 진단 로그 올리기(0.1.9, 선택). Redroid `/data/local/tmp/viewer-logs/<기기 접두>/` 에만 쓰고, 거기서 아무것도 지우지 않는다.
+ * 진단 로그 올리기(선택). Redroid `/data/local/tmp/viewer-logs/<기기 접두>/` 에만 쓰고, 거기서 아무것도 지우지 않는다.
  * - 설정 "진단 로그를 중계기로 보내기"([KEY_ENABLED], 기본 끔)가 켜져 있을 때만 돈다. 꺼져 있으면 중계기에 연결을 열지 않고
  *   올리기·시계 확인·표시 남기기를 하지 않는다([busy] 도 늘 false). 폰 안의 로그 파일(AppLog·SegmentLog)은 그대로 쓴다.
  * - 중계기가 LOG_UPLOAD 를 꺼 두었으면 LOG_* 를 ERR "log upload disabled" 로 거절한다: 한 줄 남기고 이번 보기가 끝날 때까지
  *   다시 묻지 않는다([relayUploadOff], 다음 연결이나 설정을 바꾸면 다시 해 본다).
- * - 연결 30초 뒤(0.1.26, 시작 화면과 대역을 다투지 않게): lastUploadedSeq 보다 큰 닫힌 조각을 오래된 것부터, 그다음 active.log, 그다음 meta.txt.
- * - active.log 는 지난번 뒤 새 줄만 gzip 멤버 하나로 서버 active.log.gz 끝에 이어 붙인다(0.1.26). 서버 크기가 기대와 다르거나 이어 붙이기가
+ * - 연결 30초 뒤(시작 화면과 대역을 다투지 않게): lastUploadedSeq 보다 큰 닫힌 조각을 오래된 것부터, 그다음 active.log, 그다음 meta.txt.
+ * - active.log 는 지난번 뒤 새 줄만 gzip 멤버 하나로 서버 active.log.gz 끝에 이어 붙인다. 서버 크기가 기대와 다르거나 이어 붙이기가
  *   실패하면, 또 처음·회전 뒤면 전체를 올린다. 새 줄이 없으면 건너뛴다. 연결 직후·주기 올리기는 마지막 active 올리기 30초 안이면 미룬다.
  * - 연결 중: 조각이 닫히면 바로 올린다. 60초마다 중계기 시계(LOG_INFO serverMs)와 왕복 시간을 남긴다.
- * - 쓰기(0.6.0 부터 중계기 틀, protocol/PROTOCOL.md "로그 올리기"): `<이름>.part` 에 올린 뒤 LOG_COMMIT — 최종 이름의 파일은 언제나 완전하다.
+ * - 쓰기(중계기 틀, protocol/PROTOCOL.md "로그 올리기"): `<이름>.part` 에 올린 뒤 LOG_COMMIT — 최종 이름의 파일은 언제나 완전하다.
  * - 영상 세션과 따로 중계기 TCP 연결 하나를 낮은 우선순위 스레드 하나에서 쓴다(영상에 영향 없게). 앱은 adb 를 쓰지 않는다.
  * - 진행 중 표시 uploadInflight("seq,시작 ms")를 올리기 직전에 쓰고 성공·중단 때 지운다. 앱 시작 때 남아 있으면 강제 종료·충돌로 끊긴 것.
  */
@@ -54,7 +54,7 @@ object LogSync {
     private lateinit var handler: Handler
     @Volatile private var target: Target? = null
     @Volatile private var connected = false
-    /** 중계기 로그 연결(log-sync 스레드에서만, [ReusedConn.abort] 만 다른 스레드). 쉰 연결은 새로, 이어 쓴 연결이 끊겼으면 한 번 더(0.6.3). */
+    /** 중계기 로그 연결(log-sync 스레드에서만, [ReusedConn.abort] 만 다른 스레드). 쉰 연결은 새로, 이어 쓴 연결이 끊겼으면 한 번 더. */
     private val conns = ReusedConn(
         open = { val t = currentTarget() ?: throw java.io.IOException("no target"); RelayLog.open(t.host, t.port) },
         nowMs = SystemClock::elapsedRealtime,
@@ -226,7 +226,7 @@ object LogSync {
     }
 
     /**
-     * 앱을 끝낸다(첫 화면 뒤로, 0.2.1): 올리는 중이면 최대 [waitMs] 기다린 뒤, 세션 밖 중계기 연결을 닫는다. 부르는 스레드에서 막힌다(UI 스레드 말고).
+     * 앱을 끝낸다(첫 화면 뒤로): 올리는 중이면 최대 [waitMs] 기다린 뒤, 세션 밖 중계기 연결을 닫는다. 부르는 스레드에서 막힌다(UI 스레드 말고).
      */
     fun closeForExit(waitMs: Long = 1_000) {
         val until = SystemClock.elapsedRealtime() + waitMs
@@ -261,7 +261,7 @@ object LogSync {
             val t = currentTarget()
             if (t != null && !running) { // 올리는 중엔 같은 연결을 쓰지 않는다
                 // 중계기는 30초 쉰 로그 연결을 닫는다(logup logIdle): 쉰 연결은 새로 열고, 이어 쓴 연결이 끊겼으면 한 번 더 묻는다
-                // (0.6.2 시계, 0.6.3 연결을 쓰는 곳 모두 [ReusedConn]).
+                // (연결을 쓰는 곳 모두 [ReusedConn]).
                 runCatching { conns.use(retryable) { probeClock(t, it) } }.onFailure {
                     if (quietRefusal(it, "clock")) Unit
                     else if (it is java.io.IOException) AppLog.w("Clock", "probe_fail err=${it.javaClass.simpleName}")
@@ -331,7 +331,7 @@ object LogSync {
             totalBytes = items.sumOf { it.bytes.size.toLong() }
             val px = t.prefix
             for (item in items) {
-                // 항목마다 살아 있는 연결로(ERR 뒤에는 중계기가 연결을 닫는다). 이어 쓴 연결이 끊겨 있으면 새 연결로 그 항목을 처음부터 한 번 더(0.6.3).
+                // 항목마다 살아 있는 연결로(ERR 뒤에는 중계기가 연결을 닫는다). 이어 쓴 연결이 끊겨 있으면 새 연결로 그 항목을 처음부터 한 번 더.
                 val sentBefore = sentBytes
                 val totalBefore = totalBytes
                 conns.use(retryable, onRetry = { e ->
@@ -413,8 +413,8 @@ object LogSync {
                 if (e.mismatchSize == null) throw e
                 AppLog.w("Upload", "append_fallback reason=${AppLog.q(e.reason.take(60))} expect=${a.expectRemote}")
             }
-            // 중계기는 ERR 를 보낸 뒤 연결을 닫는다(PROTOCOL "로그 올리기"): 전체로 다시 올리기는 새 연결로(에뮬레이터:
-            // 같은 연결로 하다 EOFException).
+            // 중계기는 ERR 를 보낸 뒤 연결을 닫는다(PROTOCOL "로그 올리기"): 전체로 다시 올리기는 새 연결로
+            // (같은 연결로 하면 EOFException).
             closeConn()
             val full = gzip(f, 0, item.activeEnd)
             totalBytes += full.size

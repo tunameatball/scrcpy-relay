@@ -3,7 +3,7 @@ package io.github.tunameatball.scrcpyrelay.audio
 import android.content.SharedPreferences
 
 /**
- * 앱 자체 소리 크기(1.0.8). 받는 쪽(이 앱)에서만 줄인다: Redroid 미디어 볼륨·공유 서버·중계기는 건드리지 않는다
+ * 앱 자체 소리 크기. 받는 쪽(이 앱)에서만 줄인다: Redroid 미디어 볼륨·공유 서버·중계기는 건드리지 않는다
  * (다른 시청자·Redroid 앱에 영향, 작게 압축한 뒤 키우면 음질이 나쁘다). 폰 미디어 볼륨과 따로, 앱에 기억한다.
  *
  * 0~100%(줄이기만), 기본 100%. 귀에 고르게 들리도록 퍼센트를 그대로 곱하지 않고 dB 로: 0% = 무음, 1~100% = −40dB~0dB 를 고르게

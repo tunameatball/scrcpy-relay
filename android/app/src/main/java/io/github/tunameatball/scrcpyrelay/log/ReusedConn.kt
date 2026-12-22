@@ -4,10 +4,10 @@ import java.io.Closeable
 import java.io.IOException
 
 /**
- * 중계기 로그 연결 하나를 이어 쓴다(0.6.3). 시계 탐침·표시·올리기가 같은 연결을 쓴다. 안드로이드 API 없이 시험한다(ReusedConnTest).
+ * 중계기 로그 연결 하나를 이어 쓴다. 시계 탐침·표시·올리기가 같은 연결을 쓴다. 안드로이드 API 없이 시험한다(ReusedConnTest).
  *
  * 중계기는 30초 쉰 로그 연결을 닫는다(relay logup `logIdle`). 앱은 시계를 60초마다, 연결 뒤 올리기를 30초 뒤에 해서 닫히는 순간과 겹쳐
- * EOF 를 받았다(실기기 0.6.2: `Upload fail … EOFException` 7번, 시계 탐침 30.05초 뒤 올리기). 그래서
+ * EOF 를 받을 수 있다(`Upload fail … EOFException`). 그래서
  * - [get] 은 [maxIdleMs] 넘게 쉰 연결을 쓰지 않고 새로 연다(중계기가 닫기 전에).
  * - [use] 는 이어 쓴 연결에서 IOException 이 나면 새 연결로 한 번 더 한다([retryable] 이 아니면 말고: 중계기 ERR·취소).
  *

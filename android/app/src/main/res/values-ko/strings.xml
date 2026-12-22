@@ -13,7 +13,7 @@
     <string name="menu_keyboard_desc">폰 키보드로 Redroid에 글자 넣기</string>
     <string name="keyboard_tap_to_open">여기를 누르면 키보드가 열려요</string>
     <string name="keyboard_hint">입력하면 바로 Redroid로 가요</string>
-    <!-- 1.0.5: 앱 입력칸이 칸을 저절로 열었을 때 처음 한 번 -->
+    <!-- 앱 입력칸이 칸을 저절로 열었을 때 처음 한 번 -->
     <string name="keyboard_auto_hint">입력하는 동안 영상을 누르면 앱 입력창이 닫힐 수 있어요. 칸을 닫으려면 오른쪽 키보드 닫기 단추를 누르세요.</string>
     <string name="keyboard_close">키보드 닫기</string>
     <string name="keyboard_first_hint">먼저 앱의 입력칸을 눌러 주세요. 한글은 한 글자가 완성될 때마다 보내져요.</string>
@@ -44,7 +44,7 @@
     <string name="relay_checking">확인 중…</string>
     <string name="relay_refresh_desc">중계기 상태 다시 확인</string>
     <string name="relay_no_response">응답 없음</string>
-    <!-- 1.0.7: 주소 이름 풀기 실패 -->
+    <!-- 주소 이름 풀기 실패 -->
     <string name="relay_no_name">주소 이름을 찾지 못함</string>
     <string name="home_action_no_name">주소 이름의 철자를 확인해 주세요. 설정에서 바꿀 수 있어요.</string>
     <string name="err_dns">%1$s 주소를 찾지 못했어요. 설정에서 주소의 철자를 확인해 주세요.</string>
@@ -69,15 +69,15 @@
     <string name="connect_warming">연결을 준비하고 있어요…</string>
     <string name="mark_repeat">방금 로그를 보냈어요</string>
     <string name="upload_skip">그냥 끊기</string>
-    <!-- 내장 VPN(0.3.0) -->
+    <!-- 내장 VPN -->
     <string name="vpn_heading">VPN</string>
     <!-- VPN 종류(지원하는 것은 WireGuard 하나) -->
     <string name="vpn_kind">WireGuard</string>
-    <!-- 1.0.2: Redroid 화면 키보드(AOSP) 켜기·끄기. 중계기가 지킨다(기본 꺼짐). -->
+    <!-- Redroid 화면 키보드(AOSP) 켜기·끄기. 중계기가 지킨다(기본 꺼짐). -->
     <string name="ime_section">Redroid</string>
     <string name="ime_title">Redroid 화면 키보드</string>
     <string name="ime_title_short">화면 키보드</string>
-    <!-- 1.0.6: 조합 중 글자를 앱 입력칸에 바로 보이기 -->
+    <!-- 조합 중 글자를 앱 입력칸에 바로 보이기 -->
     <string name="ime_compose">치는 중인 글자 바로 보이기</string>
     <string name="ime_help">보통은 꺼 두세요. 앱 입력칸에 글이 안 들어가면 켜 보세요.</string>
     <string name="ime_compose_help">한글 받침·영어 단어를 치는 동안에도 앱 입력칸에 보여요. 글자가 겹쳐 보이면 꺼 주세요.</string>
@@ -141,7 +141,7 @@
     <string name="vpn_continue">계속</string>
     <string name="cancel">취소</string>
 
-    <!-- 내장 VPN 설정 고치기(0.3.0) -->
+    <!-- 내장 VPN 설정 고치기 -->
     <string name="vpn_edit_title">VPN 설정 · WireGuard</string>
     <string name="vpn_tab_fields">칸 편집</string>
     <string name="vpn_tab_text">원문 편집</string>
@@ -194,7 +194,7 @@
     <string name="vpn_discard_title">저장하지 않고 나갈까요?</string>
     <string name="vpn_discard_ok">나가기</string>
 
-    <!-- 0.4.0 첫 화면·설정 화면 -->
+    <!-- 첫 화면·설정 화면 -->
     <string name="back">뒤로</string>
     <string name="settings_title">설정</string>
     <string name="settings_section_app">앱</string>
@@ -231,7 +231,7 @@
     <!-- 보기 화면: 중계기가 연결을 거절하는 동안(다시 뜨는 중일 수 있다) 2초마다 다시 붙는다. -->
     <string name="relay_down_retrying">중계기가 응답하지 않아요 · 다시 연결하는 중이에요</string>
     <string name="home_action_adb_down">Redroid가 응답하지 않아요 · 연결이 안 될 수 있어요</string>
-    <!-- 0.4.0 보기 화면 빠른 막대·설정 시트 -->
+    <!-- 보기 화면 빠른 막대·설정 시트 -->
     <string name="bar_settings">설정</string>
     <string name="bar_settings_desc">보기 설정 열기</string>
     <string name="bar_disconnect">끊기</string>
@@ -245,7 +245,7 @@
     <string name="sheet_transport">연결 방식</string>
     <string name="sheet_reconnect_note">소리 크기 말고는 바꾸면 바로 다시 연결해요. 프레임 수는 함께 보는 다른 화면에도 같이 바뀌어요</string>
     <string name="sheet_sound">소리</string>
-    <!-- 1.0.8: 앱 자체 소리 크기(웹과 같은 이름·눈금) -->
+    <!-- 앱 자체 소리 크기(웹과 같은 이름·눈금) -->
     <string name="sheet_volume">소리 크기</string>
     <string name="sheet_volume_pct">%1$d%%</string>
     <string name="sheet_info_overlay">화면 정보 표시</string>

@@ -71,7 +71,7 @@ let hwPref: HardwareAcceleration = "prefer-hardware";
 // ?lat=off: optimizeForLatency 끔(디코드 지연 A/B). Chrome 안드로이드는 이 값을 MediaCodec 에 넘기지 않는다(소스 확인).
 let lowLatency = true;
 // 그리기: 기본은 디코더가 밀린 것이 없을 때(decodeQueueSize 0) 나오자마자 그린다. 합성기가 vsync 마다 최신을 가져가니 rAF 를 기다릴
-// 까닭이 없고, rAF 를 기다리면 프레임이 rAF 틈에 둘씩 몰려 약 10% 를 버렸다(맥 Chrome 가짜 서버 60fps: rAF 53.8 · 바로 60.0).
+// 까닭이 없고, rAF 를 기다리면 프레임이 rAF 틈에 둘씩 몰려 일부를 버리게 된다.
 // 밀린 것이 있으면(붙을 때 GOP 따라잡기) 최신 하나만 들고 있다가 다음 출력·rAF 에 그린다. ?draw=raf 면 rAF 마다.
 let drawNow = true;
 let needKey = true;
@@ -252,7 +252,7 @@ function openWT(info: WtInfo): void {
     const hwm0 = d.incomingHighWaterMark;
     try { d.incomingHighWaterMark = 4096; } catch { /* 없는 브라우저 */ }
     log("Media", `wt_ready ms=${ms} max_datagram=${t.datagrams.maxDatagramSize ?? "-"} in_hwm=${hwm0 ?? "-"}→${d.incomingHighWaterMark ?? "-"}`);
-    // 맥 Safari 27.2 는 datagrams.writable 이 없고 createWritable() 만 있다(확인: 그것으로 오가는 것 525개/6초).
+    // 맥 Safari 27.2 는 datagrams.writable 이 없고 createWritable() 만 있다.
     const dd = t.datagrams as WebTransportDatagramDuplexStream & { createWritable?: () => WritableStream<Uint8Array> };
     wtWriter = (dd.createWritable ? dd.createWritable() : dd.writable).getWriter();
     const tok = new Uint8Array(4);

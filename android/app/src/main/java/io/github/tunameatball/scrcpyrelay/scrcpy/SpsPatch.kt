@@ -1,7 +1,7 @@
 package io.github.tunameatball.scrcpyrelay.scrcpy
 
 /**
- * H.264 SPS 고치기(0.1.25, Moonlight 방식): VUI 의 bitstream_restriction 에 max_num_reorder_frames=0,
+ * H.264 SPS 고치기(Moonlight 방식): VUI 의 bitstream_restriction 에 max_num_reorder_frames=0,
  * max_dec_frame_buffering=max_num_ref_frames 를 넣는다. 이 값이 없으면 디코더는 레벨 최대(수 프레임)만큼 출력을 쌓아 두고
  * 순서를 맞추느라 늦게 낸다(퀄컴 디코더 c2.qti 기기의 출력 지연 p95 53~90ms). Redroid 인코더는 B 프레임을 쓰지 않아 순서 바꿈이 없다.
  *

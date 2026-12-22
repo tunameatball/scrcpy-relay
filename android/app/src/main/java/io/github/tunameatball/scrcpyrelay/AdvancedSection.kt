@@ -23,7 +23,7 @@ class AdvancedSection(private val a: ComponentActivity, private val prefs: Share
             check(when (ViewerActivity.audioCodecPref(prefs)) { "flac" -> R.id.audio_codec_flac; "opus" -> R.id.audio_codec_opus; else -> R.id.audio_codec_raw })
             setOnCheckedChangeListener { _, id ->
                 val v = when (id) { R.id.audio_codec_flac -> "flac"; R.id.audio_codec_opus -> "opus"; else -> "raw" }
-                // 이 기기가 받을 소리(0.6.0): 중계기가 시청자마다 바꿔 보낸다. 다른 시청자·공유 서버에는 걸리지 않는다.
+                // 이 기기가 받을 소리: 중계기가 시청자마다 바꿔 보낸다. 다른 시청자·공유 서버에는 걸리지 않는다.
                 prefs.edit().putString(ViewerActivity.KEY_AUDIO_CODEC, v).apply()
                 AppLog.i("Config", "audio_codec_changed to=$v where=settings")
             }

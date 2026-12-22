@@ -1,7 +1,7 @@
 package io.github.tunameatball.scrcpyrelay.vpn
 
 /**
- * 터널을 막 켠 뒤 서버에 닿는지 빠르게 보기(0.3.2). 실기기 0.3.1: 핸드셰이크는 0.1초인데 `reach after_up` 이 매번 3.1초였다 —
+ * 터널을 막 켠 뒤 서버에 닿는지 빠르게 보기. 핸드셰이크가 금방 끝나도 `reach after_up` 은 몇 초가 걸릴 수 있다 —
  * 1초 시간 초과로 한 번씩 보면, 첫 SYN 이 버려졌을 때 1초 뒤 다시 보내기 직전에 끊겨 세 번을 헛돈다.
  * 그래서 짧게(300ms) 자주(150ms 간격) 본다. 시도마다 [onTry] 로 한 줄(n, ms, 결과, 길)을 남긴다. 안드로이드 없이 시험한다.
  */
@@ -38,7 +38,7 @@ class ReachProbe(
 }
 
 /**
- * 네트워크 바뀜 모으기(0.3.2): 이어서 오는 바뀜(VPN 올라옴 → 기본 망 바뀜 → VALIDATED)을 [debounceMs] 동안 모아 한 번만 알린다.
+ * 네트워크 바뀜 모으기: 이어서 오는 바뀜(VPN 올라옴 → 기본 망 바뀜 → VALIDATED)을 [debounceMs] 동안 모아 한 번만 알린다.
  * 중계기 상태 확인의 1초 간격·한 번에 하나 규칙은 RelayCheckScheduler 가 그대로 맡는다. 안드로이드 없이 시험한다.
  */
 class NetChangeDebouncer(

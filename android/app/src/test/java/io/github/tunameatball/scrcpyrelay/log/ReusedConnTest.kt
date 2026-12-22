@@ -9,7 +9,7 @@ import java.io.Closeable
 import java.io.EOFException
 import java.io.IOException
 
-/** 중계기가 30초 쉰 로그 연결을 닫는 것(실기기 0.6.2 Upload fail EOFException 7번)에 맞춘 이어 쓰기 규칙. */
+/** 중계기가 30초 쉰 로그 연결을 닫는 것(그 순간에 올리면 EOFException)에 맞춘 이어 쓰기 규칙. */
 class ReusedConnTest {
     /** 중계기 쪽 흉내: 열린 시각부터 [idleCloseMs] 넘게 안 쓰면 닫혀 있다. */
     private class Fake(val id: Int, val clock: () -> Long, val idleCloseMs: Long = 30_000) : Closeable {
@@ -28,7 +28,7 @@ class ReusedConnTest {
     private fun conns(maxIdle: Long = ReusedConn.MAX_IDLE_MS) =
         ReusedConn({ Fake(opened.size + 1, { now }).also { opened += it } }, { now }, maxIdle)
 
-    /** 실기기 로그: 20:21:35 시계 → 20:22:05.5 올리기(30.05초). 쉰 연결은 중계기가 닫기 전에 미리 새로 연다. */
+    /** 시계 30.05초 뒤 올리기(중계기가 막 닫는 때). 쉰 연결은 중계기가 닫기 전에 미리 새로 연다. */
     @Test fun idleOverLimitOpensNewBeforeRelayCloses() {
         val c = conns()
         assertEquals(1, c.use { it.call() })
@@ -87,7 +87,7 @@ class ReusedConnTest {
         assertFalse(c.isOpen)
     }
 
-    /** 60초마다 시계, 그 사이 30초 뒤 올리기(실기기 순서): 한 번도 EOF 를 받지 않는다. */
+    /** 60초마다 시계, 그 사이 30초 뒤 올리기(앱의 차례): 한 번도 EOF 를 받지 않는다. */
     @Test fun clockAndUploadScheduleNeverHitsIdleClose() {
         val c = conns()
         var retries = 0

@@ -1,7 +1,7 @@
 package io.github.tunameatball.scrcpyrelay.input
 
 /**
- * 키보드 보내기 차례(1.0.0). 웹(web/src/input/queue.ts)과 같은 규칙:
+ * 키보드 보내기 차례. 웹(web/src/input/queue.ts)과 같은 규칙:
  * 기기 클립보드는 하나라서 붙여넣기를 잇달아 보내면 뒤 것이 앞 것을 덮을 수 있다(한글 키보드는 음절마다 확정한다). 그래서
  * - 글은 [TEXT_QUIET_MS] 동안 더 오는 것을 이어 붙인 뒤 한 덩어리로 보낸다(INJECT_TEXT 또는 붙여넣기 하나).
  * - 붙여넣기 사이는 [PASTE_GAP_MS] 를 둔다. 기기 답(ACK)은 공유 서버가 버려 쓸 수 없다.
@@ -121,7 +121,7 @@ class SendQueue(
 
     companion object {
         const val TEXT_QUIET_MS = 30L
-        /** 붙여넣기 사이 최소 간격. 웹·에뮬레이터 메시지 앱 작성칸에서 겹침 0. */
+        /** 붙여넣기 사이 최소 간격. 앞 붙여넣기가 클립보드를 읽기 전에 다음 글로 덮이지 않게. */
         const val PASTE_GAP_MS = 120L
     }
 }

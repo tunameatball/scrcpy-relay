@@ -1,7 +1,7 @@
 package io.github.tunameatball.scrcpyrelay.audio
 
 /**
- * 소리 지연 줄이기(0.1.23, 지연만 줄인다). 실기기 0.1.22 LTE: av_parts 소리 300~360ms 중 AudioTrack 100ms·버퍼 113~180ms(목표 100).
+ * 소리 지연 줄이기(지연만 줄인다). 소리 지연의 큰 몫은 AudioTrack 버퍼와 흔들림 버퍼라 둘을 줄인다.
  * 순수 함수라 JVM 시험에서 돈다.
  */
 
@@ -9,16 +9,16 @@ package io.github.tunameatball.scrcpyrelay.audio
  * 흔들림 목표 버퍼를 스스로 맞춘다(고정 Wi-Fi 60·셀룰러 100 을 바꿈).
  * - 시작: Wi-Fi 50, 셀룰러 70.
  * - underrun 이면 +20ms(2초에 한 번까지), 최대 200. 다만 그 underrun 을 만든 빈틈(최근 1초 도착 간격 최대)이 200ms 를 넘으면 올리지 않는다 —
- *   어떤 목표로도 못 덮는 멈춤이라 올려 봐야 지연만 는다(에뮬레이터: 267~305ms 빈틈마다 +20 해 2분 만에 50→200). 그런 underrun 은
+ *   어떤 목표로도 못 덮는 멈춤이라 올려 봐야 지연만 는다(빈틈마다 +20 하면 몇 분 만에 상한 200 까지 간다). 그런 underrun 은
  *   '30초 안정' 셈도 다시 시작하지 않는다. underrun 은 빈틈이 시작될 때 나고 그 빈틈 길이는 다음 패킷이 와야 알므로,
  *   부르는 쪽([UnderrunJudge])이 다음 패킷까지 기다렸다가 그 빈틈을 넘겨 준다.
  * - 30초 동안 underrun 이 없으면 −10ms(30초에 한 번), 바닥 40.
  * - 최근 오디오 도착 간격 p95 × 1.2 아래로는 내리지 않는다(그보다 낮으면 그만큼 올린다).
- * - 배운 바닥(0.5.0): 목표 T 에서 underrun 이 나 올렸으면 T+10 아래로는 내리지 않는다. 이 바닥은 마지막으로 배운 뒤 5분마다 −10 씩
+ * - 배운 바닥: 목표 T 에서 underrun 이 나 올렸으면 T+10 아래로는 내리지 않는다. 이 바닥은 마지막으로 배운 뒤 5분마다 −10 씩
  *   풀리고, 3분 동안 80ms 넘는 도착 빈틈이 없으면 통째로 없앤다(LTE→Wi-Fi 로 바뀐 뒤 높은 목표가 남지 않게).
- *   까닭: 실기기 LTE(udp 14.6분 기록)는 100~123ms 빈틈이 1~2분마다 오는데, 30초마다 −10 이 그보다 빨라 목표가 그 빈틈을 못 덮는
- *   곳까지 내려가 underrun → +20 → 다시 내림을 되풀이했다(14.6분에 바뀜 36·underrun 13). 같은 줄을 되살린 시험([JitterReplay])에서
- *   바뀜 33.6→10.0, underrun 11.6→4.4, 목표 평균 77→93ms. Wi-Fi(05:43, 빈틈 최대 52ms)는 underrun 이 없어 그대로다.
+ *   까닭: 셀룰러는 100ms 남짓한 빈틈이 1~2분마다 올 수 있는데, 30초마다 −10 이 그보다 빨라 목표가 그 빈틈을 못 덮는
+ *   곳까지 내려가 underrun → +20 → 다시 내림을 되풀이한다. 그런 도착 열을 되살린 시험([JitterReplay])에서
+ *   목표 바뀜은 3분의 1, underrun 은 절반 아래가 되고, 빈틈이 작은 Wi-Fi 는 underrun 이 없어 그대로다.
  */
 class TargetController(
     initialMs: Int,
@@ -94,9 +94,9 @@ class TargetController(
         const val LEARN_ABOVE_MS = 10
         /** 배운 바닥이 −10 풀리는 간격(새로 배우면 다시 센다). */
         const val LEARN_HOLD_MS = 300_000L
-        /** 이만큼 [SPIKE_GAP_MS] 넘는 빈틈이 없으면 배운 바닥을 없앤다. 실기기 LTE 두 세션에서 80ms 넘는 빈틈 사이는 길어야 150초였다. */
+        /** 이만큼 [SPIKE_GAP_MS] 넘는 빈틈이 없으면 배운 바닥을 없앤다. 셀룰러의 큰 빈틈은 1~2분마다 오므로 그보다 길게. */
         const val LEARN_QUIET_MS = 180_000L
-        /** LTE 빈틈(84~123ms)과 Wi-Fi 흔들림(최대 52ms)을 가르는 값. */
+        /** 셀룰러의 큰 빈틈(100ms 안팎)과 Wi-Fi 의 보통 흔들림(50ms 안팎)을 가르는 값. */
         const val SPIKE_GAP_MS = 80
 
         /** DeviceMonitor.brief 의 transport 로 시작 목표를 정한다. */
@@ -151,11 +151,11 @@ object TrackBuffer {
     fun onUnderrun(current: Int, capacity: Int): Int? = if (current >= capacity) null else minOf(current * 2, capacity)
 
     /**
-     * 조절기가 비어 갈 때 AudioTrack 큐가 이만큼(프레임) **넘게** 남았으면 조용함을 넣지 않고 기다린다(0.6.2, hold).
+     * 조절기가 비어 갈 때 AudioTrack 큐가 이만큼(프레임) **넘게** 남았으면 조용함을 넣지 않고 기다린다(hold).
      * 출력이 다음에 가져갈 한 번(burst 2개)이나 재생 스레드 두 덩어리 중 큰 것을 남기면 AudioTrack 자신은 비지 않는다.
      * 큐는 쓰는 크기까지만 차므로 쓰는 크기 − 한 덩어리를 넘지 않게 한다(그래야 켜질 수 있다). 20ms([HOLD_MAX_MS])보다 높이지 않는다:
-     * 쓰는 크기 100ms·burst 22.7ms 인 에뮬레이터에서 20ms 로 track underrun 0 이었고, 45ms 로 올리니 hold 가 덜 켜져 underrun 이 늘었다(A/B).
-     * 고정 20ms 로는 쓰는 크기가 20ms 인 기기(BT·스피커)에서 큐가 늘 18~20ms 라 한 번도 켜지지 않는다(aud_hold_ms 늘 0).
+     * 더 높이면 burst 가 큰 출력(20ms 남짓)에서 hold 가 덜 켜져 오히려 underrun 이 는다.
+     * 고정 20ms 로는 쓰는 크기가 20ms 인 기기(BT·스피커)에서 큐가 늘 18~20ms 라 한 번도 켜지지 않는다.
      */
     fun holdMinFrames(bufFrames: Int, burstFrames: Int?, chunkFrames: Int, sampleRate: Int = 48_000): Int =
         maxOf(2 * (burstFrames ?: 0), 2 * chunkFrames)
@@ -169,7 +169,7 @@ object TrackBuffer {
 
 /**
  * underrun 이 '덮을 수 있는 흔들림' 인지 '멈춤' 인지 가른다. underrun 은 빈틈이 시작될 때 나서, 그때 본 최근 간격은 정상(~21ms)이다
- * (에뮬레이터: underrun 뒤 100~300ms 에 몰려 와 drop, Stall 260~550ms). 그래서 underrun 뒤 첫 패킷이 오면 그 사이 가장 긴 간격으로
+ * (밀린 패킷은 그 뒤에 몰려 온다). 그래서 underrun 뒤 첫 패킷이 오면 그 사이 가장 긴 간격으로
  * 판단하고, 1초가 넘도록 안 오면 멈춤으로 본다.
  */
 class UnderrunJudge(private val giveUpMs: Long = 1_000) {
@@ -193,7 +193,7 @@ class UnderrunJudge(private val giveUpMs: Long = 1_000) {
     }
 }
 
-/** AudioTrack 출력 지연 셈(0.1.25). */
+/** AudioTrack 출력 지연 셈. */
 object OutputLatency {
     fun ms(frames: Long, sampleRate: Int): Int = (frames * 1000 / sampleRate).toInt()
 

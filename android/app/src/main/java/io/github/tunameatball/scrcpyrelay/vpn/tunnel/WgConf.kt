@@ -1,7 +1,7 @@
 package io.github.tunameatball.scrcpyrelay.vpn.tunnel
 
 /**
- * 내장 WireGuard 설정(0.3.0): wg-quick 꼴 [Interface]·[Peer] 하나. 칸별로 검사하고, 로그에는 키를 가린 꼴만 낸다.
+ * 내장 WireGuard 설정: wg-quick 꼴 [Interface]·[Peer] 하나. 칸별로 검사하고, 로그에는 키를 가린 꼴만 낸다.
  * 안드로이드 없이 시험한다(WgConfTest). 터널을 켤 때는 [toWgQuick] 을 공식 라이브러리 Config.parse 에 넘긴다.
  */
 data class WgConf(
@@ -189,7 +189,7 @@ data class WgConf(
     }
 }
 
-/** 어느 길로 서버에 닿을지(0.3.0). */
+/** 어느 길로 서버에 닿을지. */
 object TunnelRoute {
     enum class Route {
         /** 이미 켜진 시스템 VPN(사용자가 다른 VPN 앱으로 켠 것)으로 닿는다: 그대로 쓴다. */
@@ -212,7 +212,7 @@ object TunnelRoute {
 }
 
 /**
- * 내장 터널 수명(0.3.0): 필요할 때 켜고, 뒤로(앱 끝)면 바로, 홈·앱 전환이면 60초 뒤 끈다. 보는 중에는 둔다.
+ * 내장 터널 수명: 필요할 때 켜고, 뒤로(앱 끝)면 바로, 홈·앱 전환이면 60초 뒤 끈다. 보는 중에는 둔다.
  * 앱이 켠 것이 분명하니 "누가 켰나" 판단은 없다.
  */
 object TunnelLifecycle {
@@ -249,7 +249,7 @@ object TunnelLifecycle {
 }
 
 /**
- * 편집 화면 칸(글) ↔ [WgConf](0.3.0). 칸 편집과 원문 편집이 같은 검사를 거친다. 안드로이드 없이 시험한다.
+ * 편집 화면 칸(글) ↔ [WgConf]. 칸 편집과 원문 편집이 같은 검사를 거친다. 안드로이드 없이 시험한다.
  * 원문 편집에서 키 줄은 [MASK] 로 가려 보이고, 사용자가 그 값을 그대로 두면 지금 키를 쓴다(바꾼 값만 반영).
  */
 object WgForm {

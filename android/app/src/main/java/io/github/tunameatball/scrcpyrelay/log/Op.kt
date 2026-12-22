@@ -1,7 +1,7 @@
 package io.github.tunameatball.scrcpyrelay.log
 
 /**
- * 동작 하나의 소요 시간과 결과를 한 줄로(0.2.2): `<tag> <name> ms= result=ok|fail|timeout|cancelled [칸들]`.
+ * 동작 하나의 소요 시간과 결과를 한 줄로: `<tag> <name> ms= result=ok|fail|timeout|cancelled [칸들]`.
  * 새 동작은 이것으로 감싸면 ms·result 가 빠지지 않는다. 기존 줄의 이름·칸은 바꾸지 않고 칸만 더한다(로그를 읽는 도구가 쓴다).
  */
 object Op {

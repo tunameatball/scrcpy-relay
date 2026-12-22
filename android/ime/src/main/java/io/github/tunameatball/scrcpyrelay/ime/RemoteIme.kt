@@ -81,7 +81,7 @@ class RemoteIme : InputMethodService() {
     }
 
     /**
-     * 띠 윗변(화면 px)과 화면 높이(0.2.0): Unity 입력창은 ADJUST_PAN 으로 이 선 바로 위에 붙는다. 클라이언트가 가로 화면에서 영상을
+     * 띠 윗변(화면 px)과 화면 높이: Unity 입력창은 ADJUST_PAN 으로 이 선 바로 위에 붙는다. 클라이언트가 가로 화면에서 영상을
      * 이 선이 자기 칸 바로 위에 오게 밀어 올린다. 바뀔 때만 STATE 를 보낸다.
      */
     private var imeTop = -1
@@ -131,7 +131,7 @@ class RemoteIme : InputMethodService() {
     private fun sendState(why: String) {
         val e = editor
         val focus = e != null && e.inputType != EditorInfo.TYPE_NULL
-        // comp=1: 조합(③ COMPOSE·FINISH)을 받는다(0.3.0~). password 칸은 조합을 보이지 않는다.
+        // comp=1: 조합(③ COMPOSE·FINISH)을 받는다. password 칸은 조합을 보이지 않는다.
         val comp = if (focus && Wire.kind(e?.inputType ?: 0) != "password") 1 else 0
         val line = "why=$why sid=$sid focus=${if (focus) 1 else 0} show=${if (shown) 1 else 0} kind=${Wire.kind(e?.inputType ?: 0)} comp=$comp " +
             "action=${(e?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION} input_type=0x${Integer.toHexString(e?.inputType ?: 0)}" +

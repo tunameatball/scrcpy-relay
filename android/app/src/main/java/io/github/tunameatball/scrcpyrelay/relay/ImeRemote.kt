@@ -4,7 +4,7 @@ import android.content.Context
 import io.github.tunameatball.scrcpyrelay.log.AppLog
 
 /**
- * Redroid 화면 키보드(AOSP LatinIME) 켜기·끄기(1.0.2, protocol/PROTOCOL.md "화면 키보드"). 기본 끔, 문제가 생기면 손으로 켠다.
+ * Redroid 화면 키보드(AOSP LatinIME) 켜기·끄기(protocol/PROTOCOL.md "화면 키보드"). 기본 끔, 문제가 생기면 손으로 켠다.
  * 중계기가 IME_STATE 로 알려 준 상태를 들고, 화면(보기 설정 시트·설정 화면)이 IME_SET 을 보낸다. 접속 중(IME_STATE 를 받은 뒤)에만 바꿀 수 있다.
  * 여러 시청자가 함께 보면 누가 바꿔도 중계기가 모두에게 알린다.
  */

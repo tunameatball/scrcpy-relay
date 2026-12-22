@@ -13,7 +13,7 @@ import java.time.ZoneId
 class RedroidApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        // 앱 전체가 앞에 있는지(0.2.2): 보이는 화면 수를 센다(내장 터널 앞·뒤, 주 스레드 감시).
+        // 앱 전체가 앞에 있는지: 보이는 화면 수를 센다(내장 터널 앞·뒤, 주 스레드 감시).
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: android.app.Activity) {
                 val wasBg = !foreground.inForeground
@@ -24,7 +24,7 @@ class RedroidApp : Application() {
             }
             override fun onActivityStopped(a: android.app.Activity) {
                 foreground.onStop()
-                // 홈·앱 전환(앱 전체가 뒤로): 내장 터널을 60초 뒤 끈다(보는 중은 둔다, 0.3.0). 뒤로 끝은 exitCleanup 이 바로 끈다.
+                // 홈·앱 전환(앱 전체가 뒤로): 내장 터널을 60초 뒤 끈다(보는 중은 둔다). 뒤로 끝은 exitCleanup 이 바로 끈다.
                 if (!foreground.inForeground && !a.isFinishing) io.github.tunameatball.scrcpyrelay.vpn.VpnPath.lifecycle(io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelLifecycle.Event.BACKGROUND)
                 if (!foreground.inForeground) io.github.tunameatball.scrcpyrelay.log.MainWatch.stop()
             }
@@ -36,9 +36,9 @@ class RedroidApp : Application() {
         })
         val prefs = getSharedPreferences("main", MODE_PRIVATE)
         AppLog.init(this, segmentKb = prefs.getInt(KEY_DEBUG_SEGMENT_KB, 0))
-        // VPN 자동 켜기(1.0.2): 처음 한 번 기본값(늘 끔, 사용자가 설정에서 켠다).
+        // VPN 자동 켜기: 처음 한 번 기본값(늘 끔, 사용자가 설정에서 켠다).
         runCatching { io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.initDefaultOnce(this) }.onFailure { AppLog.caught("vpn_auto_default", it) }
-        // 이름 풀기(1.0.7): 풀린 주소는 저장해 다음에 기다리지 않고 쓴다. 뒤에서 푼 결과가 바뀌거나 실패하면 Dns 한 줄.
+        // 이름 풀기: 풀린 주소는 저장해 다음에 기다리지 않고 쓴다. 뒤에서 푼 결과가 바뀌거나 실패하면 Dns 한 줄.
         io.github.tunameatball.scrcpyrelay.connect.HostResolver.store = object : io.github.tunameatball.scrcpyrelay.connect.HostResolver.Store {
             override fun get(host: String) = prefs.getString("dns_$host", null)?.split('@')?.takeIf { it.size == 2 }
                 ?.let { (ip, at) -> at.toLongOrNull()?.let { ip to it } }
@@ -47,7 +47,7 @@ class RedroidApp : Application() {
         io.github.tunameatball.scrcpyrelay.connect.HostResolver.log = { AppLog.i("Dns", it) }
         val ep = EndpointPrefs.load(prefs)
         AppLog.setServerHost(ep.host)
-        // 앱 소리 크기(1.0.8): 기억한 값으로 시작한다(보기 화면 시트가 바꾼다).
+        // 앱 소리 크기: 기억한 값으로 시작한다(보기 화면 시트가 바꾼다).
         io.github.tunameatball.scrcpyrelay.audio.AppGain.current = io.github.tunameatball.scrcpyrelay.audio.AppGain.load(prefs)
         // 앱이 뜨자마자 뒤에서 한 번 풀어 둔다: [연결] 을 누를 때는 캐시가 있게.
         io.github.tunameatball.scrcpyrelay.connect.HostResolver.refresh(ep.host)
@@ -60,7 +60,7 @@ class RedroidApp : Application() {
                 LogSync.Target(ip, e.port, io.github.tunameatball.scrcpyrelay.scrcpy.ScrcpyServer.prefixHex(devicePrefix(appCtx)), version(appCtx).let { "${it.first} (${it.second})" })
             }
         }
-        // 이 기기의 FLAC·Opus 디코더(0.6.0 소리 선택지). 한 번만.
+        // 이 기기의 FLAC·Opus 디코더(소리 선택지). 한 번만.
         io.github.tunameatball.scrcpyrelay.log.Bg.thread("codec-list") { AppLog.i("Audio", "codecs ${io.github.tunameatball.scrcpyrelay.audio.AudioPlayer.decoderNames()}") }
         io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelKeeper.init(this)
         io.github.tunameatball.scrcpyrelay.relay.ImeRemote.init(this)
@@ -141,7 +141,7 @@ class RedroidApp : Application() {
     private fun iso(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toOffsetDateTime().toString()
 
     companion object {
-        /** 앱 전체 앞·뒤(0.2.2). */
+        /** 앱 전체 앞·뒤. */
         val foreground = AppForeground()
         /** 시험용 조각 크기(KB). 화면에는 없고 adb 로만 바꾼다(0 = 기본 5MB). */
         const val KEY_DEBUG_SEGMENT_KB = "debug_segment_kb"

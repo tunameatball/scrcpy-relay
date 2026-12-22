@@ -84,7 +84,7 @@ func focusFields(state string) string {
 			kv[k] = v
 		}
 	}
-	// ime_top·disp_h(입력기 0.2.0~): 입력기 띠 윗변과 화면 높이(기기 px). 모르면 0. 클라이언트가 가로 화면에서 영상을 밀어 올릴 때 쓴다.
+	// ime_top·disp_h: 입력기 띠 윗변과 화면 높이(기기 px). 모르면 0. 클라이언트가 가로 화면에서 영상을 밀어 올릴 때 쓴다.
 	return " focus=" + kv["focus"] + " show=" + kv["show"] + " kind=" + kv["kind"] + " action=" + kv["action"] + " sid=" + kv["sid"] +
 		" ime_top=" + kv["ime_top"] + " disp_h=" + kv["disp_h"] + " comp=" + kv["comp"]
 }

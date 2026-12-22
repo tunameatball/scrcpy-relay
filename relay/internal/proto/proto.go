@@ -33,7 +33,7 @@ const (
 	// 다시 맞추기: 시청자 → RESYNC(payload why u8). 답 틀은 없다(따라잡기는 영상으로 온다).
 	TypeResync = 0x1F
 
-	// 로그 올리기(0.6.0): 한 연결에 요청·답 여러 번.
+	// 로그 올리기: 한 연결에 요청·답 여러 번.
 	TypeLogStat   = 0x18
 	TypeLogInfo   = 0x19
 	TypeLogPut    = 0x1A
@@ -76,8 +76,8 @@ const (
 
 	helloFlagAudio  = 1 << 0
 	helloFlagUDP    = 1 << 1
-	helloFlagAttach = 1 << 2 // 0.6.0: 공유 서버에 붙는다(payload 끝 4바이트 설정)
-	helloFlagApply  = 1 << 3 // 0.6.0: attach 설정을 공유 서버에 적용(다르면 다시 띄운다)
+	helloFlagAttach = 1 << 2 // 공유 서버에 붙는다(payload 끝 4바이트 설정)
+	helloFlagApply  = 1 << 3 // attach 설정을 공유 서버에 적용(다르면 다시 띄운다)
 	helloFlagIme    = 1 << 4 // IME_STATE 를 받는다. 이 비트가 없으면 보내지 않는다
 	helloFlagRemote = 1 << 5 // 원격 입력기 길(IME_INFO 받기, IME_EDIT 보내기)
 	helloFlagResync = 1 << 6 // 따라잡기 그리기 규칙을 지킨다(중계기가 대기열 넘침 때 스스로 다시 맞춘다)

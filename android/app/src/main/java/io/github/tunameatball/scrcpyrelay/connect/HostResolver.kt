@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
- * 중계기 이름 → IPv4(1.0.7). 소켓은 늘 IP 로 연다: 이름 풀기가 연결 시간을 늘리지 않게.
+ * 중계기 이름 → IPv4. 소켓은 늘 IP 로 연다: 이름 풀기가 연결 시간을 늘리지 않게.
  *
  * - IPv4 글은 그대로([How.LITERAL]).
  * - 앞서 풀린 주소가 있으면 기다리지 않고 그것([How.CACHE]), 뒤에서 다시 푼다(연결마다·5분 넘은 캐시). 풀린 주소는 저장해 앱을 다시 열어도 쓴다.

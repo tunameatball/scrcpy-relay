@@ -14,7 +14,7 @@ import io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelSection
 import io.github.tunameatball.scrcpyrelay.vpn.tunnel.showPhrased
 
 /**
- * 설정 화면(0.4.0): 처음 한 번 정하는 것을 첫 화면에서 옮겼다. 연결 주소(EndpointsSection), VPN(TunnelSection, 1.0.2 자동 켜기 단추),
+ * 설정 화면: 처음 한 번 정하는 것을 첫 화면에서 옮겼다. 연결 주소(EndpointsSection), VPN(TunnelSection, 자동 켜기 단추),
  * 앱(AdvancedSection), 정보(버전·로그 보내기·오픈소스 라이선스). 묶음마다 둥근 그릇(SettingsGroups).
  * 주소는 이 화면을 떠날 때 맞으면 저장한다(틀린 칸이 있으면 알리고 저장하지 않는다).
  */
@@ -33,7 +33,7 @@ class SettingsActivity : ComponentActivity() {
             val b = i.getInsets(Adaptive.SAFE or WindowInsets.Type.ime())
             v.setPadding(b.left, b.top, b.right, b.bottom); i
         }
-        // 넓은 창: 설정 칸을 읽기 좋은 폭으로 가운데에(0.6.5).
+        // 넓은 창: 설정 칸을 읽기 좋은 폭으로 가운데에.
         Adaptive.limitWidth(findViewById<android.view.ViewGroup>(R.id.settings_scroll).getChildAt(0))
         SettingsGroups.regroup(findViewById<android.view.ViewGroup>(R.id.settings_scroll).getChildAt(0) as LinearLayout)
         findViewById<View>(R.id.settings_back).setOnClickListener { onBackPressedDispatcher.onBackPressed() }

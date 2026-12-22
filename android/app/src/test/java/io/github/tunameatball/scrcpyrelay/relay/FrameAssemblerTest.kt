@@ -253,8 +253,8 @@ class FrameAssemblerTest {
     private fun field(line: String, k: String) = Regex("""(?:^| )$k=(\S+)""").find(line)!!.groupValues[1]
 
     /**
-     * 실기기에서 본 경우: LTE 가 2초 멈춘 동안 블록 0 의 앞 샤드만 온 프레임들을 버렸고, 멈춤이 풀리자 나머지 샤드가
-     * 몰려 왔다(late_shard 1496). 늦은 샤드는 늦음으로만 세고 손실률은 0~100 안이어야 한다.
+     * 망이 몇 초 멈춘 동안 블록 0 의 앞 샤드만 온 프레임들을 버리고, 멈춤이 풀리면 나머지 샤드가
+     * 몰려 오는 경우. 늦은 샤드는 늦음으로만 세고 손실률은 0~100 안이어야 한다.
      */
     @Test fun lateShardsAfterSpikeNeverMakeLossNegative() {
         val r = Rig()

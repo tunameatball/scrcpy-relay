@@ -13,8 +13,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * 보기 화면 메뉴 1단계(0.4.0): 세 손가락 더블탭으로 열면 바로 보이는 가벼운 막대. 화면 아래 가운데, 화면을 크게 가리지 않는다.
- * [뒤로] [홈] [최근 앱] [키보드](1.0.0) | [설정] [끊기]. 조작 단추는 눌러도 막대가 닫히지 않는다(뒤로를 여러 번 누르는 일이 많다).
+ * 보기 화면 메뉴 1단계: 세 손가락 더블탭으로 열면 바로 보이는 가벼운 막대. 화면 아래 가운데, 화면을 크게 가리지 않는다.
+ * [뒤로] [홈] [최근 앱] [키보드] | [설정] [끊기]. 조작 단추는 눌러도 막대가 닫히지 않는다(뒤로를 여러 번 누르는 일이 많다).
  * [끊기] 는 한 번 누르면 "한 번 더 누르면 끊어요" 로 바뀌고 [CONFIRM_MS] 안에 다시 눌러야 끊는다.
  */
 class ViewerQuickBar(private val context: Context, private val listener: Listener, private val tonal: Boolean = false) {
@@ -22,7 +22,7 @@ class ViewerQuickBar(private val context: Context, private val listener: Listene
         fun back()
         fun home()
         fun recents()
-        /** 폰 키보드로 글자 넣기(1.0.0). 막대를 닫고 아래 입력칸을 연다. */
+        /** 폰 키보드로 글자 넣기. 막대를 닫고 아래 입력칸을 연다. */
         fun keyboard()
         fun openSettings()
         fun disconnect()
@@ -41,7 +41,7 @@ class ViewerQuickBar(private val context: Context, private val listener: Listene
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            // 불투명: 원격 화면 글자가 막대 아이콘·글 사이로 비치지 않게(0.4.0).
+            // 불투명: 원격 화면 글자가 막대 아이콘·글 사이로 비치지 않게.
             background = rounded(0xFF111316.toInt(), dp(28).toFloat())
             elevation = dp(8).toFloat()
             isClickable = true // 막대 안 빈 곳 누름이 Redroid 로 새지 않게
@@ -51,7 +51,7 @@ class ViewerQuickBar(private val context: Context, private val listener: Listene
         bar.addView(tile(R.drawable.ic_recents, R.string.menu_recents, R.string.menu_recents_desc) { listener.recents() })
         bar.addView(tile(R.drawable.ic_keyboard, R.string.menu_keyboard, R.string.menu_keyboard_desc) { listener.keyboard() })
         bar.addView(View(context).apply { setBackgroundColor(0x33FFFFFF) }, LinearLayout.LayoutParams(dp(1), dp(40)).apply { setMargins(dp(8), 0, dp(8), 0) })
-        // [설정] 은 채우지 않는다(채우면 고른 상태처럼 보였다, 0.4.0 시안). 채움은 [끊기] 에만.
+        // [설정] 은 채우지 않는다(채우면 고른 상태처럼 보였다). 채움은 [끊기] 에만.
         bar.addView(tile(R.drawable.ic_settings, R.string.bar_settings, R.string.bar_settings_desc) { listener.openSettings() })
         val d = tile(R.drawable.ic_disconnect, R.string.bar_disconnect, R.string.menu_disconnect_desc, danger = true, filled = tonal) {
             if (confirming) { setConfirming(false); listener.disconnect() } else setConfirming(true)
@@ -65,7 +65,7 @@ class ViewerQuickBar(private val context: Context, private val listener: Listene
     }
 
     /**
-     * 막대를 [availablePx] 폭에 맞춘다(1.0.0: 단추 6개). 세로 폰(약 390dp)에서도 [끊기] 까지 보이게 단추 폭을 72dp 에서 52dp 까지 줄인다.
+     * 막대를 [availablePx] 폭에 맞춘다(단추 6개). 세로 폰(약 390dp)에서도 [끊기] 까지 보이게 단추 폭을 72dp 에서 52dp 까지 줄인다.
      * 열 때마다 부른다(영상 방향을 따라 화면이 돌 수 있다).
      */
     fun fit(availablePx: Int) {

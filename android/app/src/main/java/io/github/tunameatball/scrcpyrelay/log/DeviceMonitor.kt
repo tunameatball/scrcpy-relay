@@ -66,8 +66,8 @@ class DeviceMonitor(private val context: Context) {
     }
 
     /**
-     * 밑바탕 Wi-Fi 네트워크(TRANSPORT_WIFI)를 따로 듣는다. VPN 이 기본 네트워크면 그 caps 엔 WifiInfo 가 없어서
-     * (실기기 로그: transport=wifi+vpn 에 Wi-Fi 값이 하나도 없었다). SSID/BSSID 는 남기지 않는다.
+     * 밑바탕 Wi-Fi 네트워크(TRANSPORT_WIFI)를 따로 듣는다. VPN 이 기본 네트워크면 그 caps 엔 WifiInfo 가 없기 때문이다
+     * (transport=wifi+vpn 이면 Wi-Fi 값이 비게 된다). SSID/BSSID 는 남기지 않는다.
      */
     @Volatile private var wifiCaps: NetworkCapabilities? = null
     private var lastBand: String? = null

@@ -4,7 +4,7 @@ import android.view.View
 import android.view.WindowInsets
 
 /**
- * 넓은 창(태블릿·폰 가로·펼친 폴더블) 배치(0.6.5). 양식·목록 화면의 내용 열은 [MAX_CONTENT_DP] 로 묶고 가운데에 둔다
+ * 넓은 창(태블릿·폰 가로·펼친 폴더블) 배치. 양식·목록 화면의 내용 열은 [MAX_CONTENT_DP] 로 묶고 가운데에 둔다
  * (Material 3 적응형 배치: 한 칸 양식은 읽기 좋은 폭을 넘기지 않는다). 앱 바는 창 폭 그대로다.
  */
 object Adaptive {

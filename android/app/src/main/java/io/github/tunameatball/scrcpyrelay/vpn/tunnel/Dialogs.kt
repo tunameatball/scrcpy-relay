@@ -9,7 +9,7 @@ fun TextView.phraseBreaks() {
     if (android.os.Build.VERSION.SDK_INT >= 33) lineBreakWordStyle = LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE
 }
 
-/** 확인창을 띄우고 본문 줄바꿈을 어절 단위로(0.3.0). */
+/** 확인창을 띄우고 본문 줄바꿈을 어절 단위로. */
 fun AlertDialog.Builder.showPhrased(): AlertDialog = show().also {
     it.findViewById<TextView>(android.R.id.message)?.phraseBreaks()
 }

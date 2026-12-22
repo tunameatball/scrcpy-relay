@@ -7,7 +7,7 @@ import android.media.AudioManager
 import android.os.Build
 
 /**
- * 폰의 소리 상태(0.1.23): 미디어 볼륨, 벨소리 모드, 지금 미디어가 나가는 장치. 소리가 안 들릴 때 받은 소리(aud_rms_dbfs)와
+ * 폰의 소리 상태: 미디어 볼륨, 벨소리 모드, 지금 미디어가 나가는 장치. 소리가 안 들릴 때 받은 소리(aud_rms_dbfs)와
  * 폰 볼륨 중 어느 쪽 탓인지 가르려고 남긴다. 권한이 필요 없다.
  */
 object SoundState {

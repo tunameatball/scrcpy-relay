@@ -53,7 +53,7 @@ class Samples(capacity: Int = 1024, private val overAt: Long = Long.MAX_VALUE) {
 
 /**
  * 최근 [window] 동안의 최솟값(어림): 반 창마다 칸을 넘기고 지금 칸과 앞 칸의 작은 쪽을 낸다. 그래서 창의 반~전부를 본다.
- * 할당이 없다. 도착 시각 − pts 의 기준(시계 차이·드리프트 지우기)에 쓴다. AvSync 에서 옮겨 왔다(0.1.25).
+ * 할당이 없다. 도착 시각 − pts 의 기준(시계 차이·드리프트 지우기)에 쓴다. AvSync 에서 옮겨 왔다.
  */
 class SlidingMin(private val window: Long) {
     private var cur = Long.MAX_VALUE

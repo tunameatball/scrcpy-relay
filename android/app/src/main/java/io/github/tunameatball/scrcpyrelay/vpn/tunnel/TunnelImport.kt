@@ -14,7 +14,7 @@ import io.github.tunameatball.scrcpyrelay.R
 import io.github.tunameatball.scrcpyrelay.log.AppLog
 
 /**
- * 내장 VPN 설정 가져오기(0.3.0): QR(카메라·앨범)·.conf 파일·붙여넣기. 카메라로 찍을 때만 카메라 권한을 묻는다.
+ * 내장 VPN 설정 가져오기: QR(카메라·앨범)·.conf 파일·붙여넣기. 카메라로 찍을 때만 카메라 권한을 묻는다.
  * 원문·키는 로그에 남기지 않는다. 성공하면 `Tunnel config_imported from= addr=`.
  */
 object TunnelImport {
@@ -63,7 +63,7 @@ object TunnelImport {
     /** 파일(.conf) 내용. 64KB 넘으면 설정이 아니다. */
     fun readText(ctx: Context, uri: Uri): String? = runCatching {
         ctx.contentResolver.openInputStream(uri)?.use { s ->
-            // readNBytes 는 API 33+ 라(minSdk 30, 0.5.0 lint 가 찾음) 64KB 까지 직접 읽는다.
+            // readNBytes 는 API 33+ 라(minSdk 30) 64KB 까지 직접 읽는다.
             val out = java.io.ByteArrayOutputStream()
             val chunk = ByteArray(8 * 1024)
             while (true) {

@@ -106,7 +106,7 @@ class WgPathTest {
 
     // ── 길 데우기 ───────────────────────────────
 
-    /** 0.1.23 실기기: 다른 확인이 VPN 을 켜고 1초 뒤 연결이 `reach ok` 길로 갔다. 이 경우에 데워야 한다. */
+    /** 다른 확인이 VPN 을 켠 바로 뒤의 연결은 `reach ok` 길로 간다. 이 경우에 데워야 한다. */
     @Test
     fun warmsWhenVpnJustTurnedOn() {
         val p = FakePort(reachable = true, vpnUp = true, sinceUp = 900L to "app", rtts = listOf(1_400, 610, 140, 120))

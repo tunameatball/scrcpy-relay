@@ -10,11 +10,11 @@ import kotlinx.coroutines.launch
 import io.github.tunameatball.scrcpyrelay.quietly
 
 /**
- * 뒷일. 본문에서 무엇이 새어 나와도 앱이 죽지 않게 받는다(0.1.20 실기기: 닫을 때 Path 핑 스레드의
- * InterruptedIOException 이 받히지 않아 매번 충돌했다). interrupt·취소는 조용히 끝내고, 그 밖은 `Caught where=<name>` 한 줄.
+ * 뒷일. 본문에서 무엇이 새어 나와도 앱이 죽지 않게 받는다(예: 닫을 때 Path 핑 스레드의
+ * InterruptedIOException 을 받지 않으면 충돌한다). interrupt·취소는 조용히 끝내고, 그 밖은 `Caught where=<name>` 한 줄.
  * [onError] 는 화면을 바쁨 상태에서 풀어야 하는 곳에서 쓴다.
  *
- * 단발성 뒷일(확인·받기·가져오기 등)은 [launch](코루틴, 0.6.5). 막혀 도는 루프(미디어 받기·디코더·logcat·핑 프로세스)는 [thread] 그대로다.
+ * 단발성 뒷일(확인·받기·가져오기 등)은 [launch](코루틴). 막혀 도는 루프(미디어 받기·디코더·logcat·핑 프로세스)는 [thread] 그대로다.
  */
 object Bg {
     /**

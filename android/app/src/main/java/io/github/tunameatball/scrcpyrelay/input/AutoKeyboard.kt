@@ -8,9 +8,9 @@ package io.github.tunameatball.scrcpyrelay.input
 class AutoKeyboard {
     /** IME_INFO 의 포커스 칸. */
     data class Focus(val focus: Boolean, val show: Boolean, val kind: String, val action: Int, val sid: Int,
-                     /** 입력기 띠 윗변·화면 높이(Redroid px, 입력기 0.2.0~). 0 이면 모른다. */
+                     /** 입력기 띠 윗변·화면 높이(Redroid px). 0 이면 모른다. */
                      val imeTop: Int = 0, val dispH: Int = 0,
-                     /** 입력기가 조합(③ COMPOSE)을 받는가(입력기 0.3.0~, password 칸은 아님). */
+                     /** 입력기가 조합(③ COMPOSE)을 받는가(password 칸은 아님). */
                      val comp: Boolean = false) {
         val wantsKeyboard get() = focus && show
         /** 띠 윗변의 화면 비율(0~1). 모르면 null. */

@@ -9,7 +9,7 @@ import java.nio.ByteBuffer
 
 /**
  * 중계기의 진짜 PieceAudio(Go, klauspost RS)가 만든 조각(relay/internal/proto/piece_fixture_test.go → protocol/audio_pieces.bin)을 앱 AudioAssembler 가
- * 되살리는지(0.6.0, 실기기 raw 에서 aud_udp_recovered_n 이 늘 0 이던 것을 끝까지 확인). raw 1024샘플 = 4096B → 데이터 4 + 패리티 1.
+ * 되살리는지(두 언어의 조각·패리티 규칙이 어긋나면 되살린 수가 늘 0 이 된다). raw 1024샘플 = 4096B → 데이터 4 + 패리티 1.
  */
 class AudioPieceInteropTest {
     private val packets: List<ByteArray> = run {

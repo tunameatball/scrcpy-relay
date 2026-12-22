@@ -1,4 +1,4 @@
-// Package logup 은 로그 올리기(0.6.0, PROTOCOL.md "Log upload")다: 앱이 보낸 진단 로그를 중계기가 Redroid `viewer-logs/<접두>/` 에 쓴다.
+// Package logup 은 로그 올리기(PROTOCOL.md "Log upload")다: 앱이 보낸 진단 로그를 중계기가 Redroid `viewer-logs/<접두>/` 에 쓴다.
 // 한 TCP 연결에 LOG_* 요청과 LOG_INFO 답이 여러 번 오간다. 오류는 ERR 를 보내고 연결을 닫는다.
 //
 // 셸 명령은 아래 고정 틀뿐이고, 틀에 들어가는 값은 검사한 접두(16진 4자리)·이름(허용 목록)·중계기가 셈한 숫자다(모두 작은따옴표 안).

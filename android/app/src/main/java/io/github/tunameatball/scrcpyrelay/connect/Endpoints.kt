@@ -3,7 +3,7 @@ package io.github.tunameatball.scrcpyrelay.connect
 import android.content.SharedPreferences
 
 /**
- * 연결할 곳(0.6.0): 중계기 주소·포트 하나. 앱은 늘 중계기로 붙는다(직접 연결 없음, protocol/PROTOCOL.md "공유 서버·attach").
+ * 연결할 곳: 중계기 주소·포트 하나. 앱은 늘 중계기로 붙는다(직접 연결 없음, protocol/PROTOCOL.md "공유 서버·attach").
  * 기본 주소는 빌드 때 정한다(`-PdefaultRelayHost`, 없으면 relay.example.com).
  * 이름은 소켓을 열기 전에 [HostResolver] 가 IP 로 바꾼다(캐시, 연결을 기다리게 하지 않음).
  */
@@ -27,7 +27,7 @@ data class Endpoints(
     }
 }
 
-/** 칸 하나씩 검사(0.2.1). 오류 문구는 칸 아래에 따로 보인다. */
+/** 칸 하나씩 검사. 오류 문구는 칸 아래에 따로 보인다. */
 object Validate {
     private val IPV4 = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""")
     private val LABEL = Regex("""^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$""")
@@ -83,7 +83,7 @@ object EndpointPrefs {
     }
 }
 
-/** 연결 주소 칸 글 → 값(1.0.7 부터 "호스트:포트" 한 칸, 안드로이드 없이 시험). */
+/** 연결 주소 칸 글 → 값("호스트:포트" 한 칸, 안드로이드 없이 시험). */
 object EndpointsInput {
     /** 틀린 꼴이면 null. */
     fun read(text: String): Endpoints? = (HostPort.parse(text) as? HostPort.Parsed.Ok)?.e

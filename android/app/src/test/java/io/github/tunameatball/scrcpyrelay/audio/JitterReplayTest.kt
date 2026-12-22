@@ -5,9 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 실기기 LTE·Wi-Fi 흔들림 줄을 되살려 목표 버퍼 규칙을 잰다([JitterReplay]).
- * '이전' 은 배운 바닥을 한 tick 만에 풀어 없애는 설정(learnHoldMs=1)이다 — 30초 내림 셈보다 훨씬 먼저 사라져 0.3.1 규칙과 같은 수가 나온다
- * (바꾸기 전 코드로 잰 LTE 22:54·22:10·Wi-Fi 의 시드 5개 평균 바뀜·underrun·목표 평균이 같았다).
+ * LTE·Wi-Fi 흔들림 줄을 되살려 목표 버퍼 규칙을 잰다([JitterReplay]).
+ * '이전' 은 배운 바닥을 한 tick 만에 풀어 없애는 설정(learnHoldMs=1)이다 — 30초 내림 셈보다 훨씬 먼저 사라져 배운 바닥이 없는 규칙과 같은 수가 나온다.
  */
 class JitterReplayTest {
     private val seeds = listOf(1L, 2L, 3L)

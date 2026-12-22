@@ -96,7 +96,7 @@
             android:textColor="@color/text_muted"
             android:textSize="13sp" />
 
-        <!-- 1.0.7: "호스트:포트" 한 칸(포트를 빼면 27200). -->
+        <!-- "호스트:포트" 한 칸(포트를 빼면 27200). -->
         <EditText
             android:id="@+id/relay_host"
             android:layout_width="match_parent"
@@ -183,13 +183,13 @@
                 android:visibility="invisible" />
         </FrameLayout>
 
-        <!-- 내장 VPN(0.3.0): 상태 · 주소 · 가져오기(QR 이미지·파일·붙여넣기) 또는 고치기·지우기 -->
+        <!-- 내장 VPN: 상태 · 주소 · 가져오기(QR 이미지·파일·붙여넣기) 또는 고치기·지우기 -->
         <TextView
             android:id="@+id/vpn_heading"
             style="@style/SettingsHeader"
             android:text="@string/vpn_heading" />
 
-        <!-- 1.0.2: 종류(WireGuard) · VPN 자동 켜기 단추 -->
+        <!-- 종류(WireGuard) · VPN 자동 켜기 단추 -->
         <TextView
             android:id="@+id/vpn_kind"
             android:layout_width="match_parent"
@@ -217,7 +217,7 @@
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
 
-        <!-- 설정 없이 켜려 할 때 안내(단추 바로 아래, 1.0.2) -->
+        <!-- 설정 없이 켜려 할 때 안내(단추 바로 아래) -->
         <TextView
             android:id="@+id/vpn_auto_note"
             android:layout_width="match_parent"
@@ -343,7 +343,7 @@
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
 
-        <!-- 1.0.2: Redroid 화면 키보드. 바꾸기는 연결 중에만(중계기가 지킨다), 여기서는 마지막 상태와 안내 -->
+        <!-- Redroid 화면 키보드. 바꾸기는 연결 중에만(중계기가 지킨다), 여기서는 마지막 상태와 안내 -->
         <TextView
             style="@style/SettingsHeader"
             android:text="@string/ime_section" />

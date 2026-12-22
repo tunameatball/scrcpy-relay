@@ -168,7 +168,7 @@ class TouchRouter(
         private const val TAG = "RV.Viewer"
 
         /**
-         * 터치 시작을 붙잡는 시간. 폰에서 잰 세 손가락 탭은 첫 손가락부터 마지막 손가락을 뗄 때까지 32~74ms 였다(`Gesture triple ms=`)
+         * 터치 시작을 붙잡는 시간. 세 손가락 탭은 첫 손가락부터 마지막 손가락을 뗄 때까지 보통 수십 ms 다(`Gesture triple ms=` 로 잰다)
          * — 셋째가 닿는 것은 그보다 이르다. 한 손가락 조작의 시작이 이만큼(빠른 탭이면 누른 시간만큼) 늦는다. spread_ms 로 줄일 수 있는지 본다.
          */
         const val HOLD_MS = 60L

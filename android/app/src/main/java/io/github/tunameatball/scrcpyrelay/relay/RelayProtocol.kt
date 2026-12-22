@@ -59,7 +59,7 @@ object RelayProtocol {
     const val MAX_FRAME = 1 shl 20
 
     /**
-     * attach 설정(0.6.0): fps 30·60·크기(0 = 원래)는 공유 서버 설정, [audioCodec] 은 **이 시청자** 가 받을 소리(raw·flac·opus).
+     * attach 설정: fps 30·60·크기(0 = 원래)는 공유 서버 설정, [audioCodec] 은 **이 시청자** 가 받을 소리(raw·flac·opus).
      * 공유 서버는 소리를 늘 raw 로 잡고 중계기가 시청자마다 바꿔 보낸다.
      */
     data class Shared(val maxFps: Int, val audioCodec: String, val maxSize: Int = 0)
@@ -72,7 +72,7 @@ object RelayProtocol {
     const val FLAG_UDP = 2
     const val FLAG_ATTACH = 4
     const val FLAG_APPLY = 8
-    /** 1.0.2: IME_STATE 를 받는다(화면 키보드). 이 앱은 늘 세운다. */
+    /** IME_STATE 를 받는다(화면 키보드). 이 앱은 늘 세운다. */
     const val FLAG_IME = 16
     /** 원격 입력기 길(IME_INFO 받기, IME_EDIT 보내기). 이 앱은 늘 세운다. */
     const val FLAG_REMOTE_IME = 32
@@ -80,7 +80,7 @@ object RelayProtocol {
     const val FLAG_RESYNC = 64
 
     /**
-     * attach HELLO(0.6.0): 서버를 띄우지 않고 중계기의 공유 서버에 붙는다. [want] 는 서버가 없을 때 띄울 값,
+     * attach HELLO: 서버를 띄우지 않고 중계기의 공유 서버에 붙는다. [want] 는 서버가 없을 때 띄울 값,
      * [apply] 면 서버가 있어도 값이 다르면 그 값으로 다시 띄운다(다른 시청자는 다시 붙는다).
      */
     fun helloAttach(prefix: Int, audio: Boolean, udp: Boolean, want: Shared, apply: Boolean, ime: Boolean = true, remoteIme: Boolean = ime,
@@ -98,7 +98,7 @@ object RelayProtocol {
             put(((if (audio) 1 else 0) or (if (udp) 2 else 0)).toByte())
         }.array()
 
-    /** [shared]·[viewers] 는 attach OK(0.6.0)에만, [features] 는 RESYNC 를 아는 중계기의 attach OK 에만(없으면 0). */
+    /** [shared]·[viewers] 는 attach OK에만, [features] 는 RESYNC 를 아는 중계기의 attach OK 에만(없으면 0). */
     class Ok(val session: Int, val token: Int, val udpPort: Int, val name: String, val videoCodec: Int,
              val shared: Shared? = null, val viewers: Int = 0, val features: Int = 0) {
         /** 중계기가 RESYNC 를 받는다. */

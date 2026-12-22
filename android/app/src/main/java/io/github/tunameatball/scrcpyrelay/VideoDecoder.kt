@@ -10,7 +10,7 @@ import io.github.tunameatball.scrcpyrelay.scrcpy.VideoPacket
 import java.nio.ByteBuffer
 
 /**
- * H.264 → Surface. 저지연 설정은 [LatencyOpts](0.1.25): 최신 프레임만 표시, SPS 패치, 퀄컴 operating-rate, configure 사다리.
+ * H.264 → Surface. 저지연 설정은 [LatencyOpts]: 최신 프레임만 표시, SPS 패치, 퀄컴 operating-rate, configure 사다리.
  * 세션 메타(크기)가 바뀌면 디코더를 버리고, SPS 가 든 다음 패킷에서 다시 만든다.
  */
 class VideoDecoder(
@@ -19,7 +19,7 @@ class VideoDecoder(
     private val onOutput: (ptsUs: Long, atNs: Long) -> Unit = { _, _ -> },
     /** 화면 프레임 사이가 [RENDER_GAP_STALL_MS] 이상 비었을 때(간격 ms). 디코더 출력 스레드에서 불린다. */
     private val onRenderGap: (gapMs: Long) -> Unit = {},
-    /** 디코더 입력 시각과 실제 표시 시각(setOnFrameRenderedListener)을 받는다(0.1.25 측정). */
+    /** 디코더 입력 시각과 실제 표시 시각(setOnFrameRenderedListener)을 받는다. */
     private val meter: io.github.tunameatball.scrcpyrelay.stats.StreamMeter? = null,
     private val opts: LatencyOpts = LatencyOpts(),
     /** 최신 프레임만 표시할 때 앞에서 버린(render=false) 프레임의 pts. 디코더 출력 스레드에서 불린다. */
@@ -27,7 +27,7 @@ class VideoDecoder(
     /** 시험용: 하드웨어 start 직전에 던져 NO_MEMORY 를 흉내 낸다. 릴리스는 늘 아무것도 하지 않는다. */
     private val fault: DecoderFault = DecoderFault.NONE,
 ) {
-    /** onFrame 과 release 가 겹치지 않게(0.1.9 로그: 해제된 codec 에 dequeueInputBuffer → "Invalid to call at Released state"). */
+    /** onFrame 과 release 가 겹치지 않게(겹치면 해제된 codec 에 dequeueInputBuffer → "Invalid to call at Released state"). */
     private val lock = Any()
     @Volatile private var released = false
 
@@ -37,7 +37,7 @@ class VideoDecoder(
     private val lateDrops = java.util.concurrent.atomic.AtomicInteger(0)
 
     private val skips = java.util.concurrent.atomic.AtomicInteger(0)
-    /** 늦게 붙어 받은 GOP 를 따라잡기(0.6.0): `Decoder catchup ms= frames= span_ms= backlog_max_ms=` 한 줄. */
+    /** 늦게 붙어 받은 GOP 를 따라잡기: `Decoder catchup ms= frames= span_ms= backlog_max_ms=` 한 줄. */
     val catchup = io.github.tunameatball.scrcpyrelay.stats.GopCatchup()
 
     /** (in_queue_max, late_drop_n, render_skip_n) 을 내고 비운다. */
@@ -72,11 +72,11 @@ class VideoDecoder(
     @Volatile var spsPatchState: String = if (opts.spsPatch) "pending" else "off"
         private set
 
-    /** 디코더 start 가 끝난 시각(System.nanoTime). 아직이면 0. first_steps 의 dec_ready_ms 로(0.5.0). */
+    /** 디코더 start 가 끝난 시각(System.nanoTime). 아직이면 0. first_steps 의 dec_ready_ms 로. */
     @Volatile var readyAtNs = 0L
         private set
 
-    /** 마지막 create 의 codec.start() ms. 아직이면 -1. first_steps 의 dec_start_ms 로(0.5.0). */
+    /** 마지막 create 의 codec.start() ms. 아직이면 -1. first_steps 의 dec_start_ms 로. */
     @Volatile var startMs = -1L
         private set
 
@@ -124,9 +124,9 @@ class VideoDecoder(
         private set
 
     /**
-     * 서버를 띄우는 동안(LTE 0.7~1.2초) 지난 크기로 디코더를 미리 만들고 start 해 둔다(0.5.1). csd 없이 configure 하고 SPS·PPS 는 첫 키프레임
-     * 패킷 안의 것(Redroid: [SPS, PPS, SEI, IDR] 한 패킷)으로 받는다. 퀄컴 디코더(c2.qti) 기기의 LTE 에서 첫 디코더 start 가 하드웨어 자원을 되찾느라
-     * 0.6~0.7초 걸렸다(start_ms 627). 실패하면 지금처럼 첫 SPS 에서 만든다. 다른 스레드에서 부른다.
+     * 서버를 띄우는 동안 지난 크기로 디코더를 미리 만들고 start 해 둔다. csd 없이 configure 하고 SPS·PPS 는 첫 키프레임
+     * 패킷 안의 것(Redroid: [SPS, PPS, SEI, IDR] 한 패킷)으로 받는다. 첫 디코더 start 는 하드웨어 자원을 되찾느라
+     * 수백 ms 가 걸릴 수 있어 기다리는 시간과 겹치게 한다. 실패하면 지금처럼 첫 SPS 에서 만든다. 다른 스레드에서 부른다.
      */
     fun prepare(w: Int, h: Int): Unit = synchronized(lock) {
         if (released || codec != null) return
@@ -324,7 +324,7 @@ class VideoDecoder(
             if (DecoderLadder.PRIORITY in keys) setInteger(MediaFormat.KEY_PRIORITY, 0) // 실시간
             if (DecoderLadder.OPERATING_RATE in keys) setInteger(MediaFormat.KEY_OPERATING_RATE, Short.MAX_VALUE.toInt())
             if (DecoderLadder.QTI_VENDOR in keys) {
-                // 퀄컴 c2.qti 는 KEY_LOW_LATENCY 를 무시하고 벤더 키를 요구하는 경우가 많다(퀄컴 디코더 기기 실측 out 지연 p95 53~90ms).
+                // 퀄컴 c2.qti 는 KEY_LOW_LATENCY 를 무시하고 벤더 키를 요구하는 경우가 많다(없으면 출력이 몇 프레임씩 밀린다).
                 setInteger(QTI_LOW_LATENCY, 1)
                 setInteger(QTI_PICTURE_ORDER, 1)
             }
@@ -486,9 +486,8 @@ class VideoDecoder(
         const val QTI_PICTURE_ORDER = "vendor.qti-ext-dec-picture-order.enable"
 
         /**
-         * `Decoder created` 끝에 붙이는 단계별 ms(0.5.0): 코덱 목록(list)·만들기(new)·configure(사다리 재시도 포함)·start.
-         * 실기기 0.3.1 LTE: ms=713 인데 logcat 에 start 중 NO_MEMORY → 0.56초 뒤 "start failed … resetting" 이 있었다.
-         * 하드웨어 디코더 자원을 되찾느라 start 가 기다린 것인지 칸으로 가르려고.
+         * `Decoder created` 끝에 붙이는 단계별 ms: 코덱 목록(list)·만들기(new)·configure(사다리 재시도 포함)·start.
+         * 하드웨어 디코더 자원이 모자라면(logcat 의 NO_MEMORY) start 가 되찾기를 기다려 수백 ms 가 걸릴 수 있다: 어느 단계가 늦었는지 칸으로 가른다.
          */
         fun phaseFields(t0: Long, listed: Long, made: Long, configured: Long, started: Long): String =
             "list_ms=${listed - t0} new_ms=${made - listed} configure_ms=${configured - made} start_ms=${started - configured}"

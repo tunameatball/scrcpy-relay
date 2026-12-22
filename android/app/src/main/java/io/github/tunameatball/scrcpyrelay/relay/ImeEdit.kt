@@ -35,7 +35,7 @@ object ImeEdit {
         return ByteBuffer.allocate(9 + t.size).put(OP_COMPOSE.toByte()).putInt(sid).putInt(t.size).put(t).array()
     }
     fun finish(sid: Int): ByteArray = ByteBuffer.allocate(5).put(OP_FINISH.toByte()).putInt(sid).array()
-    /** 사용자가 칸을 닫았다 — Redroid 입력기를 숨긴다(앱 입력창도 실제 폰처럼 닫힌다, 입력기 0.3.0~). */
+    /** 사용자가 칸을 닫았다 — Redroid 입력기를 숨긴다(앱 입력창도 실제 폰처럼 닫힌다). */
     fun hide(sid: Int): ByteArray = ByteBuffer.allocate(5).put(OP_HIDE.toByte()).putInt(sid).array()
 
     /** 긴 글을 [MAX_COMMIT_CHARS] 코드 포인트씩. */

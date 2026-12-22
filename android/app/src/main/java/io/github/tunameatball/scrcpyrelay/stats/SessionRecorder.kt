@@ -14,7 +14,7 @@ class SessionRecorder(
     /** 지금 세션의 중계기 세션 id(줄 끝 relay_id=). */
     private val relayId: () -> String = { "-" },
 ) {
-    /** 이 세션의 첫 화면 시각(elapsedRealtime ms). 0 이면 아직 첫 화면 전. 시작 구간 멈춤을 따로 세려고(0.1.21). */
+    /** 이 세션의 첫 화면 시각(elapsedRealtime ms). 0 이면 아직 첫 화면 전. 시작 구간 멈춤을 따로 세려고. */
     @Volatile var firstFrameAtMs = 0L
     private val stallLimiter = StallLimiter()
 
@@ -64,7 +64,7 @@ class SessionRecorder(
             "dec_since_out_ms=${d?.msSinceLastOutput() ?: "-"} $extra relay_id=${relayId()}")
     }
 
-    /** 마지막으로 패킷이 오래 안 온 빈틈(elapsedRealtimeNanos). render 멈춤에서 이 몫을 뺀다(0.1.26). */
+    /** 마지막으로 패킷이 오래 안 온 빈틈(elapsedRealtimeNanos). render 멈춤에서 이 몫을 뺀다. */
     @Volatile private var netGapStartNs = 0L
     @Volatile private var netGapEndNs = 0L
 
@@ -76,7 +76,7 @@ class SessionRecorder(
         else synchronized(stallCount) { stallCount["render_in_net"] = (stallCount["render_in_net"] ?: 0) + 1 }
     }
 
-    // ── 세션 요약(0.1.15) ──
+    // ── 세션 요약 ──
     val packetHistory = PacketHistory()
     @Volatile private var sessionGaps = MsHistogram()
     @Volatile private var lastOutNs = 0L

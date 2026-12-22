@@ -3,7 +3,7 @@ package io.github.tunameatball.scrcpyrelay.scrcpy
 /**
  * Annex-B H.264 의 NAL 단위 나누기.
  * Redroid 인코더(OMX.redroid.h264.encoder)는 CONFIG·키프레임 플래그를 세우지 않고, SPS·PPS 를 IDR 과 같은 패킷에
- * 넣어 보낸다(실측: NAL [7, 8, 6, 5]). 그래서 플래그 대신 NAL 종류를 보고 판단한다.
+ * 넣어 보낸다(NAL [7, 8, 6, 5]). 그래서 플래그 대신 NAL 종류를 보고 판단한다.
  */
 object H264 {
     const val NAL_IDR = 5

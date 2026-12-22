@@ -25,7 +25,7 @@ class RelayStatusRow(private val a: ComponentActivity) {
     /** "확인 중…" 한 줄. */
     fun checking() = set("●", R.color.text_muted, a.getString(R.string.relay_checking), a.getString(R.string.relay_checking))
 
-    /** 내장 터널을 켜고 닿기를 보는 중(0.3.2): 응답 없음·거부 대신 "VPN 켜는 중…". */
+    /** 내장 터널을 켜고 닿기를 보는 중: 응답 없음·거부 대신 "VPN 켜는 중…". */
     fun vpnTurningOn() = set("●", R.color.text_muted, a.getString(R.string.relay_vpn_turning_on), a.getString(R.string.relay_vpn_turning_on))
 
     /** 확인 결과. [fieldErrorShown] 이면 칸 오류 줄이 이 줄 자리를 쓰고 있다. */
@@ -42,7 +42,7 @@ class RelayStatusRow(private val a: ComponentActivity) {
             RelayStatus.State.ADB_DOWN -> Triple("●", R.color.warn, a.getString(R.string.relay_adb_down))
             RelayStatus.State.VERSION -> Triple("●", R.color.warn, a.getString(R.string.relay_version))
             RelayStatus.State.NO_NAME -> Triple("●", R.color.error, a.getString(R.string.relay_no_name))
-            // 내장 VPN 설정이 있으면 상태를 보려고 터널을 켜지 않는다(15초마다 켜면 배터리·데이터 낭비): 연결할 때 켠다(0.3.0).
+            // 내장 VPN 설정이 있으면 상태를 보려고 터널을 켜지 않는다(15초마다 켜면 배터리·데이터 낭비): 연결할 때 켠다.
             RelayStatus.State.VPN_OFF -> Triple("○", R.color.text_muted, a.getString(
                 if (io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelStore.has(a)) R.string.relay_vpn_off_embedded else R.string.relay_vpn_off))
             RelayStatus.State.DISABLED -> Triple("●", R.color.text_muted, a.getString(R.string.relay_checking))

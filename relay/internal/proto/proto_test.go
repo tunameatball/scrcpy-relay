@@ -287,10 +287,10 @@ type vectors struct {
 	// raw PCM 20ms(3840B = patternData(3840)) 프레임 하나의 AUDIO_PIECE 패킷들: session 0x11223345, seq 7, codec raw, head 123456.
 	AudioRaw []string      `json:"audio_raw"`
 	Frames   []vectorFrame `json:"frames"`
-	// 0.6.0 attach: HELLO(bit2, bit3 설정 적용)와 attach OK. 위 칸은 바뀌지 않는다.
+	// attach: HELLO(bit2, bit3 설정 적용)와 attach OK. 위 칸은 바뀌지 않는다.
 	HelloAttach map[string]string `json:"hello_attach"`
 	OKAttach    string            `json:"ok_attach"`
-	// 0.6.0 로그 올리기 틀 payload.
+	// 로그 올리기 틀 payload.
 	Log map[string]string `json:"log"`
 }
 

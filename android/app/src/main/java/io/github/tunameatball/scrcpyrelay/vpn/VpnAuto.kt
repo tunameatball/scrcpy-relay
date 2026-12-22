@@ -5,7 +5,7 @@ import android.os.SystemClock
 import io.github.tunameatball.scrcpyrelay.log.AppLog
 
 /**
- * VPN 자동 켜기(1.0.2): 앱 설정의 VPN 이 켜져 있으면 앱을 열 때 켠다. 처음 깔면 꺼져 있고(설정이 있어도),
+ * VPN 자동 켜기: 앱 설정의 VPN 이 켜져 있으면 앱을 열 때 켠다. 처음 깔면 꺼져 있고(설정이 있어도),
  * 설정을 가져와도 저절로 켜지 않는다. 사용자가 설정 화면에서 켠다.
  * - 켬: 앱을 열 때(launch)와 나갔다 돌아왔는데 꺼져 있을 때(resume) 앱의 WireGuard 터널을 켠다. 연결 때 안 켜져 있으면 연결이 켠다.
  * - 끔: 앱이 VPN 을 켜지 않는다(다른 VPN 앱은 사용자 몫). 연결이 안 닿으면 "VPN 이 꺼져 있어요" 와 [설정 열기].
@@ -66,8 +66,8 @@ object VpnAuto {
     }
 
     /**
-     * 첫 화면이 보일 때 자동 켜기가 아직 결정·켜는 중이다(1.0.10). 첫 화면의 중계기 상태 확인은 그동안 하지 않는다:
-     * 터널이 오르기 전에 보면 잠깐 "꺼져 있음"(빨강)이 떴다(실기기: refused → 0.09초 뒤 Tunnel up).
+     * 첫 화면이 보일 때 자동 켜기가 아직 결정·켜는 중이다. 첫 화면의 중계기 상태 확인은 그동안 하지 않는다:
+     * 터널이 오르기 전에 보면 잠깐 "꺼져 있음"(빨강)이 뜬다(거절된 바로 뒤에 터널이 오른다).
      * 화면 스레드가 [onAppVisible] 을 띄우기 직전에 [markPending], 끝나면 풀고 [io.github.tunameatball.scrcpyrelay.vpn.tunnel.EmbeddedPath.onReady] 로 다시 보게 한다.
      */
     @Volatile private var pendingAt = 0L

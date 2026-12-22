@@ -66,7 +66,7 @@ Order:
    If the app receives no UDP at all within 3 seconds, it falls back to tcp-relay.
 5. When the control connection closes, the relay closes the session and detaches the viewer from the Hub. The shared server keeps running for the other viewers (when it is killed: see "Hub" below).
 
-## Shared server · attach (0.6.0)
+## Shared server · attach
 
 **There is always exactly one scrcpy server inside Redroid.** The relay starts and kills that server,
 and distributes video and audio to all attached viewers (app and web). The app does not use adb and connects only to the relay (udp or tcp-relay, no direct connection).
@@ -162,7 +162,7 @@ Relay implementation details (relay/internal/hub):
   `hub reject viewer=<session id> prefix=… reason=too_many_viewers viewers=N`.
 - `SharedIdle` can be changed with the environment variable `SHARED_IDLE_S` (default 60).
 
-### Log upload (0.6.0, 27200 TCP, several requests and replies per connection)
+### Log upload (27200 TCP, several requests and replies per connection)
 
 Optional feature: the relay accepts it only when `LOG_UPLOAD=1`; otherwise (default) it sends `ERR "log upload disabled"` on the first LOG_* frame and closes. The app also only sends when it is enabled in its settings.
 Web `W_LOG` only gets a `LOG_INFO size=0` reply from a relay with upload turned off (the batch is discarded).
@@ -184,7 +184,7 @@ wait for each reply. Close when done.
 - There is no deletion (uploaded files are never deleted). `.part` is overwritten by COMMIT or by the next PUT with offset 0.
 - Clock: from serverMs in LOG_INFO and the request/reply round trip, the app writes a `Clock` line.
 
-Relay implementation details (relay/internal/logup, 0.6.0):
+Relay implementation details (relay/internal/logup):
 
 - A connection whose first frame is LOG_* is a log connection. If no next frame arrives within 30 seconds after a reply was sent, it is closed. **On error, ERR is sent and the connection is closed** (TCP frame rule) —
   the app starts again from STAT on a new connection. ERR reasons: `bad_frame` (unknown layout, too short, PUT data over 512KiB, COMMIT mode 2 or higher), `bad_prefix` (over 0x7ffe),
@@ -309,9 +309,9 @@ into the current input field. Feature steps (referred to below by number): ⓪ s
   - focus: there is a current input field (the inputType of the input method's `onStartInput` ≠ TYPE_NULL). show: the input method window is visible (`onStartInputView`~`onFinishInputView`).
     **focus=1 show=1 = the app wants the keyboard** (open the client keyboard). When either becomes 0, get ready to close (the app after 300ms; if it is back to 1/1 in between, it stays as is).
   - kind: none|text|multiline|number|decimal|phone|datetime|password|email|uri (from the input field's inputType). For password, the client hides the preview and does not even log the character count.
-  - comp: if 1, the input method accepts ③ COMPOSE and FINISH (input method 0.3.0~, 0 for password fields). If it is missing or 0, the client does not send composition.
+  - comp: if 1, the input method accepts ③ COMPOSE and FINISH (0 for password fields). If it is missing or 0, the client does not send composition.
   - action: the EditorInfo IME action number of the input field (a chat field = usually 6 DONE). sid: goes up by 1 every time the input field changes (starts from 0 again when the input method process restarts).
-  - Timing: after the app's input window appears, about 0.6 seconds until the system binds and shows the input method (emulator, same device clock); after that, input method → relay → client goes straight through without waiting.
+  - Timing: after the app's input window appears, it takes under a second for the system to bind and show the input method; after that, input method → relay → client goes straight through without waiting.
 - **IME_EDIT (0x1D, viewer→relay)**: `op u8 · sid u32 · …`. The relay passes it on as is to RemoteIme (if the input method is down, it is dropped and only the first time per session
   `ime_edit_drop why=…` is logged). Byte examples are in [ime_vectors.json](ime_vectors.json) (shared by the app, input method and web tests). The input method of ① and ② does not look at sid (it always inserts into the current field).
   The client may put in the last sid it received, or 0. The rule to drop stale sids exists only for COMPOSE in ③ (log `stale_n`).
@@ -321,14 +321,14 @@ into the current input field. Feature steps (referred to below by number): ⓪ s
 | 1 | COMMIT | u32 len · UTF-8 | `commitText(t, 1)` |
 | 2 | COMPOSE | u32 len · UTF-8 | `setComposingText(t, 1)` (empty text = clear the composition). **If sid differs from the current field**, it is dropped and `finishComposingText` (log `compose_stale … stale_n`); dropped for password fields |
 | 3 | FINISH | – | `finishComposingText` |
-| 9 | HIDE | – | If the input method is visible, `requestHideSelf(0)` (input method 0.3.0~). Sent when the client closed the keyboard by the user's intent (close button, lowering the phone keyboard): as when the keyboard is lowered on a real phone, the app's input window either closes too (show=0) or a new show arrives when it is tapped again. Not sent when the app closed it first or when leaving the screen |
+| 9 | HIDE | – | If the input method is visible, `requestHideSelf(0)`. Sent when the client closed the keyboard by the user's intent (close button, lowering the phone keyboard): as when the keyboard is lowered on a real phone, the app's input window either closes too (show=0) or a new show arrives when it is tapped again. Not sent when the app closed it first or when leaving the screen |
 | 4 | DELETE | u16 before · u16 after | the delete key (KEYCODE_DEL) before times, forward delete (FORWARD_DEL) after times — the input field takes care of deleting a selection too |
 | 5 | KEY | u16 keycode · u32 meta | one down/up pair (arrow keys, Tab, Home/End, PgUp/Dn) |
 | 6 | ACTION | – | Enter: if it is a single-line field with an action, `performEditorAction` (chat field = DONE), otherwise the Enter key (same rule as LatinIME) |
 | 7 | SELECT_ALL | – | `performContextMenuAction(selectAll)` |
 | 8 | PASTE | u32 len · UTF-8 | same as COMMIT (it does not go through the system clipboard, so there is no 'pasted' toast) |
 
-- **Client (app 1.0.4~)**: when IME_INFO is up, text in the keyboard field is gathered for 30ms into one COMMIT (no clipboard, no 120ms spacing, 4000 code points at a time); delete, Enter and arrow keys
+- **Client**: when IME_INFO is up, text in the keyboard field is gathered for 30ms into one COMMIT (no clipboard, no 120ms spacing, 4000 code points at a time); delete, Enter and arrow keys
   go as DELETE, ACTION and KEY (one press), sent in the same order on the control connection. When it is down, or if the connection drops while sending, the previous path (INJECT_TEXT, SET_CLIPBOARD, keycodes).
 - **Web (PC)**: when IME_INFO is up, text that used to go through the clipboard (non-ASCII text, OS IME committed text) goes as COMMIT (gathered for 30ms, 4000 code points at a time), and paste as PASTE.
   Letter keys, digits, punctuation, Enter, delete and arrow keys stay as keycodes and INJECT_TEXT in ① (focus is unknown, so app shortcuts are preserved; in ② they go to the input method only when focus=1).
@@ -337,7 +337,7 @@ into the current input field. Feature steps (referred to below by number): ⓪ s
   no text or hints; cumulative counters at the end `edits_n= drop_no_ic_n= commit_fail_n= stale_n= bad_n= ver=<versionCode>`, `create_at=<ms>` if why=connect,
   and `why=edit_drop` once per 5 seconds on drops or failures) · PONG (0x12); relay→ EDIT (0x10, the IME_EDIT payload as is) · PING (0x11, every 5 seconds, disconnects if there is no reply for 15 seconds). The relay stays connected even when there are no viewers, and when disconnected
   it reconnects with a delay growing from 0.5 seconds → 10 seconds (if the input method is absent, `ime_link absent err=…` only when the reason changes). The input method disconnects if the peer uid is not 0 or 2000 (`peer_reject`).
-- **Input method view**: one thin strip at the bottom (24dp, "typing with the phone keyboard"). An input method with height 0 is treated by the system as an invisible keyboard, and the Unity input window closes (verified by imitating it on the emulator).
+- **Input method view**: one thin strip at the bottom (24dp, "typing with the phone keyboard"). An input method with height 0 is treated by the system as an invisible keyboard, and the Unity input window closes.
   Touches outside the strip go to the app. `onEvaluateInputViewShown` = always true (even with a hardware keyboard), no fullscreen mode.
 - **Merged with the on-screen keyboard button**: off = turn off LatinIME and, if RemoteIme is installed, enable and select it (`ime disable LatinIME; ime enable RemoteIme && ime set RemoteIme`),
   on = select LatinIME (meanwhile the remote input method path is down → the previous path). Last field of IME_STATE `remote=selected|available|absent|unknown`. The check command is
@@ -483,7 +483,7 @@ Control and logs stay on `/ws` as now.
 2. Once it is open, the browser sends a `U_HELLO` datagram (type 0x20, token = W_OK `token` as u32). The relay replies with `U_HELLO_ACK` (confirms the upstream path). The relay starts sending as soon as it is open (the Hub sends meta, config and GOP first).
 3. Video as VIDEO shards (RS parity), audio as AUDIO and AUDIO_PIECE. Differences from app UDP:
    - The cap on shard and piece size starts at 1200; if QUIC says a datagram is too large (quic-go `DatagramTooLargeError`), it is reduced to that limit − 32 (starting with that very frame; error if below 600).
-     The block arithmetic (data = ⌈block/cap⌉, parity = max(1, ⌈data×0.2⌉)) is the same with the cap in place of 1200 (proto `ShardFrameMax`, `PieceAudioMax`). Locally it was 1215B.
+     The block arithmetic (data = ⌈block/cap⌉, parity = max(1, ⌈data×0.2⌉)) is the same with the cap in place of 1200 (proto `ShardFrameMax`, `PieceAudioMax`). For example, 1215B on a local network.
    - Congestion threshold: if sending a video frame that is not a key frame or config takes more than 50ms longer than its rate share (bytes ÷ `PACE_MBPS`), the remaining shards are dropped (`wt_late_drop_n`). The browser handles it with NACK and waiting for a key frame.
    - raw audio is also counted with the single AUDIO_PIECE seq (a web session has one format).
 4. Browser → relay datagrams are only U_HELLO, U_PING (→ U_PONG) and NACK. 400 per second; datagrams exceeding that or 600B, or with a wrong session number, are dropped (`wt_in_drop_n`). NACK resend rules are the same as app UDP (1 second, 256 frames, twice per shard).
@@ -577,7 +577,7 @@ flags: bit0 key frame (contains an IDR NAL; the relay checks), bit1 config packe
 
 - The previous frame is carried along, so a single loss is filled in by the next packet. Config packets (flac and opus config packets) are sent separately the first 3 times (0, 50, 200ms, same seq).
 - AAC (codec 0x00616163) is not produced by the current relay; it is kept in `constants.json` for the test vector `audio`.
-- flac, opus (0.6.0 attach, relay encoder): if the frame (data) is **1100B (`sizes.UDP_AUDIO_MAX`) or less, AUDIO**, otherwise AUDIO_PIECE (below, same piece and parity rules as raw).
+- flac, opus (attach, relay encoder): if the frame (data) is **1100B (`sizes.UDP_AUDIO_MAX`) or less, AUDIO**, otherwise AUDIO_PIECE (below, same piece and parity rules as raw).
   **The two layouts share one seq counter** (config packets also use that same seq): the receiver merges AUDIO and AUDIO_PIECE in seq order and decodes them as one stream.
   The prev of AUDIO is carried only when the frame with the immediately preceding seq went as AUDIO and carrying both does not make the packet exceed 1232B (VIDEO packet cap 32+1200) (exceeding it causes IP fragmentation).
   Otherwise prevLen 0. Opus 128kbps 10ms frames are around 160B, so always AUDIO + prev; FLAC is 2~4KB when there is sound, so AUDIO_PIECE, and AUDIO when silent or quiet.
@@ -586,7 +586,7 @@ flags: bit0 key frame (contains an IDR NAL; the relay checks), bit1 config packe
   (only the gap before it is lost). Tests: relay `TestUDPAudioNoPrevAcrossConfig`, app
   `midStreamConfigSeqIsNotLossNorDuplicate`. The web client follows the same rule (`web/src/wt/assembler.ts`).
 
-### AUDIO_PIECE (32-byte header + piece, 0.5.1)
+### AUDIO_PIECE (32-byte header + piece)
 
 If the audio codec is raw (`0x00726177`, scrcpy `audio_codec=raw`: 48kHz stereo s16le; for the shared server 1024 samples = 21.33ms = 4096B, about 1.5Mbps), this is used instead of AUDIO.
 flac and opus send only frames over 1100B this way (AUDIO section above; seq is counted together with AUDIO. The codec field is that format's id).

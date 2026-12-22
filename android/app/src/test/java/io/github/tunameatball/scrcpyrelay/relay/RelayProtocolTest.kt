@@ -27,7 +27,7 @@ class RelayProtocolTest {
         assertEquals(0x11223345, ok.session); assertEquals(0xdeadbeef.toInt(), ok.token); assertEquals(27200, ok.udpPort)
         assertEquals("redroid14_x86_64", ok.name); assertEquals(0x68323634, ok.videoCodec)
         assertArrayEquals(hex(v.getString("attach")), RelayProtocol.attach(0x11223345, 0xdeadbeef.toInt(), 1))
-        // 0.6.0 attach·로그 틀(중계기 쪽이 만든 벡터)
+        // attach·로그 틀(중계기 쪽이 만든 벡터)
         val ha = v.getJSONObject("hello_attach")
         assertArrayEquals(hex(ha.getString("tcp_audio_30_flac_apply")),
             RelayProtocol.helloAttach(0x1234, audio = true, udp = false, want = RelayProtocol.Shared(30, "flac", 0), apply = true, ime = false))
@@ -130,7 +130,7 @@ class RelayProtocolTest {
     }
 }
 
-/** 0.6.0 attach HELLO·OK(protocol/PROTOCOL.md "공유 서버·attach"). 중계기 시험 벡터는 중계기 쪽이 더한다. */
+/** attach HELLO·OK(protocol/PROTOCOL.md "공유 서버·attach"). 중계기 시험 벡터는 중계기 쪽이 더한다. */
 class RelayAttachTest {
     @org.junit.Test fun helloAttachLayout() {
         val b = java.nio.ByteBuffer.wrap(RelayProtocol.helloAttach(0x1234, audio = true, udp = true, want = RelayProtocol.Shared(30, "raw"), apply = true))
@@ -139,7 +139,7 @@ class RelayAttachTest {
         org.junit.Assert.assertEquals(1, b.get().toInt())
         org.junit.Assert.assertEquals(0, b.int)                     // scid 0
         org.junit.Assert.assertEquals(0x1234, b.short.toInt())
-        org.junit.Assert.assertEquals(1 or 2 or 4 or 8 or 16 or 32, b.get().toInt())  // 소리·udp·attach·적용·IME_STATE(1.0.3)·원격 입력기
+        org.junit.Assert.assertEquals(1 or 2 or 4 or 8 or 16 or 32, b.get().toInt())  // 소리·udp·attach·적용·IME_STATE·원격 입력기
         org.junit.Assert.assertEquals(30, b.get().toInt())
         org.junit.Assert.assertEquals(1, b.get().toInt())             // raw = 1(flac 2, opus 3)
         org.junit.Assert.assertEquals(0, b.short.toInt())

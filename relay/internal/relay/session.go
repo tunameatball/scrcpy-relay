@@ -34,7 +34,7 @@ type session struct {
 	once     sync.Once
 	reason   string
 
-	// attach(0.6.0): 공유 서버 시청자.
+	// attach: 공유 서버 시청자.
 	viewer *hub.Viewer
 	// 웹: /ws 로 온 세션이면 웹 정보와 미디어 길(/ws/media). 앱이면 nil.
 	web *webInfo
@@ -214,7 +214,7 @@ func (ss *session) run() {
 	ss.runAttach()
 }
 
-// ── attach(0.6.0): 공유 서버 시청자 ──
+// ── attach: 공유 서버 시청자 ──
 
 // joinWait 는 공유 서버가 올라오기를 기다리는 시간(앱의 연결 단계 시간 안).
 const joinWait = 12 * time.Second

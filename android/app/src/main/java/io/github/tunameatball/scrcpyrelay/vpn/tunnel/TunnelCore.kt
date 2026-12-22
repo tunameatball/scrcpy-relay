@@ -3,7 +3,7 @@ package io.github.tunameatball.scrcpyrelay.vpn.tunnel
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * 내장 터널 켜기·끄기의 순서(0.3.0). 안드로이드 없이 시험한다(TunnelCoreTest, 가짜 backend).
+ * 내장 터널 켜기·끄기의 순서. 안드로이드 없이 시험한다(TunnelCoreTest, 가짜 backend).
  * - up·down 은 한 자물쇠로 줄 세운다: 켜는 중에 온 끄기는 켜기가 끝난 뒤 바로 돈다(`why=pending_after_up req=`).
  * - 거의 같이 온 두 번째 up 은 첫 시도를 기다려 그 결과를 그대로 쓴다(setState(UP) 을 두 번 부르지 않는다).
  * - 켜기가 끝나면 [afterUp] 으로 수명 규칙을 다시 본다(켜는 동안 뒤로 끝·홈이 왔을 수 있다).

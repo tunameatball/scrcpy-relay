@@ -66,7 +66,7 @@ TCP 연결의 첫 메시지와 조작 연결의 모든 메시지는 틀에 담�
    앱은 3초 안에 아무 UDP 도 못 받으면 tcp-relay 로 내려간다.
 5. 조작 연결이 닫히면 중계기는 세션을 닫고 시청자를 Hub 에서 뗀다. 공유 서버는 다른 시청자를 위해 그대로 돈다(언제 끝내는지는 아래 "Hub").
 
-## 공유 서버·attach (0.6.0)
+## 공유 서버·attach
 
 **Redroid 안 scrcpy 서버는 늘 하나.** 중계기가 그 서버를 띄우고 끝내며,
 영상·소리를 붙은 시청자(앱·웹) 모두에게 나눠 보낸다. 앱은 adb 를 쓰지 않고 중계기에만 붙는다(udp·tcp-relay, 직접 연결 없음).
@@ -162,7 +162,7 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
   `hub reject viewer=<session id> prefix=… reason=too_many_viewers viewers=N`.
 - `SharedIdle` 은 환경변수 `SHARED_IDLE_S`(기본 60)로 바꿀 수 있다.
 
-### 로그 올리기 (0.6.0, 27200 TCP, 한 연결에 요청·답 여러 번)
+### 로그 올리기 (27200 TCP, 한 연결에 요청·답 여러 번)
 
 선택 기능이다: 중계기는 `LOG_UPLOAD=1` 일 때만 받고, 아니면(기본) 첫 LOG_* 틀에 `ERR "log upload disabled"` 를 보내고 닫는다. 앱도 설정에서 켜야 보낸다.
 웹 `W_LOG` 는 올리기를 끈 중계기에서 `LOG_INFO size=0` 으로만 답받는다(묶음은 버린다).
@@ -184,7 +184,7 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
 - 지우기는 없다(올린 것은 지우지 않는다). `.part` 는 COMMIT 이나 다음 PUT offset 0 이 덮는다.
 - 시계: LOG_INFO 의 serverMs 와 요청·답 왕복으로 앱이 `Clock` 줄을 남긴다.
 
-중계기 구현 세부(relay/internal/logup, 0.6.0):
+중계기 구현 세부(relay/internal/logup):
 
 - 첫 틀이 LOG_* 인 연결은 로그 연결이다. 답을 보낸 뒤 30초 안에 다음 틀이 없으면 닫는다. **오류는 ERR 를 보내고 연결을 닫는다**(TCP 틀 규칙) —
   앱은 새 연결로 STAT 부터 다시 한다. ERR 까닭: `bad_frame`(모르는 꼴·짧음·PUT data 512KiB 넘음·COMMIT mode 2 이상), `bad_prefix`(0x7ffe 넘음),
@@ -309,9 +309,9 @@ AOSP 키보드가 앱 입력칸에서 함께 떠 화면을 가리기 때문이�
   - focus: 지금 입력칸이 있다(입력기 `onStartInput` 의 inputType ≠ TYPE_NULL). show: 입력기 창이 보인다(`onStartInputView`~`onFinishInputView`).
     **focus=1 show=1 = 앱이 키보드를 원한다**(클라이언트 키보드를 연다). 하나라도 0 이 되면 닫을 준비(앱은 300ms 뒤, 그 사이 다시 1·1 이면 그대로).
   - kind: none|text|multiline|number|decimal|phone|datetime|password|email|uri(입력칸 inputType 에서). password 면 클라이언트는 미리보기를 가리고 글자 수도 로그에 남기지 않는다.
-  - comp: 1 이면 입력기가 ③ COMPOSE·FINISH 를 받는다(입력기 0.3.0~, password 칸은 0). 없거나 0 이면 클라이언트는 조합을 보내지 않는다.
+  - comp: 1 이면 입력기가 ③ COMPOSE·FINISH 를 받는다(password 칸은 0). 없거나 0 이면 클라이언트는 조합을 보내지 않는다.
   - action: 입력칸의 EditorInfo IME 동작 번호(채팅 칸 = 보통 6 DONE). sid: 입력칸이 바뀔 때마다 1씩 오른다(입력기 프로세스가 새로 뜨면 다시 0부터).
-  - 걸리는 때: 앱 입력창이 뜬 뒤 시스템이 입력기를 묶고 보이기까지 약 0.6초(에뮬레이터, 같은 기기 시계), 그 뒤 입력기 → 중계기 → 클라이언트는 기다림 없이 바로 간다.
+  - 걸리는 때: 앱 입력창이 뜬 뒤 시스템이 입력기를 묶고 보이기까지 1초가 안 되게 걸리고, 그 뒤 입력기 → 중계기 → 클라이언트는 기다림 없이 바로 간다.
 - **IME_EDIT (0x1D, 시청자→중계기)**: `op u8 · sid u32 · …`. 중계기는 그대로 RemoteIme 로 넘긴다(입력기가 down 이면 버리고 세션마다 첫 번만
   `ime_edit_drop why=…`). 바이트 예시는 [ime_vectors.json](ime_vectors.json)(앱·입력기·웹 시험이 함께 본다). ①·② 의 입력기는 sid 를 보지 않는다(늘 지금 칸에 넣는다).
   클라이언트는 마지막으로 받은 sid 를 넣어도 되고 0 이어도 된다. 낡은 sid 를 버리는 규칙은 ③ 의 COMPOSE 에만 둔다(로그 `stale_n`).
@@ -321,14 +321,14 @@ AOSP 키보드가 앱 입력칸에서 함께 떠 화면을 가리기 때문이�
 | 1 | COMMIT | u32 len · UTF-8 | `commitText(t, 1)` |
 | 2 | COMPOSE | u32 len · UTF-8 | `setComposingText(t, 1)`(빈 글 = 조합 지우기). **sid 가 지금 칸과 다르면** 버리고 `finishComposingText`(로그 `compose_stale … stale_n`), password 칸이면 버린다 |
 | 3 | FINISH | – | `finishComposingText` |
-| 9 | HIDE | – | 입력기가 보이면 `requestHideSelf(0)`(입력기 0.3.0~). 클라이언트가 사용자 뜻으로 키보드를 닫았을 때(닫기 단추·폰 키보드 내리기) 보낸다: 실제 폰에서 키보드를 내린 것처럼 앱 입력창도 닫히거나(show=0) 다시 누르면 새 show 가 온다. 앱이 먼저 닫은 때·화면을 떠날 때는 보내지 않는다 |
+| 9 | HIDE | – | 입력기가 보이면 `requestHideSelf(0)`. 클라이언트가 사용자 뜻으로 키보드를 닫았을 때(닫기 단추·폰 키보드 내리기) 보낸다: 실제 폰에서 키보드를 내린 것처럼 앱 입력창도 닫히거나(show=0) 다시 누르면 새 show 가 온다. 앱이 먼저 닫은 때·화면을 떠날 때는 보내지 않는다 |
 | 4 | DELETE | u16 before · u16 after | 지우기 키(KEYCODE_DEL)를 before 번, 앞지우기(FORWARD_DEL)를 after 번 — 선택 영역도 입력칸이 알아서 지운다 |
 | 5 | KEY | u16 keycode · u32 meta | 누름·뗌 한 쌍(방향키·Tab·Home/End·PgUp/Dn) |
 | 6 | ACTION | – | Enter: 한 줄 칸이고 동작이 있으면 `performEditorAction`(채팅 칸 = DONE), 아니면 Enter 키(LatinIME 과 같은 규칙) |
 | 7 | SELECT_ALL | – | `performContextMenuAction(selectAll)` |
 | 8 | PASTE | u32 len · UTF-8 | COMMIT 과 같다(시스템 클립보드를 거치지 않아 '붙여넣음' 토스트가 없다) |
 
-- **클라이언트(앱 1.0.4~)**: IME_INFO 가 up 이면 키보드 칸의 글은 30ms 모아 COMMIT 하나로(클립보드·120ms 간격 없음, 4000 코드 포인트씩), 지우기·Enter·방향키는
+- **클라이언트**: IME_INFO 가 up 이면 키보드 칸의 글은 30ms 모아 COMMIT 하나로(클립보드·120ms 간격 없음, 4000 코드 포인트씩), 지우기·Enter·방향키는
   DELETE·ACTION·KEY 로(누름 하나), 조작 연결의 같은 차례로 보낸다. down 이거나 보내다 끊기면 예전 길(INJECT_TEXT·SET_CLIPBOARD·키코드).
 - **웹(PC)**: IME_INFO up 이면 클립보드로 가던 글(ASCII 아닌 글·OS IME 확정 글)은 COMMIT(30ms 모음, 4000 코드 포인트씩), 붙여넣기는 PASTE.
   글자 키·숫자·문장부호·Enter·지우기·방향키는 ① 에서는 그대로 키코드·INJECT_TEXT(포커스를 몰라 앱 단축키를 지킨다, ② 에서 focus=1 일 때만 입력기로).
@@ -337,7 +337,7 @@ AOSP 키보드가 앱 입력칸에서 함께 떠 화면을 가리기 때문이�
   글·힌트 없음, 끝에 누계 `edits_n= drop_no_ic_n= commit_fail_n= stale_n= bad_n= ver=<versionCode>`, why=connect 면 `create_at=<ms>`,
   버림·실패 때 5초에 한 번 `why=edit_drop`)·PONG(0x12), 중계기→ EDIT(0x10, IME_EDIT payload 그대로)·PING(0x11, 5초, 15초 답 없으면 끊음). 중계기는 시청자가 없어도 붙어 있고, 끊기면
   0.5초 → 10초로 늘려 가며 다시 붙는다(입력기가 없으면 까닭이 바뀔 때만 `ime_link absent err=…`). 입력기는 상대 uid 가 0·2000 이 아니면 끊는다(`peer_reject`).
-- **입력기 화면**: 아래 얇은 띠 하나(24dp, "폰 키보드로 입력하는 중"). 높이 0 인 입력기는 시스템이 안 보이는 키보드로 보아 Unity 입력창이 닫힌다(에뮬레이터 흉내로 확인).
+- **입력기 화면**: 아래 얇은 띠 하나(24dp, "폰 키보드로 입력하는 중"). 높이 0 인 입력기는 시스템이 안 보이는 키보드로 보아 Unity 입력창이 닫힌다.
   띠 밖 터치는 앱으로 간다. `onEvaluateInputViewShown`=늘 참(하드웨어 키보드가 있어도), 전체 화면 모드 없음.
 - **화면 키보드 단추와 합침**: 끔 = LatinIME 끄고 RemoteIme 가 깔려 있으면 켜고 고름(`ime disable LatinIME; ime enable RemoteIme && ime set RemoteIme`),
   켬 = LatinIME 고름(그동안 원격 입력기 길은 down → 예전 길). IME_STATE 끝 칸 `remote=selected|available|absent|unknown`. 보기 명령은
@@ -482,7 +482,7 @@ W_OK:
 2. 열리면 브라우저는 `U_HELLO`(type 0x20, token = W_OK `token` u32) 데이터그램을 보낸다. 중계기는 `U_HELLO_ACK` 로 답한다(위로 가는 길 확인). 중계기는 열린 때부터 보낸다(Hub 가 메타·설정·GOP 를 먼저).
 3. 영상은 VIDEO 샤드(RS 패리티), 소리는 AUDIO·AUDIO_PIECE. 앱 UDP 와 다른 것:
    - 샤드·조각 크기 상한은 1200 에서 시작해, QUIC 이 데이터그램이 크다고 하면(quic-go `DatagramTooLargeError`) 그 상한 − 32 로 줄인다(바로 그 프레임부터, 600 아래면 오류).
-     블록 셈(data = ⌈블록/상한⌉, parity = max(1, ⌈data×0.2⌉))은 1200 자리에 상한을 넣은 것과 같다(proto `ShardFrameMax`·`PieceAudioMax`). 로컬에서 1215B 였다.
+     블록 셈(data = ⌈블록/상한⌉, parity = max(1, ⌈data×0.2⌉))은 1200 자리에 상한을 넣은 것과 같다(proto `ShardFrameMax`·`PieceAudioMax`). 예: 로컬에서 1215B.
    - 혼잡 문턱: 키프레임·설정이 아닌 영상 프레임 보내기가 속도 몫(바이트 ÷ `PACE_MBPS`)보다 50ms 넘게 걸리면 남은 샤드를 버린다(`wt_late_drop_n`). 브라우저는 NACK·키프레임 기다리기로 처리한다.
    - raw 소리도 AUDIO_PIECE 의 seq 하나로 센다(웹 세션은 꼴이 하나).
 4. 브라우저 → 중계기 데이터그램은 U_HELLO·U_PING(→ U_PONG)·NACK 뿐이다. 초당 400개, 600B 를 넘거나 세션 번호가 틀리면 버린다(`wt_in_drop_n`). NACK 다시 보내기 규칙은 앱 UDP 와 같다(1초·256 프레임, 샤드마다 두 번).
@@ -576,7 +576,7 @@ flags: bit0 키프레임(IDR NAL 이 있음, 중계기가 본다), bit1 설정 �
 
 - 직전 프레임을 함께 실어 한 개짜리 손실은 다음 패킷이 메운다. 설정 패킷(flac·opus 설정 패킷)은 처음 3번(0·50·200ms, 같은 seq) 따로 보낸다.
 - AAC(코덱 0x00616163)는 지금 중계기가 만들지 않는다. `constants.json` 에는 시험 벡터 `audio` 를 위해 남겨 둔다.
-- flac·opus(0.6.0 attach, 중계기 부호기): 프레임(데이터)이 **1100B(`sizes.UDP_AUDIO_MAX`) 이하면 AUDIO**, 넘으면 AUDIO_PIECE(아래, raw 와 같은 조각·패리티 규칙)다.
+- flac·opus(attach, 중계기 부호기): 프레임(데이터)이 **1100B(`sizes.UDP_AUDIO_MAX`) 이하면 AUDIO**, 넘으면 AUDIO_PIECE(아래, raw 와 같은 조각·패리티 규칙)다.
   **두 꼴이 seq 하나를 함께 센다**(설정 패킷도 그 seq 하나를 쓴다): 받는 쪽은 AUDIO 와 AUDIO_PIECE 를 seq 차례로 섞어 한 스트림으로 푼다.
   AUDIO 의 prev 는 바로 앞 seq 프레임이 AUDIO 로 갔고, 둘을 실어도 패킷이 1232B(VIDEO 패킷 상한 32+1200)를 넘지 않을 때만 싣는다(넘으면 IP 조각이 난다).
   아니면 prevLen 0. Opus 128kbps 10ms 프레임은 160B 안팎이라 늘 AUDIO + prev, FLAC 은 소리가 있으면 2~4KB 라 AUDIO_PIECE, 무음·작은 소리면 AUDIO 다.
@@ -585,7 +585,7 @@ flags: bit0 키프레임(IDR NAL 이 있음, 중계기가 본다), bit1 설정 �
   (그 앞 빈틈만 잃음). 시험: 중계기 `TestUDPAudioNoPrevAcrossConfig`, 앱
   `midStreamConfigSeqIsNotLossNorDuplicate`. 웹도 같은 규칙을 따른다(`web/src/wt/assembler.ts`).
 
-### AUDIO_PIECE (머리 32바이트 + 조각, 0.5.1)
+### AUDIO_PIECE (머리 32바이트 + 조각)
 
 소리 코덱이 raw(`0x00726177`, scrcpy `audio_codec=raw`: 48kHz 스테레오 s16le, 공유 서버는 1024 샘플 = 21.33ms = 4096B, 약 1.5Mbps)면 AUDIO 대신 이것을 쓴다.
 flac·opus 는 1100B 를 넘는 프레임만 이것으로 보낸다(위 AUDIO 절, seq 는 AUDIO 와 함께 센다. codec 칸은 그 꼴의 id).

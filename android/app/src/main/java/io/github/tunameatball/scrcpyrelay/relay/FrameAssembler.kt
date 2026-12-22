@@ -56,8 +56,8 @@ class FrameAssembler(
     /** 최근에 미완성으로 버린 프레임(늦게 온 샤드를 가르려고, 64개까지). */
     private val dropped = object : LinkedHashSet<Long>() {}
     /**
-     * 완성해 낸 프레임의 손실 셈을 [SETTLE_MS] 동안 붙잡아 둔다(0.6.2). 데이터 샤드로 먼저 완성된 뒤 오는 패리티를 그 프레임 몫으로 받아,
-     * 창 경계를 넘어도 받은 수가 기대 수를 넘지 않게 한다(실기기 udp_loss_pct=-0.05).
+     * 완성해 낸 프레임의 손실 셈을 [SETTLE_MS] 동안 붙잡아 둔다. 데이터 샤드로 먼저 완성된 뒤 오는 패리티를 그 프레임 몫으로 받아,
+     * 창 경계를 넘어도 받은 수가 기대 수를 넘지 않게 한다(넘으면 udp_loss_pct 가 음수가 된다).
      */
     private class Settle(val expected: Int, var got: Int, val atMs: Long)
     private val settling = LinkedHashMap<Long, Settle>()
@@ -97,7 +97,7 @@ class FrameAssembler(
         val resent = h.flags and RelayProtocol.FLAG_RESENT != 0
         if (h.frame < next) {
             // 이미 끝난 프레임: 완성 뒤 오는 패리티는 정상 도착이라 그 프레임 몫으로 받는다(기대 수까지).
-            // 버린 프레임에 온 것은 늦음으로만 센다 — 받은 수에 넣으면 못 본 블록의 기대 수가 없어 손실이 음수가 됐다(실기기 -18.51).
+            // 버린 프레임에 온 것은 늦음으로만 센다 — 받은 수에 넣으면 못 본 블록의 기대 수가 없어 손실이 음수가 된다.
             if (!resent && h.data > 0) {
                 if (h.frame in dropped) win.late++
                 else settling[h.frame]?.let { if (it.got < it.expected) it.got++ }
@@ -309,7 +309,7 @@ class AudioAssembler(private val emit: (VideoPacket) -> Unit) {
     private var configSeen = HashSet<Long>()
     @Volatile var lost = 0; private set
     @Volatile var recovered = 0; private set
-    /** 잃은 프레임 가운데 조각이 하나도 안 온 것(몰아 잃음)·일부만 온 것(0.6.0 진단). 늦게 와 되살아난 것은 빼지 않는다. */
+    /** 잃은 프레임 가운데 조각이 하나도 안 온 것(몰아 잃음)·일부만 온 것. 늦게 와 되살아난 것은 빼지 않는다. */
     @Volatile var lostWhole = 0; private set
     @Volatile var lostPartial = 0; private set
     /** 빠졌다고 셌다가 늦게 온 것(순서 바뀜). 버린다(이미 뒤 소리를 냈다). */
@@ -322,7 +322,7 @@ class AudioAssembler(private val emit: (VideoPacket) -> Unit) {
         if (a.flags and RelayProtocol.FLAG_CONFIG != 0) {
             if (configSeen.add(a.seq)) emit(VideoPacket.of(a.head, a.data.size, a.data))
             // 설정 패킷도 AUDIO·AUDIO_PIECE 와 seq 하나를 쓴다(PROTOCOL). 스트림 중간 설정(공유 서버 다시 띄움 등)에서 그 seq 를 빠짐으로 세거나,
-            // 설정 다음 AUDIO 가 싣고 온 prev(설정 앞 프레임, 이미 냈다)를 "빠진 직전 프레임" 으로 다시 내지 않게 last 를 옮긴다(0.6.5).
+            // 설정 다음 AUDIO 가 싣고 온 prev(설정 앞 프레임, 이미 냈다)를 "빠진 직전 프레임" 으로 다시 내지 않게 last 를 옮긴다.
             if (a.seq > last) {
                 if (last > 0) for (q in last + 1 until a.seq) { missing += q; lost++ }
                 while (missing.size > 256) missing.remove(missing.first())
@@ -389,7 +389,7 @@ class AudioAssembler(private val emit: (VideoPacket) -> Unit) {
             off += n
         }
         if (last > 0 && p.seq > last + 1) {
-            // 잃은 프레임마다 조각이 몇 개 왔었나(0.6.0 진단): 하나도 안 왔으면 몰아 잃음(묶음째), 일부면 패리티가 모자람.
+            // 잃은 프레임마다 조각이 몇 개 왔었나: 하나도 안 왔으면 몰아 잃음(묶음째), 일부면 패리티가 모자람.
             for (x in last + 1 until p.seq) { missing += x; lost++; if ((partials[x]?.have ?: 0) == 0) lostWhole++ else lostPartial++ }
             while (missing.size > 256) missing.remove(missing.first())
         }

@@ -112,7 +112,7 @@ function onModeInputChange(): void {
   const want = decideMode(readModeInput(modePref())).mode;
   modePending = setTimeout(() => { if (decideMode(readModeInput(modePref())).mode === want) applyMode("changed"); }, 3000);
 }
-/** 디코더: 폰은 소프트웨어 먼저(실기기 퀄컴 c2.qti 하드웨어 25ms 대 소프트웨어 7~11ms), PC 는 하드웨어. ?hw=sw|hw 가 이긴다. */
+/** 디코더: 폰은 소프트웨어 먼저(폰의 하드웨어 디코더는 여러 프레임을 붙잡고 있다 내보내 더 늦은 일이 많다), PC 는 하드웨어. ?hw=sw|hw 가 이긴다. */
 function decoderPref(): HardwareAcceleration {
   const q = new URLSearchParams(location.search).get("hw");
   if (q === "sw") return "prefer-software";
@@ -266,7 +266,7 @@ let snapWait: ((b: Blob | null) => void) | null = null;
 const stallHist: [number, number][] = []; // 최근 5분 멈춤(지표 자세히)
 let latPrev: { outMs: number; baseMs: number } | null = null;
 /** 출력 지연·base 가 바뀌면 출력 장치가 바뀐 것으로 본다(헤드폰 꽂기·BT 전환, Windows 는 devicechange 가 안 올 수 있다).
- *  10ms 아래는 무시한다: 맥 Chromium 은 같은 장치에서도 outputLatency 가 24↔32ms 를 오간다(내장 브라우저, 10분에 24번). */
+ *  10ms 아래는 무시한다: 맥 Chromium 은 같은 장치에서도 outputLatency 가 몇 ms 씩 오간다. */
 const OUT_CHANGE_MS = 10;
 function checkOutput(): void {
   const l = audioEngine.latency();

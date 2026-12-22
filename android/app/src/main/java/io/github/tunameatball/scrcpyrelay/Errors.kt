@@ -18,7 +18,7 @@ object Errors {
         val chain = generateSequence(e) { it.cause }.toList()
         val text = chain.joinToString(" ") { it.message.orEmpty() }
         return when {
-            // 0.6.0: 중계기에 닿지 않으면 다른 길이 없다. 보기 화면은 잠시 뒤 스스로 다시 붙는다.
+            // 중계기에 닿지 않으면 다른 길이 없다. 보기 화면은 잠시 뒤 스스로 다시 붙는다.
             chain.any { it is io.github.tunameatball.scrcpyrelay.relay.RelayUnavailable && it.relayDown } -> R.string.err_relay_down
             chain.any { it is UnknownHostException } -> R.string.err_unknown_host
             chain.any { it is SocketTimeoutException || it is NoRouteToHostException } ||

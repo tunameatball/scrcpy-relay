@@ -8,7 +8,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 번호 붙은 로그 조각(0.1.9). 지금 쓰는 것은 `active.log`. [maxBytes] 를 넘게 되면 닫아
+ * 번호 붙은 로그 조각. 지금 쓰는 것은 `active.log`. [maxBytes] 를 넘게 되면 닫아
  * `seg-<seq 6자리>-<시작 시각 yyyyMMdd-HHmmss>.log` 로 이름을 바꾸고, seq 는 늘기만 한다(`seq.txt` 에 남는다).
  * 닫힌 조각은 [keepClosed] 개까지만 둔다(가장 오래된 것부터 지운다). 합계 ≤ maxBytes × (keepClosed + 1).
  * 안드로이드 API 를 쓰지 않아 JVM 시험에서 돈다. 여러 스레드가 부를 수 있어 묶는다(충돌 기록은 부르는 스레드에서 바로 쓴다).
@@ -42,7 +42,7 @@ class SegmentLog(
     }
 
     /**
-     * Header 줄을 지금 자리에 한 번 더 쓴다(판이 바뀐 첫 시작, 0.1.18). [suffix] 는 ` reason=… from=…` 처럼 붙인다.
+     * Header 줄을 지금 자리에 한 번 더 쓴다(판이 바뀐 첫 시작). [suffix] 는 ` reason=… from=…` 처럼 붙인다.
      * 빈 파일이면 이 줄이 첫 줄이 되므로 보통 Header 와 겹치지 않는다.
      */
     @Synchronized

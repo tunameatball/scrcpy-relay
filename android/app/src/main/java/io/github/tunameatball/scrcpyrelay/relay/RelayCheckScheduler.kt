@@ -1,7 +1,7 @@
 package io.github.tunameatball.scrcpyrelay.relay
 
 /**
- * 중계기 상태 확인 횟수 규칙 하나(0.2.1). 안드로이드 없이 시험한다(RelayCheckSchedulerTest).
+ * 중계기 상태 확인 횟수 규칙 하나. 안드로이드 없이 시험한다(RelayCheckSchedulerTest).
  *
  * - 입력: [input] 은 0.6초 디바운스. [inputDone](포커스가 빠짐·다음·완료)은 기다리지 않는다.
  * - 경로와 상관없이 확인 시작 사이는 [minGapMs](1초) 이상.

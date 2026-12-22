@@ -33,7 +33,7 @@ object UploadPlan {
         exits.filter { timestamp(it) > lastLoggedMs }.sortedBy(timestamp)
 
     /**
-     * active.log 를 서버에 어떻게 올릴지(0.1.26). 서버 active.log.gz 는 gzip 멤버를 이어 붙인 것이라 zcat·gzip -dc 로 그대로 읽힌다.
+     * active.log 를 서버에 어떻게 올릴지. 서버 active.log.gz 는 gzip 멤버를 이어 붙인 것이라 zcat·gzip -dc 로 그대로 읽힌다.
      * [sent] 는 지난번까지 올린 active.log 의 바이트 수, [key] 는 그 active.log 의 정체(active.start), [remoteSize] 는 그때 서버 파일 크기.
      */
     data class ActiveState(val key: String, val sent: Long, val remoteSize: Long)

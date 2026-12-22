@@ -49,7 +49,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
     }
     private val netWatch by lazy { io.github.tunameatball.scrcpyrelay.vpn.NetworkWatch(this) { reason -> runOnUiThread { netChanges.changed(reason) } } }
 
-    // 결과 받기(0.3.0): registerForActivityResult 만 쓴다(onActivityResult·requestPermissions 직접 호출 없음).
+    // 결과 받기: registerForActivityResult 만 쓴다(onActivityResult·requestPermissions 직접 호출 없음).
     private val vpnConsent = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == RESULT_OK) { AppLog.i("Tunnel", "consent result=ok"); runCheck(allowSwitch = true) }
         else vpnConsentDenied("system_dialog")
@@ -90,7 +90,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         home = HomeStatus(this, saved = ::savedEndpoints, canCheck = { isResumedNow && checking == null })
         home.onClick { openSettings("status") }
         findViewById<View>(R.id.home_settings).setOnClickListener { openSettings("app_bar") }
-        // 첫 화면이 그려진 때(0.2.2): 프로세스 시작부터(cold) 또는 이 화면을 만든 때부터.
+        // 첫 화면이 그려진 때: 프로세스 시작부터(cold) 또는 이 화면을 만든 때부터.
         val createdAt = android.os.SystemClock.elapsedRealtime()
         root.viewTreeObserver.addOnDrawListener(object : android.view.ViewTreeObserver.OnDrawListener {
             var done = false
@@ -122,10 +122,10 @@ class MainActivity : androidx.activity.ComponentActivity() {
         io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.markPending(this)
         // 설정 화면에서 돌아왔을 수 있다: 저장 값으로 다시 그리고, 중계기 상태는 보일 때 바로·15초마다(onPause 에서 멈춘다).
         home.resume()
-        // 네트워크 바뀜(와이파이↔LTE, VPN 올라옴·내려감, VALIDATED)과 터널이 닿은 때: 0.5초 모아 중계기 상태를 다시(0.3.2).
+        // 네트워크 바뀜(와이파이↔LTE, VPN 올라옴·내려감, VALIDATED)과 터널이 닿은 때: 0.5초 모아 중계기 상태를 다시.
         netWatch.start()
         io.github.tunameatball.scrcpyrelay.vpn.VpnPath.onTunnelReady { netChanges.changed("tunnel_ready") }
-        // VPN 자동 켜기(1.0.2): 켜져 있으면 앱을 열 때·돌아왔는데 꺼져 있을 때 켠다(설정에서 돌아올 때도 다시 본다).
+        // VPN 자동 켜기: 켜져 있으면 앱을 열 때·돌아왔는데 꺼져 있을 때 켠다(설정에서 돌아올 때도 다시 본다).
         val why = if (!resumedOnce && openedFresh) "launch" else "resume"
         resumedOnce = true
         Bg.launch("vpn-auto") { io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.onAppVisible(applicationContext, why) }
@@ -166,7 +166,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         runCheck()
     }
 
-    /** [연결] 을 누른 시각(0.2.2 Connect done/fail total_ms). */
+    /** [연결] 을 누른 시각(Connect done/fail total_ms). */
     private var connectT0 = 0L
     private var reachMs = 0L
 
@@ -183,7 +183,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
     private var pendingHost = ""
     private var pendingPort = io.github.tunameatball.scrcpyrelay.relay.RelayProtocol.PORT
 
-    /** 내장 VPN(0.3.0): 동의 창 전에 왜 묻는지 한 번 알리고, 시스템 동의 창을 띄운다. 결과는 [vpnConsent]. */
+    /** 내장 VPN: 동의 창 전에 왜 묻는지 한 번 알리고, 시스템 동의 창을 띄운다. 결과는 [vpnConsent]. */
     private fun askVpnConsent() {
         val intent = io.github.tunameatball.scrcpyrelay.vpn.tunnel.EmbeddedTunnel.consentIntent(this) ?: run { runCheck(); return }
         AppLog.i("Tunnel", "consent_ask")
@@ -204,7 +204,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         finishCheck(getString(R.string.vpn_consent_denied))
     }
 
-    /** 다른 VPN 이 켜져 있는데 서버에 안 닿는다: 바꿀지 묻는다(0.3.0). */
+    /** 다른 VPN 이 켜져 있는데 서버에 안 닿는다: 바꿀지 묻는다. */
     private fun askVpnSwitch() {
         AppLog.i("Tunnel", "switch_ask")
         android.app.AlertDialog.Builder(this)
@@ -220,7 +220,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
      * 1) 서버에 1.5초 안에 닿으면 바로 연다(VPN 은 건드리지 않는다).
      * 2) 안 닿고 VPN 자동 켜기가 켜져 있으면 내장 터널을 켜고(동의·다른 VPN 은 먼저 묻는다) 다시 본다. 꺼져 있으면 켜지 않는다.
      * 3) 그래도 안 닿으면 이유를 보인다.
-     * 4) 닿았고 VPN 이 막 올라왔으면 길을 데운 뒤 연다(0.1.24, [io.github.tunameatball.scrcpyrelay.vpn.Warmup]).
+     * 4) 닿았고 VPN 이 막 올라왔으면 길을 데운 뒤 연다([io.github.tunameatball.scrcpyrelay.vpn.Warmup]).
      * 흐름은 [io.github.tunameatball.scrcpyrelay.vpn.VpnPath] 에 있다. 여기서는 단계 문구와 결과에 따른 화면 일만 한다.
      */
     private fun runCheck(allowSwitch: Boolean = false) {
@@ -230,7 +230,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         checking = Bg.launch("reachability", onError = { e ->
             runOnUiThread { finishCheck(Errors.describe(this@MainActivity, e)) }
         }) {
-            // 이름 → IP(1.0.7): 캐시가 있으면 기다리지 않고(뒤에서 새로 푼다), 처음 한 번만 최대 1.5초. 그 뒤는 모두 IP 로.
+            // 이름 → IP: 캐시가 있으면 기다리지 않고(뒤에서 새로 푼다), 처음 한 번만 최대 1.5초. 그 뒤는 모두 IP 로.
             val res = io.github.tunameatball.scrcpyrelay.connect.HostResolver.forConnect(name)
             AppLog.i("Connect", "resolve ${res.log()}")
             val host = res.ip ?: run {
@@ -250,7 +250,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             withContext(Dispatchers.Main) {
                 when (r.outcome) {
                     WgPath.Outcome.REACHABLE -> openViewer(host, port)
-                    // 자동 켜기 꺼짐(1.0.2): 켜지 않았다. VPN 이 꺼져 있다고 알리고 설정으로 가는 길을 보인다.
+                    // 자동 켜기 꺼짐: 켜지 않았다. VPN 이 꺼져 있다고 알리고 설정으로 가는 길을 보인다.
                     WgPath.Outcome.UNREACHABLE -> if (r.route == io.github.tunameatball.scrcpyrelay.vpn.VpnPath.AUTO_OFF) {
                         logConnectFail("vpn_auto_off")
                         finishCheck(getString(when {
@@ -260,7 +260,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
                         }))
                         vpnSettingsOpen.visibility = View.VISIBLE
                     } else { logConnectFail("reach"); finishCheck(getString(R.string.tunnel_failed)) }
-                    // 내장 터널(0.3.0): VPN 연결 동의를 받고 다시 본다.
+                    // 내장 터널: VPN 연결 동의를 받고 다시 본다.
                     WgPath.Outcome.CONSENT_NEEDED -> { checking = null; askVpnConsent() }
                     WgPath.Outcome.SWITCH_NEEDED -> { checking = null; askVpnSwitch() }
                 }
@@ -299,7 +299,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         status.text = message
     }
 
-    /** 설정 화면(0.4.0). [from] 은 어디서 열었나(app_bar·status·vpn_off). */
+    /** 설정 화면. [from] 은 어디서 열었나(app_bar·status·vpn_off). */
     private fun openSettings(from: String) {
         AppLog.i("Settings", "open from=$from")
         startActivity(Intent(this, SettingsActivity::class.java))
@@ -320,7 +320,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     /**
-     * 첫 화면의 뒤로 = 앱 끝내기(0.2.1). Android 12+ 는 런처 작업의 맨 아래 화면에서 뒤로를 누르면 끝내지 않고 뒤로 보내기만 해서
+     * 첫 화면의 뒤로 = 앱 끝내기. Android 12+ 는 런처 작업의 맨 아래 화면에서 뒤로를 누르면 끝내지 않고 뒤로 보내기만 해서
      * onDestroy 의 끄기가 돌지 않았다(60초 뒤에야 꺼졌다). 그래서 여기서 직접 끝낸다.
      * 홈·앱 전환·화면 꺼짐은 그대로 60초 지연 끄기.
      */

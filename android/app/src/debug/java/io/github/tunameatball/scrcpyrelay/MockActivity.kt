@@ -14,8 +14,8 @@ import android.widget.ImageView
 import android.widget.TextView
 
 /**
- * 디버그 전용 화면 시안(0.4.0): `am start -n io.github.tunameatball.scrcpyrelay/.MockActivity --es screen <이름>`.
- * bar | bar_confirm | sheet | keyboard(1.0.0, --es compose 조합 글) | home_normal | home_relay | settings. 배선 없이 보기 상태만 채운다.
+ * 디버그 전용 화면 시안: `am start -n io.github.tunameatball.scrcpyrelay/.MockActivity --es screen <이름>`.
+ * bar | bar_confirm | sheet | keyboard(--es compose 조합 글) | home_normal | home_relay | settings. 배선 없이 보기 상태만 채운다.
  * 보기 화면 시안의 배경은 앱 전용 바깥 폴더의 mock_bg.png(있으면, 저장소에 넣지 않는다).
  */
 class MockActivity : Activity() {

@@ -106,7 +106,7 @@ class RelayLink private constructor(
         /** UDP 첫 패킷을 이만큼 못 받으면 tcp-relay 로 내려간다. */
         const val UDP_FIRST_PACKET_MS = 3_000L
 
-        /** 중계기에 붙어 공유 서버에 attach 한다(0.6.0). 중계기에 닿지 않으면 relayDown 인 [RelayUnavailable]. */
+        /** 중계기에 붙어 공유 서버에 attach 한다. 중계기에 닿지 않으면 relayDown 인 [RelayUnavailable]. */
         fun open(host: String, port: Int, transport: Transport, prefix: Int, audio: Boolean, want: RelayProtocol.Shared, apply: Boolean,
                  steps: io.github.tunameatball.scrcpyrelay.scrcpy.StepLog, ms: () -> Long): RelayLink {
             val udpMode = transport == Transport.UDP

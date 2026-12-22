@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** VPN 자동 켜기(1.0.2) 판단. */
+/** VPN 자동 켜기 판단. */
 class VpnAutoTest {
     private fun d(on: Boolean = true, config: Boolean = true, ours: Boolean = false, turning: Boolean = false, other: Boolean = false, consent: Boolean = false) =
         VpnAuto.decide(on, config, ours, turning, other, consent)

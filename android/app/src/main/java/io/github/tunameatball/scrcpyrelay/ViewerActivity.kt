@@ -27,7 +27,7 @@ import io.github.tunameatball.scrcpyrelay.stats.FrameStats
 
 /**
  * 전체화면 영상과 조작. 화면에 보이는 동안만 연결하고, 끊기면 다시 붙는다.
- * 연결 고리는 [SessionController](0.5.1), 이 화면은 화면 일(메뉴·정보·방향·끊기 대기)과 수명만 맡는다.
+ * 연결 고리는 [SessionController], 이 화면은 화면 일(메뉴·정보·방향·끊기 대기)과 수명만 맡는다.
  */
 class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Callback, SessionController.Host {
 
@@ -38,7 +38,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
     private lateinit var ctrl: SessionController
 
     private lateinit var overlay: ViewerOverlay
-    /** 키보드 입력칸(1.0.0). */
+    /** 키보드 입력칸. */
     private lateinit var keyboard: io.github.tunameatball.scrcpyrelay.input.KeyboardDock
     /** 영상 위 터치 → Redroid, 세 손가락 더블탭 → 메뉴([TouchRouter]). */
     private val touch by lazy {
@@ -73,7 +73,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         getSharedPreferences("main", MODE_PRIVATE).edit().putBoolean(KEY_AUDIO, on).apply()
         overlay.setAudioSelected(on)
         AppLog.i("Config", "audio_setting_changed to=${if (on) "on" else "off"}")
-        // 공유 서버는 소리를 늘 잡는다(0.6.0). 이 기기에 소리를 보낼지만 바뀌어 다시 붙는다(HELLO 소리 비트).
+        // 공유 서버는 소리를 늘 잡는다. 이 기기에 소리를 보낼지만 바뀌어 다시 붙는다(HELLO 소리 비트).
         ctrl.restartForSetting("소리 설정 변경", getString(R.string.audio_changing))
     }
 
@@ -83,7 +83,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         getSharedPreferences("main", MODE_PRIVATE).edit().putInt(KEY_MAX_FPS, fps).apply()
         overlay.setFpsSelected(fps)
         AppLog.i("Config", "fps_setting_changed to=$fps")
-        // 서버 max_fps 는 실행 인자라, 바꾸려면 다시 연결한다. 공유 서버라 다른 시청자에게도 걸린다(0.6.0).
+        // 서버 max_fps 는 실행 인자라, 바꾸려면 다시 연결한다. 공유 서버라 다른 시청자에게도 걸린다.
         ctrl.restartForSetting("프레임 수 설정 변경(max_fps=$fps)", getString(R.string.fps_changing), shared = true)
     }
 
@@ -160,7 +160,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         onBackPressedDispatcher.addCallback(this, back)
-        // 0.6.0: 늘 중계기로 붙는다. host·port 는 중계기 주소다(닿는지 확인·VPN·로그 올리기도 중계기로).
+        // 늘 중계기로 붙는다. host·port 는 중계기 주소다(닿는지 확인·VPN·로그 올리기도 중계기로).
         val relay = io.github.tunameatball.scrcpyrelay.connect.TransportSelector.relayAddr(null, intent.getStringExtra(EXTRA_RELAY_HOST),
             intent.getIntExtra(EXTRA_RELAY_PORT, 0), intent.getStringExtra(EXTRA_HOST) ?: io.github.tunameatball.scrcpyrelay.connect.Endpoints.DEFAULT_HOST, io.github.tunameatball.scrcpyrelay.relay.RelayProtocol.PORT)
         host = relay.first
@@ -267,7 +267,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         overlay.hideMenu()
     }
 
-    // ── 키보드 입력(1.0.0) ──
+    // ── 키보드 입력 ──
 
     private var imeBottom = 0
 
@@ -303,7 +303,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
 
     /**
      * 사용자가 칸을 닫았으면(닫기 단추·폰 키보드 내리기) Redroid 입력기도 숨긴다: 앱 입력창이 열린 채 남으면 채팅칸을 다시 눌러도
-     * 새 show 가 없어 칸이 열리지 않았다. 실제 폰에서 키보드를 내린 것과 같다. 저절로 닫힘(앱이 먼저 닫음)·화면 떠남은 보내지 않는다.
+     * 새 show 가 없어 칸이 열리지 않는다. 실제 폰에서 키보드를 내린 것과 같다. 저절로 닫힘(앱이 먼저 닫음)·화면 떠남은 보내지 않는다.
      */
     private fun hideRemoteIme(why: String) {
         if (why != "button" && why != "ime_hidden") return
@@ -392,10 +392,10 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         (frame.layoutParams as FrameLayout.LayoutParams).let { lp ->
             if (lp.bottomMargin != videoBottom) { lp.bottomMargin = videoBottom; frame.layoutParams = lp }
         }
-        // 가로(1.0.5): 영상은 원래 크기 그대로 두되 칸 위로 밀어 올린다 — 앱 입력창(Unity 는 화면 아래쪽)이 칸 바로 위에
+        // 가로: 영상은 원래 크기 그대로 두되 칸 위로 밀어 올린다 — 앱 입력창(Unity 는 화면 아래쪽)이 칸 바로 위에
         // 보이게(안드로이드 ADJUST_PAN 처럼, 화면 위쪽이 잠깐 화면 밖으로). 폰 키보드가 가로 화면의 2/3 를 덮어 덮기만 하면 입력창이 가렸다.
         if (open && imeBottom > 0 && landscape) frame.post {
-            // 입력기 띠 윗변(앱 입력창 바로 아래, 입력기 0.2.0 이 알림)을 칸 바로 위로. 모르면 영상 아랫변을.
+            // 입력기 띠 윗변(앱 입력창 바로 아래, 입력기가 알림)을 칸 바로 위로. 모르면 영상 아랫변을.
             // 띠 윗변을 칸보다 16dp 더 위에: 입력창 아래 여백·밑줄이 칸에 걸리지 않게(에뮬레이터 흉내 입력창).
             val room = gap + (16 * resources.displayMetrics.density).toInt()
             val shift = io.github.tunameatball.scrcpyrelay.input.AutoKeyboard.panPx(frame.top + surfaceView.top, surfaceView.height, keyboard.top, room,
@@ -515,10 +515,10 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
 
     override fun onStop() {
         AppLog.i("Viewer", "stop finishing=$isFinishing for_error=$finishingForError")
-        // 보는 중이 끝났다: 이 뒤 앱이 뒤로 가면 내장 터널은 60초 뒤 꺼진다(0.3.0). 앱 전체 뒤로 알림보다 먼저.
+        // 보는 중이 끝났다: 이 뒤 앱이 뒤로 가면 내장 터널은 60초 뒤 꺼진다. 앱 전체 뒤로 알림보다 먼저.
         io.github.tunameatball.scrcpyrelay.vpn.VpnPath.lifecycle(io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelLifecycle.Event.VIEW_END)
         if (isFinishing && disconnectAt > 0) {
-            // 끊기를 누른 때부터 화면이 닫힐 때까지(업로드 기다림 포함, 0.2.2).
+            // 끊기를 누른 때부터 화면이 닫힐 때까지(업로드 기다림 포함).
             val now = android.os.SystemClock.elapsedRealtime()
             val endAt = ctrl.endLoggedAt
             AppLog.i("Viewer", "disconnect_done ms=${now - disconnectAt} upload_wait_ms=${if (endAt > 0) now - endAt else 0} result=ok")
@@ -621,7 +621,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         // Surface 가 사라지기 전에 디코더를 먼저 멈추고 놓는다(동기). 안 그러면 퀄컴 디코더(c2.qti) 기기에서 codec_error_out error_neg_19,
-        // "rendering to non-initialized(obsolete) surface", BufferQueueProducer E 줄들이 났다.
+        // "rendering to non-initialized(obsolete) surface", BufferQueueProducer E 줄들이 난다.
         val ms = ctrl.onSurfaceDestroyed()
         AppLog.i("Life", "surface_destroyed decoder_shutdown_ms=$ms")
     }
@@ -640,7 +640,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
     }
 
     companion object {
-        // 세 손가락 더블탭 문턱(실기기에서 써 보고 조정)
+        // 세 손가락 더블탭 문턱(손으로 써 보며 맞춘 값: 짧으면 놓치고, 길면 다른 손짓과 섞인다)
         const val TRIPLE_TAP_MAX_MS = 500L          // 한 번의 탭: 첫 손가락이 닿고 마지막 손가락을 뗄 때까지. 세 손가락은 따로 쓰는 데가 없어 넉넉히
         const val TRIPLE_DOUBLE_TAP_GAP_MS = 700L   // 첫 탭을 뗀 때부터 둘째 탭을 뗄 때까지(둘째 탭 길이 포함)
         const val TRIPLE_TAP_SLOP_DP = 24           // 이보다 움직이면 탭이 아니다
@@ -650,7 +650,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         /** 중계기 주소·포트. 비었거나 포트가 틀리면 [EXTRA_HOST](없으면 기본 주소)의 27200. */
         const val EXTRA_RELAY_HOST = "relay_host"
         const val EXTRA_RELAY_PORT = "relay_port"
-        /** 첫 화면에서 [연결] 을 누른 elapsedRealtime·닿는지 확인에 든 ms(0.2.2 Connect done total_ms). */
+        /** 첫 화면에서 [연결] 을 누른 elapsedRealtime·닿는지 확인에 든 ms(Connect done total_ms). */
         const val EXTRA_CONNECT_T0 = "connect_t0"
         const val EXTRA_REACH_MS = "reach_ms"
         const val EXTRA_DEBUG_AUDIO = "debug_audio"

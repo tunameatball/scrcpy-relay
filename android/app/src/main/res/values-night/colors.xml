@@ -10,7 +10,7 @@
     <color name="error">#FFFF8A8F</color>
     <color name="ok">#FF5FD38A</color>
     <color name="warn">#FFFFB454</color>
-    <!-- 스위치(0.5.1), 다크 면 #181B21 위: 켜짐 4.29·꺼짐 3.65, 엄지 켜짐 4.02·꺼짐 3.88 -->
+    <!-- 스위치, 다크 면 #181B21 위: 켜짐 4.29·꺼짐 3.65, 엄지 켜짐 4.02·꺼짐 3.88 -->
     <color name="switch_off">#FF6B7482</color>
     <color name="switch_thumb_off">#FFE6E9EE</color>
 </resources>

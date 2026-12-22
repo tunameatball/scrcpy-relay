@@ -9,7 +9,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** 내장 터널 켜기·끄기 순서(0.3.0): 가짜 backend 로. */
+/** 내장 터널 켜기·끄기 순서: 가짜 backend 로. */
 class TunnelCoreTest {
     private class Fake : TunnelCore.Backend {
         val starts = AtomicInteger(); val stops = AtomicInteger()

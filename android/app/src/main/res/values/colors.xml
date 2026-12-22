@@ -25,7 +25,7 @@
     <color name="chip">#B3000000</color>
     <color name="icon_bg">#FF125BD9</color>
 
-    <!-- 켜기·끄기 스위치(0.5.1). 꺼짐 트랙·엄지. 대비(WCAG 1.4.11, 3:1 이상): 라이트 켜짐 5.96·꺼짐 5.98(흰 면 위) -->
+    <!-- 켜기·끄기 스위치. 꺼짐 트랙·엄지. 대비(WCAG 1.4.11, 3:1 이상): 라이트 켜짐 5.96·꺼짐 5.98(흰 면 위) -->
     <color name="switch_off">#FF5B6472</color>
     <color name="switch_thumb_off">#FFFFFFFF</color>
     <!-- 보기 시트(늘 어두운 면 #2E3032): 켜짐 3.29·꺼짐 3.46, 엄지 켜짐 4.02·꺼짐 3.83 -->

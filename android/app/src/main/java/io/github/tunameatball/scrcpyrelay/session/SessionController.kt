@@ -91,7 +91,7 @@ class SessionController(
     @Volatile var audioOn = true
     /** 이 기기가 받을 소리 압축(raw·flac·opus, 기본 opus). 화면이 정한다. */
     @Volatile var audioCodec = io.github.tunameatball.scrcpyrelay.audio.AudioCodecDefault.DEFAULT
-    /** 지연 줄이기 옵션(0.1.25). 시험 때 debug_latency 로 바꾼다. */
+    /** 지연 줄이기 옵션. 시험 때 debug_latency 로 바꾼다. */
     @Volatile var latency = LatencyOpts()
     /** 인코더 옵션으로 첫 화면을 못 냈다: 이 화면이 끝날 때까지 옵션 없이 붙는다. */
     @Volatile var encOptsFailed = false
@@ -104,7 +104,7 @@ class SessionController(
     @Volatile private var avSync = io.github.tunameatball.scrcpyrelay.audio.AvSync()
 
     /**
-     * 지금 쓰는 길(0.2.0). 처음엔 사용자가 고른 방식(udp → udp, tcp → tcp-relay), 중계기에 못 붙으면 다음으로 내려가고
+     * 지금 쓰는 길. 처음엔 사용자가 고른 방식(udp → udp, tcp → tcp-relay), 중계기에 못 붙으면 다음으로 내려가고
      * 이 화면이 끝날 때까지 그대로 둔다(다음 연결은 다시 고른 방식부터).
      */
     private val transport = TransportSelector()
@@ -271,7 +271,7 @@ class SessionController(
         )
         var attempt = prev.attempt
         var decoder: VideoDecoder? = null
-        // 전송 개선 전후를 견줄 수치(0.1.25): 도착 지연, 키프레임·크기, 디코드→표시. 세션마다 새로.
+        // 전송 개선 전후를 견줄 수치: 도착 지연, 키프레임·크기, 디코드→표시. 세션마다 새로.
         val m = io.github.tunameatball.scrcpyrelay.stats.StreamMeter()
         val opts = if (encOptsFailed) latency.withoutEnc() else latency
         var headerOk = false // 서버가 떠서 헤더까지 왔다(옵션 탓 판단은 이 뒤의 실패만)
@@ -294,7 +294,7 @@ class SessionController(
         try {
             avSync = io.github.tunameatball.scrcpyrelay.audio.AvSync()
             val sync = avSync
-            // 디코더는 서버를 띄우기 전에 만들어 두고(0.5.1), 지난 크기로 미리 start 한다. 크기가 다르면 세션 메타에서 다시 만든다.
+            // 디코더는 서버를 띄우기 전에 만들어 두고, 지난 크기로 미리 start 한다. 크기가 다르면 세션 메타에서 다시 만든다.
             val dec = VideoDecoder(
                 host.surface(),
                 onOutput = { pts, at ->
@@ -335,7 +335,7 @@ class SessionController(
                         msg.startsWith("server: ") -> AppLog.i("Server", "out stream=stdout line=${AppLog.q(msg.removePrefix("server: "))}")
                         msg.startsWith("server! ") -> AppLog.i("Server", "out stream=stderr line=${AppLog.q(msg.removePrefix("server! "))}")
                         else -> {
-                            // 단계 칸(0.2.2): 문장은 msg= 그대로, name= ms= at_ms= 는 따옴표 밖에.
+                            // 단계 칸: 문장은 msg= 그대로, name= ms= at_ms= 는 따옴표 밖에.
                             val (mm, f) = msg.split(io.github.tunameatball.scrcpyrelay.scrcpy.StepLog.SEP, limit = 2).let { it[0] to it.getOrNull(1) }
                             AppLog.i("Connect", "step msg=${AppLog.q(mm)}" + (f?.let { " ${it.trim()}" } ?: ""))
                         }
@@ -408,7 +408,7 @@ class SessionController(
                 val p = s.readPacket()
                 val arrivedNs = SystemClock.elapsedRealtimeNanos()
                 if (!running) break
-                // 멈춤: 도착 간격이 길면, 같은 사이의 pts 간격으로 서버(src)·망(net)을 가른다(0.1.21).
+                // 멈춤: 도착 간격이 길면, 같은 사이의 pts 간격으로 서버(src)·망(net)을 가른다.
                 val frameNow = p is VideoPacket.Frame && !p.config
                 // 키프레임: 헤더 플래그 또는 IDR NAL(Redroid 인코더는 플래그를 세우지 않는다). 한 번만 본다.
                 val idr = frameNow && H264.hasType(p.data, H264.NAL_IDR)
@@ -460,7 +460,7 @@ class SessionController(
                                 "dec_opts=${dec.decOpts ?: "-"} render=${if (opts.renderLatest) "latest" else "immediate"} sps_patch=${dec.spsPatchState} " +
                                 "decoder=${dec.name} audio_codec=${if (s.audio != null) audioCodec else "-"}")
                             AppLog.i("Session", "first_frame after_header_ms=${(System.nanoTime() - t0) / 1_000_000} decoder=${dec.name} ll=${dec.lowLatency}")
-                            // [연결] 을 누른 때부터 첫 화면까지(첫 세션만, 0.2.2).
+                            // [연결] 을 누른 때부터 첫 화면까지(첫 세션만).
                             if (connectT0 > 0) {
                                 AppLog.i("Connect", "done total_ms=${SystemClock.elapsedRealtime() - connectT0} transport=${trail()} reach_ms=$connectReachMs " +
                                     "server_ms=$serverMs first_frame_ms=${(System.nanoTime() - t0) / 1_000_000} result=ok")
@@ -590,7 +590,7 @@ class SessionController(
 
     /**
      * 다시 연결 전에 서버에 닿는지 본다(연결 화면과 같은 [io.github.tunameatball.scrcpyrelay.vpn.VpnPath.ensure]). 안 닿고 VPN 자동 켜기가 켜져 있으면
-     * 내장 터널을 켜고 기다린다. 닿았고 VPN 이 막 올라왔으면 길을 데운다(0.1.24).
+     * 내장 터널을 켜고 기다린다. 닿았고 VPN 이 막 올라왔으면 길을 데운다.
      */
     private fun ensureReachable() {
         val r = io.github.tunameatball.scrcpyrelay.vpn.VpnPath.ensure(a, serverHost, port, WgPath.Request("reconnect", WgPath.Purpose.VIEW,
@@ -636,7 +636,7 @@ class SessionController(
     companion object {
         /** `adb logcat -s RV.RedroidStats` 로 5초마다 진단을 뽑는다. */
         const val STATS_TAG = "RV.RedroidStats"
-        /** 이 이상 영상 패킷이 안 오면 Stall. kind 는 pts 간격으로 net·src 를 가른다(0.1.21, StallKind). */
+        /** 이 이상 영상 패킷이 안 오면 Stall. kind 는 pts 간격으로 net·src 를 가른다(StallKind). */
         const val NET_GAP_STALL_MS = 250L
         /** 이 이상 빈 패킷 간격은 render 멈춤에서 뺄 몫으로 기억한다. */
         const val NET_GAP_MARK_MS = 50L

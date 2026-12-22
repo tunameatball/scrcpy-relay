@@ -15,7 +15,7 @@ import android.widget.TextView
 import io.github.tunameatball.scrcpyrelay.scrcpy.Transport
 
 /**
- * 사용자가 고르는 연결 방식(0.2.0): TCP 또는 UDP(기본 UDP). 첫 화면과 보기 화면 메뉴가 같은 값(prefs "transport")을 쓴다.
+ * 사용자가 고르는 연결 방식: TCP 또는 UDP(기본 UDP). 첫 화면과 보기 화면 메뉴가 같은 값(prefs "transport")을 쓴다.
  * TCP 를 고르면 중계기 TCP(tcp-relay)부터, UDP 면 udp 부터 시도한다. UDP 가 안 되면 tcp-relay 로 내려간다(TransportSelector). tcp-relay 가 끝이다.
  */
 object TransportPref {
@@ -57,7 +57,7 @@ class TransportChoiceView @JvmOverloads constructor(context: Context, attrs: Att
     private val prefs = context.getSharedPreferences("main", Context.MODE_PRIVATE)
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == TransportPref.KEY) refresh() }
 
-    /** 붙은 분할 단추(0.4.0 첫 화면, XML android:tag="connected"): 둥근 알약 그릇 안에 두 칸, 고른 쪽은 강조색 채움. */
+    /** 붙은 분할 단추(첫 화면, XML android:tag="connected"): 둥근 알약 그릇 안에 두 칸, 고른 쪽은 강조색 채움. */
     private val connected = tag == "connected"
 
     init {

@@ -11,16 +11,7 @@ secrets/
 .env.*
 local.properties
 
-# ---- AI assistants, editors and tool output (not part of the project) ----
-.claude/
-CLAUDE.md
-GEMINI.md
-.cursor/
-.cursorrules
-.codex/
-.moai/
-.serena/
-.aider*
+# ---- Editors and tool output (not part of the project) ----
 .playwright-mcp/
 .vscode/
 .idea/

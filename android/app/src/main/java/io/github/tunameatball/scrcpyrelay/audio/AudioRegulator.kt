@@ -1,7 +1,7 @@
 package io.github.tunameatball.scrcpyrelay.audio
 
 /**
- * 소리 버퍼 다스리기(0.1.22, scrcpy 클라이언트 audio regulator 를 본뜸). 받은 PCM 을 쌓고, 재생 쪽이 일정한 크기로 꺼내 간다.
+ * 소리 버퍼 다스리기(scrcpy 클라이언트 audio regulator 를 본뜸). 받은 PCM 을 쌓고, 재생 쪽이 일정한 크기로 꺼내 간다.
  * 안드로이드 API 를 쓰지 않아 JVM 시험에서 돈다. 모든 메서드는 동기화된다(디코더 스레드가 넣고 재생 스레드가 꺼낸다).
  *
  * - 처음과 빈 뒤에는 목표([targetMs], 시작 Wi-Fi 50·셀룰러 70ms, TargetController 가 옮긴다)만큼 찰 때까지 조용함을 낸다.
@@ -285,8 +285,8 @@ class AvSync(private val windowUs: Long = 10_000_000L) {
 }
 
 /**
- * 소리·영상 차이를 언제 얼마나 고칠지(0.1.22 이후). av_diff 에는 늘 있는 몫(재생 장치 지연 + 목표 버퍼, 에뮬레이터 ~196ms)이 들어 있어
- * 그대로 ±200ms 로 보면 평소 흔들림이 문턱을 넘나들어 쓸모없이 버렸다(10분 시험 29번, 한 번에 31~112ms). 그래서
+ * 소리·영상 차이를 언제 얼마나 고칠지. av_diff 에는 늘 있는 몫(재생 장치 지연 + 목표 버퍼, 에뮬레이터 ~196ms)이 들어 있어
+ * 그대로 ±200ms 로 보면 평소 흔들림이 문턱을 넘나들어 쓸모없이 버린다. 그래서
  * - 기준(av_base): 소리 시작 3~13초의 중앙값. 기준이 서기 전엔 고치지 않는다.
  * - 넘침 = av_diff − 기준. |넘침| ≥ 200ms 가 3초 이어지면 고친다: +면 버림, −면 조용함 끼움(≤500ms).
  * - 영상이 멈췄거나 막 풀렸으면(AvSync.videoHealthy) 보지 않는다.
@@ -357,9 +357,9 @@ class AvJudge(
 /** 소리 소켓 첫 4바이트(코덱 id 또는 끔 표시, scrcpy Streamer.writeAudioHeader/writeDisableStream). */
 object AudioHeader {
     const val CODEC_AAC = 0x00616163
-    /** scrcpy raw(0.5.1): 48kHz 스테레오 s16le, 패킷마다 12바이트 머리 + PCM. 설정(config) 패킷이 없다. */
+    /** scrcpy raw: 48kHz 스테레오 s16le, 패킷마다 12바이트 머리 + PCM. 설정(config) 패킷이 없다. */
     const val CODEC_RAW = 0x00726177
-    /** 중계기가 raw 를 바꿔 보내는 것(0.6.0): FLAC(첫 설정 패킷 = fLaC+STREAMINFO), Opus(첫 설정 패킷 = OpusHead). */
+    /** 중계기가 raw 를 바꿔 보내는 것: FLAC(첫 설정 패킷 = fLaC+STREAMINFO), Opus(첫 설정 패킷 = OpusHead). */
     const val CODEC_FLAC = 0x666c6163
     const val CODEC_OPUS = 0x6f707573
 

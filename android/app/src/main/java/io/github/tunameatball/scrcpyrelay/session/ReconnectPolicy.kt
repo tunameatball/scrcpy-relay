@@ -9,7 +9,7 @@ object ReconnectPolicy {
     const val QUICK_SESSION_MS = 5_000L
     const val MAX_QUICK_FAILS = 5
     /**
-     * 중계기 자체가 안 받을 때(연결 거절, 0.6.0): 중계기가 짧게 다시 뜨는 일(배포·재시작 30초쯤)을 넘기려고 짧은 세션으로 세지 않고
+     * 중계기 자체가 안 받을 때(연결 거절): 중계기가 짧게 다시 뜨는 일(배포·재시작 30초쯤)을 넘기려고 짧은 세션으로 세지 않고
      * [RELAY_DOWN_RETRY_MS] 마다 [RELAY_DOWN_MAX_TRIES] 번(약 2분)까지 다시 붙는다. 30초 멈춤에 짧은 세션 5번으로
      * 29초에 그만둬, 2초 뒤 다시 뜬 중계기에 붙지 못했다.
      */

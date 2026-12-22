@@ -6,13 +6,13 @@ import android.net.Network
 import android.net.NetworkCapabilities
 
 /**
- * VPN 이 켜졌다·꺼졌다를 프로세스가 사는 동안(시작 화면 포함) 그 순간 남긴다(실기기 로그: 세션 사이에 WireGuard 가 꺼진 기록이 없었다).
+ * VPN 이 켜졌다·꺼졌다를 프로세스가 사는 동안(시작 화면 포함) 그 순간 남긴다(세션 안에서만 보면 세션 사이에 꺼진 것을 놓친다).
  * 기본 네트워크에 TRANSPORT_VPN 이 있는지로 본다. 권한 없음(ACCESS_NETWORK_STATE).
  */
 object VpnWatch {
     @Volatile private var lastUp: Boolean? = null
     private var started = false
-    /** 지금 올라와 있는 VPN 망(내장 터널은 이 앱만 지나가므로 우리 것). 막 켠 터널로 닿는지 볼 때 이 망의 소켓을 쓴다(0.3.2). */
+    /** 지금 올라와 있는 VPN 망(내장 터널은 이 앱만 지나가므로 우리 것). 막 켠 터널로 닿는지 볼 때 이 망의 소켓을 쓴다. */
     @Volatile var vpnNetwork: Network? = null; private set
 
     /** VPN 망 요청(VPN 이 아닌 망 조건을 뺀다). */

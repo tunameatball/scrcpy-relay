@@ -16,7 +16,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * 내장 WireGuard 설정 보관(0.3.0): Android Keystore 의 AES-GCM 키로 감싸 files/ 에 둔다(지금 것과 직전 것 하나).
+ * 내장 WireGuard 설정 보관: Android Keystore 의 AES-GCM 키로 감싸 files/ 에 둔다(지금 것과 직전 것 하나).
  * 키는 기기 밖으로 나가지 않으므로 백업에서도 뺀다(allowBackup=false·data_extraction_rules). 원문·키는 로그에 남기지 않는다.
  */
 object TunnelStore {
@@ -90,7 +90,7 @@ object TunnelStore {
 }
 
 /**
- * 앱 안 WireGuard 터널(0.3.0): 공식 tunnel 라이브러리의 GoBackend. 앱 전용 분할 터널(IncludedApplications = 이 앱)이라
+ * 앱 안 WireGuard 터널: 공식 tunnel 라이브러리의 GoBackend. 앱 전용 분할 터널(IncludedApplications = 이 앱)이라
  * 다른 앱의 인터넷·DNS 는 그대로다. 막히는 호출(setState)은 배경 스레드에서 부른다. 켜기·끄기 순서는 [TunnelCore].
  */
 @android.annotation.SuppressLint("StaticFieldLeak") // 앱 Context(applicationContext)만 쥔다.
@@ -187,7 +187,7 @@ object EmbeddedTunnel {
 }
 
 /**
- * 수명 규칙([TunnelLifecycle])을 앱 전체에서 적용한다(0.3.0). 뒤로 = 바로 끄기, 홈 = 60초 뒤, 보는 중 = 둔다.
+ * 수명 규칙([TunnelLifecycle])을 앱 전체에서 적용한다. 뒤로 = 바로 끄기, 홈 = 60초 뒤, 보는 중 = 둔다.
  * 켜기가 끝나면([onUpDone]) 그 사이에 온 뒤로 끝·홈을 다시 본다.
  */
 @android.annotation.SuppressLint("StaticFieldLeak") // 앱 Context(applicationContext)만 쥔다.

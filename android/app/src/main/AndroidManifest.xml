@@ -42,7 +42,7 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- 설정 화면(0.4.0) -->
+        <!-- 설정 화면 -->
         <activity
             android:name=".SettingsActivity"
             android:exported="false"

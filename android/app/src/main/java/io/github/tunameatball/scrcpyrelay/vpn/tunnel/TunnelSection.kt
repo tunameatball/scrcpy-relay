@@ -32,7 +32,7 @@ class TunnelSection(private val a: ComponentActivity) {
     private val setBox = a.findViewById<View>(R.id.vpn_set_box)
     private val message = a.findViewById<TextView>(R.id.vpn_message)
     private val cameraSettings = a.findViewById<View>(R.id.vpn_camera_settings)
-    /** VPN 자동 켜기(1.0.2). 화면 값은 설정이 없으면 늘 꺼짐([io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.isOn]). */
+    /** VPN 자동 켜기. 화면 값은 설정이 없으면 늘 꺼짐([io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.isOn]). */
     @Suppress("UseSwitchCompatOrMaterialCode")
     private val auto = a.findViewById<android.widget.Switch>(R.id.vpn_auto)
     private val autoNote = a.findViewById<View>(R.id.vpn_auto_note)
@@ -50,7 +50,7 @@ class TunnelSection(private val a: ComponentActivity) {
 
     init {
         a.findViewById<View>(R.id.vpn_import_qr).setOnClickListener { chooseQrSource() }
-        // 설정 화면(0.4.0): 설정이 있을 때 "QR·파일로 다시 가져오기"
+        // 설정 화면: 설정이 있을 때 "QR·파일로 다시 가져오기"
         a.findViewById<View?>(R.id.vpn_reimport)?.setOnClickListener { chooseAnySource() }
         a.findViewById<View>(R.id.vpn_import_file).setOnClickListener {
             AppLog.i("Tunnel", "import_pick kind=file")
@@ -134,7 +134,7 @@ class TunnelSection(private val a: ComponentActivity) {
         message.setTextColor(a.getColor(if (error) R.color.error else R.color.text_muted))
     }
 
-    /** [QR·파일로 다시 가져오기](0.4.0): 카메라·앨범·파일·붙여넣기 중 하나. 가져오면 지금 설정은 직전 설정으로 남는다. */
+    /** [QR·파일로 다시 가져오기]: 카메라·앨범·파일·붙여넣기 중 하나. 가져오면 지금 설정은 직전 설정으로 남는다. */
     private fun chooseAnySource() {
         AlertDialog.Builder(a)
             .setTitle(R.string.vpn_reimport)
@@ -236,7 +236,7 @@ class TunnelSection(private val a: ComponentActivity) {
             }
             .setNegativeButton(R.string.cancel, null)
             .showPhrased()
-            // 위험 동작은 빨강(1.0.2).
+            // 위험 동작은 빨강.
             .getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(a.getColor(R.color.error))
     }
 }

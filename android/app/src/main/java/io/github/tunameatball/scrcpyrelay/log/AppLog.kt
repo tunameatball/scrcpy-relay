@@ -97,7 +97,7 @@ object AppLog {
     }
 
     /**
-     * logcat 에 쓰는 이 앱 태그의 머리(0.1.16). LogcatTap 이 이 머리로 시작하는 줄을 통째로 뺀다: 우리 줄(예외 스택 포함)이
+     * logcat 에 쓰는 이 앱 태그의 머리. LogcatTap 이 이 머리로 시작하는 줄을 통째로 뺀다: 우리 줄(예외 스택 포함)이
      * `Logcat line=` 으로 되돌아 들어오지 않게. 앱 로그 파일의 태그에는 머리가 없다.
      */
     const val LOGCAT_PREFIX = "RV."
@@ -136,7 +136,7 @@ object AppLog {
     @Volatile var keepHosts: Set<String> = setOfNotNull(io.github.tunameatball.scrcpyrelay.connect.Endpoints.FALLBACK_IP.ifEmpty { null })
 
     fun setServerHost(host: String) {
-        // 이름이면(1.0.7) 그 이름이 풀린 주소도 남긴다(기다리지 않는 캐시 값).
+        // 이름이면 그 이름이 풀린 주소도 남긴다(기다리지 않는 캐시 값).
         val ip = io.github.tunameatball.scrcpyrelay.connect.HostResolver.cached(host).ip
         keepHosts = setOfNotNull(io.github.tunameatball.scrcpyrelay.connect.Endpoints.FALLBACK_IP.ifEmpty { null }, host, ip)
     }

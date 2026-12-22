@@ -9,19 +9,19 @@ import io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelLifecycle
 import io.github.tunameatball.scrcpyrelay.vpn.tunnel.TunnelStore
 
 /**
- * 서버에 닿는 길의 입구 하나(0.3.1). 화면·통계는 이것만 부르고 WireGuard·WgPath·tunnel 을 직접 부르지 않는다.
+ * 서버에 닿는 길의 입구 하나. 화면·통계는 이것만 부르고 WireGuard·WgPath·tunnel 을 직접 부르지 않는다.
  * 길은 둘이다: 이미 켠 시스템 VPN 그대로(external), 내장 터널(embedded, 설정이 있을 때).
  * 앱이 VPN 을 켜는 길은 내장 터널 하나다(VPN 자동 켜기가 꺼져 있으면 닿는지만 본다).
  */
 object VpnPath {
-    /** 내장 터널을 켜고 닿기를 보는 중(0.3.2). */
+    /** 내장 터널을 켜고 닿기를 보는 중. */
     val bringingUp: Boolean get() = EmbeddedPath.bringingUp
 
     /** 켠 터널로 닿았을 때 부를 것(첫 화면이 보일 때만 건다). */
     fun onTunnelReady(f: (() -> Unit)?) { EmbeddedPath.onReady = f }
 
     /**
-     * 연결·다시 연결: 닿게 한다. VPN 자동 켜기([VpnAuto], 1.0.2)가 켜져 있으면 앱의 터널을 켜서라도(지금처럼),
+     * 연결·다시 연결: 닿게 한다. VPN 자동 켜기([VpnAuto])가 켜져 있으면 앱의 터널을 켜서라도(지금처럼),
      * 꺼져 있으면 닿는지만 본다(앱이 VPN 을 켜지 않는다). 안 닿으면 route=auto_off.
      */
     fun ensure(ctx: Context, host: String, port: Int, req: WgPath.Request): WgPath.Result =
@@ -60,7 +60,7 @@ object VpnPath {
         AppLog.flush()
     }
 
-    /** 세션 요약의 `tunnel=`(0.3.0): embedded(내장, 바이트 포함)·external(다른 VPN)·none. */
+    /** 세션 요약의 `tunnel=`: embedded(내장, 바이트 포함)·external(다른 VPN)·none. */
     fun summaryField(ctx: Context, base: Triple<Long, Long, Long>?): String {
         EmbeddedTunnel.stats(ctx)?.let { s ->
             return "tunnel=embedded tunnel_rx=${s.first - (base?.first ?: 0)} tunnel_tx=${s.second - (base?.second ?: 0)}"

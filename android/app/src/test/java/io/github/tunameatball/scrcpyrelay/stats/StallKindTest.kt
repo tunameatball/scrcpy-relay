@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class StallKindTest {
-    /** 0.1.20 실기기: 도착 1006ms, 서버 쪽 프레임 간격 950ms → 서버. */
+    /** 도착 1006ms, 서버 쪽 프레임 간격 950ms → 서버. */
     @Test fun serverGapIsSrc() = assertEquals("src", StallKind.classify(1006, 950))
 
     /** 망이 붙잡았다가 몰아 보냄: pts 는 다음 프레임 간격(16ms) 그대로. */
@@ -20,7 +20,7 @@ class StallKindTest {
         assertEquals("net", StallKind.classify(1000, 699))
     }
 
-    /** 첫 화면 전·뒤 3초 안은 시작 구간, 그 뒤는 아니다(실기기: 첫 화면 2초 뒤 531ms 멈춤). */
+    /** 첫 화면 전·뒤 3초 안은 시작 구간, 그 뒤는 아니다. */
     @Test fun startupWindow() {
         assertEquals(true, StallKind.isStartup(null, 10_000))
         assertEquals(true, StallKind.isStartup(10_000, 12_000))
@@ -29,7 +29,7 @@ class StallKindTest {
         assertEquals(false, StallKind.isStartup(10_000, 60_000))
     }
 
-    /** 실기기 0.1.25: net 359ms 빈틈 바로 뒤 render 365ms — 겹친 몫을 빼면 10ms 라 render 멈춤이 아니다. */
+    /** net 359ms 빈틈 바로 뒤 render 365ms — 겹친 몫을 빼면 10ms 라 render 멈춤이 아니다. */
     @Test
     fun renderGapInsideNetGapIsNotRender() {
         val ms = 1_000_000L
@@ -43,7 +43,7 @@ class StallKindTest {
         assertEquals(280L, StallKind.renderOnlyMs(net0, net0 + 280 * ms, 0, 0))
     }
 
-    /** 실기기 0.3.1: IDR 을 읽고(52ms) 디코더 만들기 713ms 뒤에야 다음 readPacket 을 불렀다 → 빈틈 717 의 거의 전부가 앱 몫. */
+    /** IDR 을 읽고(52ms) 디코더 만들기 713ms 뒤에야 다음 readPacket 을 불렀다 → 빈틈 717 의 거의 전부가 앱 몫. */
     @Test fun appBusy() {
         assertEquals("713", StallKind.appBusyMs(1_000_000_000L, 1_713_400_000L))
         assertEquals("0", StallKind.appBusyMs(1_000_000_000L, 1_000_000_000L))

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 첫 화면(0.4.0): 매일 하는 일은 [연결] 하나. 작은 앱 바(설정), 상태 한 덩어리(누르면 설정), 연결 방식, 큰 [연결].
+<!-- 첫 화면: 매일 하는 일은 [연결] 하나. 작은 앱 바(설정), 상태 한 덩어리(누르면 설정), 연결 방식, 큰 [연결].
      [연결] 은 화면 아래에 붙는다. 상태 덩어리의 줄 수와 상관없이 [연결] 이 움직이지 않고, 엄지가 닿는 자리다. 8dp 간격. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/home_root"
@@ -165,7 +165,7 @@
                 android:textColor="@color/text_muted"
                 android:textSize="14sp" />
 
-            <!-- 1.0.2: VPN 자동 켜기가 꺼져 있어 서버에 닿지 않을 때 설정으로 가는 길 -->
+            <!-- VPN 자동 켜기가 꺼져 있어 서버에 닿지 않을 때 설정으로 가는 길 -->
             <TextView
                 android:id="@+id/vpn_settings_open"
                 android:layout_width="wrap_content"

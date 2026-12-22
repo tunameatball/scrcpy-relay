@@ -32,7 +32,7 @@ object Wire {
     const val OP_ACTION = 6
     const val OP_SELECT_ALL = 7
     const val OP_PASTE = 8
-    /** 0.3.0: 클라이언트가 키보드를 닫았다 — 입력기를 숨긴다(실제 폰에서 키보드를 내린 것처럼, 앱 입력창도 닫힌다). */
+    /** 클라이언트가 키보드를 닫았다 — 입력기를 숨긴다(실제 폰에서 키보드를 내린 것처럼, 앱 입력창도 닫힌다). */
     const val OP_HIDE = 9
 
     fun readFrame(input: DataInputStream): Pair<Int, ByteArray> {

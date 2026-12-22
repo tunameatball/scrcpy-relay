@@ -28,7 +28,7 @@ class LogcatDedupeTest {
         assertEquals(emptyList<String>(), d.flush(6_000))
     }
 
-    /** 0.1.21: 닫을 때 slot 번호만 바뀌는 BufferQueueProducer 줄 60개가 한 줄 + repeat 한 줄이 된다. */
+    /** 닫을 때 slot 번호만 바뀌는 BufferQueueProducer 줄 60개가 한 줄 + repeat 한 줄이 된다. */
     @Test
     fun linesDifferingOnlyInNumbersFold() {
         val d = LogcatDedupe(5_000)

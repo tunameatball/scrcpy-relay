@@ -14,7 +14,7 @@ import io.github.tunameatball.scrcpyrelay.stats.StallLimiter
 import java.nio.ByteOrder
 
 /**
- * 한 세션의 소리(0.1.22): 소리 소켓 → MediaCodec(FLAC·Opus) → [AudioRegulator] → AudioTrack(LOW_LATENCY, USAGE_GAME, 48k 스테레오).
+ * 한 세션의 소리: 소리 소켓 → MediaCodec(FLAC·Opus) → [AudioRegulator] → AudioTrack(LOW_LATENCY, USAGE_GAME, 48k 스테레오).
  * raw 면 MediaCodec 없이 PCM 을 바로 [AudioRegulator] 로 넣는다. 지터 목표·맞추기는 같다.
  * 읽기·디코딩 스레드와 재생 스레드 둘, 모두 Bg 로 받는다. 무엇이 실패해도 영상 세션은 그대로 간다(`Audio disabled reason=…` 한 줄).
  * 영상을 소리에 맞춰 늦추지 않는다 — 맞추기는 소리 쪽에서만 한다.
@@ -45,7 +45,7 @@ class AudioPlayer(
     /** 서버가 알린 소리 코덱(로그 codec=, 요약 aud_codec=). */
     @Volatile private var codecName = "-"
     @Volatile private var codecCode = 0
-    // 디코드 시간(0.6.0, aud_dec_us_avg): 넣은 pts → 나온 시각.
+    // 디코드 시간(aud_dec_us_avg): 넣은 pts → 나온 시각.
     private val decIn = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     private var winDecUsSum = 0L
     private var winHoldMs = 0L
@@ -82,7 +82,7 @@ class AudioPlayer(
     private var winGapMax = 0L
     private var lastArrivalUs = 0L
     private val lock = Any()
-    // 출력 지연(0.1.25): 써 넣은 프레임 − 실제 재생된 프레임(AudioTrack.getTimestamp). 지터 버퍼(aud_buf_ms)와 따로 본다.
+    // 출력 지연: 써 넣은 프레임 − 실제 재생된 프레임(AudioTrack.getTimestamp). 지터 버퍼(aud_buf_ms)와 따로 본다.
     private var winPlayLatSum = 0L
     private var winPlayLatN = 0
     private var winPlayLatMax = 0
@@ -119,7 +119,7 @@ class AudioPlayer(
             codecCode = code
             val raw = code == AudioHeader.CODEC_RAW
             AppLog.i("Audio", "header codec=$codecName ms=${SystemClock.elapsedRealtime() - t0}")
-            // AudioTrack 을 헤더 때 바로 만든다. 첫 소리가 나온 뒤 만들면 그 사이(에뮬레이터 0.6~1초) 쌓인 소리를 시작하자마자 버렸다.
+            // AudioTrack 을 헤더 때 바로 만든다. 첫 소리가 나온 뒤 만들면 그 사이 쌓인 소리를 시작하자마자 버리게 된다.
             playThread = Bg.thread("audio-play") { playLoop() }
             while (!closed) {
                 val p = source.read()
@@ -163,9 +163,9 @@ class AudioPlayer(
     @Volatile private var decoderFlushes = 0
 
     /**
-     * 디코드하다 코덱이 오류 상태가 되면(IllegalStateException·CodecException) 같은 설정으로 다시 만든다(0.6.2).
-     * 에뮬레이터 flac udp 에서 c2.android.flac.decoder 가 세션 중 `decodeOneFrame returns error -1007` 로 멈추고, 그 뒤 dequeueInputBuffer 가
-     * "Released state" 로 던져 그 세션 내내 소리가 꺼졌다(2번). 닫는 중이면 닫힘으로 보고 조용히 끝낸다.
+     * 디코드하다 코덱이 오류 상태가 되면(IllegalStateException·CodecException) 같은 설정으로 다시 만든다.
+     * c2.android.flac.decoder 는 세션 중 `decodeOneFrame returns error -1007` 로 멈출 수 있고, 그 뒤 dequeueInputBuffer 가
+     * "Released state" 로 던지면 다시 만들지 않는 한 그 세션 내내 소리가 없다. 닫는 중이면 닫힘으로 보고 조용히 끝낸다.
      */
     private fun decodeOrReset(p: VideoPacket.Frame) {
         try {
@@ -214,7 +214,7 @@ class AudioPlayer(
     private fun decode(p: VideoPacket.Frame) {
         val c = codec ?: return
         // FLAC: 프레임이 빠진 뒤(UDP 잃음) 다음 프레임을 그대로 넣으면 c2.android.flac.decoder 가 `writeCallback: unexpected` 로 멈춘다
-        // (에뮬레이터, 손실 뒤에만). 빠진 자리를 보면(pts 가 한 프레임의 1.5배 넘게 뛰면) 넣기 전에 flush 한다(0.6.2).
+        // (손실 뒤에만). 빠진 자리를 보면(pts 가 한 프레임의 1.5배 넘게 뛰면) 넣기 전에 flush 한다.
         if (lastDecPtsUs != Long.MIN_VALUE) {
             val d = p.ptsUs - lastDecPtsUs
             if (d > 0 && d < frameUs) frameUs = d
@@ -373,9 +373,9 @@ class AudioPlayer(
                         }
                     }
                 }
-                // 조절기가 비어 가도 AudioTrack 에 아직 소리가 있으면 기다린다(0.6.0). BT 출력은 몰아서 가져가 조절기만 먼저 비는데,
-                // 그때 조용함을 넣고 목표까지 다시 채우면 들리는 끊김이 되고 바닥도 잘못 오른다(실기기 raw: 빈틈 ≤59ms < 목표 100ms 에서 1분 꼴).
-                // 문턱은 쓰는 크기·burst 에서 낸다(0.6.2, TrackBuffer.holdMinFrames).
+                // 조절기가 비어 가도 AudioTrack 에 아직 소리가 있으면 기다린다. BT 출력은 몰아서 가져가 조절기만 먼저 비는데,
+                // 그때 조용함을 넣고 목표까지 다시 채우면 들리는 끊김이 되고 바닥도 잘못 오른다(도착 빈틈이 목표 버퍼보다 짧아도 그렇다).
+                // 문턱은 쓰는 크기·burst 에서 낸다(TrackBuffer.holdMinFrames).
                 if (regulator.shortFor(CHUNK_FRAMES)) {
                     val qMs = OutputLatency.ms(written - (t.playbackHeadPosition.toLong() and 0xffffffffL), SAMPLE_RATE)
                     if (qMs > holdMinMs) {
@@ -399,7 +399,7 @@ class AudioPlayer(
                     eventLine(nowMs) { "underrun n=$u target_ms=${regulator.targetMs} src=reg track_q_ms=$lastShortTrackMs track_underrun_n=${t.underrunCount}" }
                     underrunJudge.onUnderrun(nowMs)
                 }
-                // 앱 소리 크기(1.0.8): 세기(rms)는 원래 소리로 잰 뒤에 곱한다. 100% 면 아무것도 하지 않는다.
+                // 앱 소리 크기: 세기(rms)는 원래 소리로 잰 뒤에 곱한다. 100% 면 아무것도 하지 않는다.
                 gainRamp.apply(chunk, CHANNELS, AppGain.gainFor(AppGain.current))
                 val w = t.write(chunk, 0, chunk.size, AudioTrack.WRITE_BLOCKING)
                 if (w < 0) { disable("track_write_$w"); break }

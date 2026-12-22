@@ -5,7 +5,7 @@ import okio.BufferedSource
 import java.io.Closeable
 
 /**
- * 연결 단계 한 줄(0.2.2): 기존 한국어 문장은 그대로 두고, 같은 줄에 `name= ms=(이 단계) at_ms=(처음부터)` 를 더한다.
+ * 연결 단계 한 줄: 기존 한국어 문장은 그대로 두고, 같은 줄에 `name= ms=(이 단계) at_ms=(처음부터)` 를 더한다.
  * 문장과 칸 사이는 [SEP] 로 넘기고, 받는 쪽(ViewerActivity)이 칸을 따옴표 밖에 붙인다.
  */
 class StepLog(private val log: (String) -> Unit, private val now: () -> Long) {
@@ -21,7 +21,7 @@ class StepLog(private val log: (String) -> Unit, private val now: () -> Long) {
     }
 }
 
-/** 전송 방식(0.2.0). 로그의 transport= 값. */
+/** 전송 방식. 로그의 transport= 값. */
 enum class Transport(val label: String) {
     UDP("udp"), TCP_RELAY("tcp-relay");
 

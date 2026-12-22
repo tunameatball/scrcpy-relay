@@ -8,7 +8,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 
 /**
- * 첫 화면이 보이는 동안 네트워크 바뀜을 받는다(0.3.2): 기본 망(와이파이↔LTE, VALIDATED)과 VPN 망(올라옴·내려감).
+ * 첫 화면이 보이는 동안 네트워크 바뀜을 받는다: 기본 망(와이파이↔LTE, VALIDATED)과 VPN 망(올라옴·내려감).
  * 받은 것은 [onChange] 로 이유 한 단어만 넘긴다(디바운스는 [NetChangeDebouncer]). 신호 세기만 바뀐 onCapabilitiesChanged 는 거른다.
  */
 class NetworkWatch(private val ctx: Context, private val onChange: (String) -> Unit) {

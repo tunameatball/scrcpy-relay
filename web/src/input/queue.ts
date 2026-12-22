@@ -22,8 +22,8 @@ export const PASTE_GAP_MS = 120;
 export const KEY_AFTER_EDIT_MS = 60;
 /** COMMIT·PASTE 한 번의 최대 코드 포인트(앱과 같음). */
 export const EDIT_MAX_CP = 4000;
-// 붙여넣기는 scrcpy SET_CLIPBOARD paste=1(서버가 KEYCODE_PASTE 를 누름, 앱과 같은 규약). 에뮬레이터에서: 앱 입력칸(EditText, 메시지 작성칸)은
-// KEYCODE_PASTE·Ctrl+V 둘 다 받고 16가지 글이 한 글자도 다르지 않았다. Chrome 웹 textarea 는 둘 다 받지 않았다(Chrome 쪽 한계, 앱 입력칸과 무관).
+// 붙여넣기는 scrcpy SET_CLIPBOARD paste=1(서버가 KEYCODE_PASTE 를 누름, 앱과 같은 규약). 앱 입력칸(EditText, 메시지 작성칸)은
+// KEYCODE_PASTE·Ctrl+V 둘 다 받는다. 기기 안 Chrome 의 웹 textarea 는 둘 다 받지 않는다(Chrome 쪽 한계, 앱 입력칸과 무관).
 
 type Item = { kind: "msg"; msg: Uint8Array } | { kind: "edit"; payload: Uint8Array } | { kind: "text"; text: string; at: number; paste: boolean };
 

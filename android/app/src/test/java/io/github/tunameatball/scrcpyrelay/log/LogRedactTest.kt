@@ -6,7 +6,7 @@ import org.junit.Test
 class LogRedactTest {
     private val keep = setOf("10.0.0.1")
 
-    /** 실기기 로그의 꼴. */
+    /** 예외 메시지에 폰의 LAN 주소가 든 꼴. */
     @Test fun phoneLanAddressInExceptionIsReplacedServerKept() {
         val line = """Connect fail err=ConnectException msg="failed to connect to /10.0.0.1 (port 27200) from /192.168.0.19 (port 41234) after 5000ms""""
         assertEquals("""Connect fail err=ConnectException msg="failed to connect to /10.0.0.1 (port 27200) from /lan (port 41234) after 5000ms"""", LogRedact.redact(line, keep))

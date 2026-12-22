@@ -17,7 +17,7 @@ import android.widget.Switch
 import android.widget.TextView
 
 /**
- * 보기 화면 메뉴 2단계(0.4.0): [설정] 을 누르면 오른쪽에서 나오는 시트. 세로 목록이라 항목이 늘어도 아래로만 는다.
+ * 보기 화면 메뉴 2단계: [설정] 을 누르면 오른쪽에서 나오는 시트. 세로 목록이라 항목이 늘어도 아래로만 는다.
  * 줄마다 이름 + 지금 값을 바로 바꾸는 작은 분할 단추나 스위치. 한 단계 더 들어가는 화면은 없다. [←] 는 1단계 막대로.
  */
 class ViewerSettingsSheet(private val context: Context, private val listener: Listener, private val grouped: Boolean = false) {
@@ -57,7 +57,7 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
         list.addView(head)
 
-        // 보기: 프레임 수·연결 방식·소리를 한 묶음에(줄마다 묶음 제목을 두면 같은 말이 되풀이됐다, 0.4.0 시안).
+        // 보기: 프레임 수·연결 방식·소리를 한 묶음에(줄마다 묶음 제목을 두면 같은 말이 되풀이됐다).
         var g = section(list, R.string.sheet_section_view)
         g.addView(row(R.string.sheet_fps, segmented(listOf(60 to R.string.sheet_fps_60, 30 to R.string.sheet_fps_30), fpsButtons) { listener.setFps(it) }))
         g.addView(divider())
@@ -174,7 +174,7 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
     }
 
     /**
-     * 소리 크기(1.0.8): "소리 크기 ……… 70%" 줄과 그 아래 슬라이더(0~100%, 5% 단위). 끄는 동안 바로 들리고(다시 연결 없음),
+     * 소리 크기: "소리 크기 ……… 70%" 줄과 그 아래 슬라이더(0~100%, 5% 단위). 끄는 동안 바로 들리고(다시 연결 없음),
      * 손을 뗄 때 기억하고 `Audio gain pct= db=` 한 줄. 소리 끄기와 따로 기억한다. 곡선은 [io.github.tunameatball.scrcpyrelay.audio.AppGain].
      */
     private fun volumeRow(): View {

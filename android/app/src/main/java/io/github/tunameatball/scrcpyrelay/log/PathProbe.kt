@@ -31,7 +31,7 @@ object PingParse {
     fun parse(out: String, exit: Int): PingResult {
         val s = summary.find(out) ?: return PingResult(0, 0, null, null, error = errorWord(out, exit))
         val r = rtt.find(out)
-        // 말이 안 되는 시간(에뮬레이터 ICMP 흉내가 엉뚱한 답을 줄 때 10^15ms 가 나왔다)은 버린다.
+        // 말이 안 되는 시간(에뮬레이터의 ICMP 흉내는 엉뚱한 답을 줄 때가 있다)은 버린다.
         fun sane(v: String?) = v?.toDoubleOrNull()?.takeIf { it in 0.0..MAX_SANE_MS }
         val avg = sane(r?.groupValues?.get(2))
         val max = sane(r?.groupValues?.get(3))
@@ -53,9 +53,9 @@ object PingParse {
 }
 
 /**
- * 연결 중 폰 쪽 구간별 핑(0.1.20). 영상 화면이 앞에 있는 동안 5초 남짓마다 세 곳을 동시에 핑해 한 줄:
+ * 연결 중 폰 쪽 구간별 핑. 영상 화면이 앞에 있는 동안 5초 남짓마다 세 곳을 동시에 핑해 한 줄:
  * `Path gw=lan 0% 3.1/9.8 inet=1.1.1.1 4% 12.0/30.1 path_inet=wifi srv=10.0.0.1 8% 15.2/40.3 transport=wifi+vpn`.
- * - gw: 밑단 망이 Wi-Fi·유선일 때의 기본 게이트웨이(셀룰러면 none, 0.1.21). 주소는 남기지 않는다(LogRedact: IP 는 남기지 않는다). 있으면 `lan`, 없으면 `none`,
+ * - gw: 밑단 망이 Wi-Fi·유선일 때의 기본 게이트웨이(셀룰러면 none). 주소는 남기지 않는다(LogRedact: IP 는 남기지 않는다). 있으면 `lan`, 없으면 `none`,
  *   망·게이트웨이가 바뀌면 그 줄에 `gw_changed=true`.
  * - inet: 1.1.1.1. VPN 경로표가 1.1.1.1 을 품지 않으면(나눈 터널) 그대로 밑단 망으로 ICMP(path_inet=wifi|cell).
  *   품으면(전체 터널) 밑단 망에 묶은 UDP DNS 질의로 잰다(path_inet=wifi_udp53). 묶기가 막히면(우회 안 되는 VPN) 재지 않고
@@ -76,7 +76,7 @@ class PathProbe(private val context: Context, private val srvHost: String) {
         // 진단 로그 보내기(LogSync, 기본 끔)를 켠 때만 잰다. 새로 깐 앱은 게이트웨이·1.1.1.1(제3자)·중계기 어디에도 핑을 보내지 않는다.
         if (!LogSync.isEnabled(context)) { AppLog.i("Path", "ping skipped reason=log_upload_off"); return }
         running = true
-        // 닫을 때 stop() 이 ping 프로세스를 없애면 읽던 스레드에 예외가 난다. 어느 스레드에서 나도 앱을 죽이지 않게 받는다(0.1.20 충돌).
+        // 닫을 때 stop() 이 ping 프로세스를 없애면 읽던 스레드에 예외가 난다. 어느 스레드에서 나도 앱을 죽이지 않게 받는다.
         thread = Bg.thread("path-probe") {
             try {
                 while (running) cycle()
@@ -119,8 +119,8 @@ class PathProbe(private val context: Context, private val srvHost: String) {
         val vpnLp = cm.activeNetwork?.let { n ->
             cm.getNetworkCapabilities(n)?.takeIf { it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) }?.let { cm.getLinkProperties(n) }
         }
-        // 게이트웨이는 LAN(Wi-Fi·유선)에만 있다. 셀룰러의 기본 경로 게이트웨이는 핑에 답하지 않아 늘 `gw=lan 100%` 로 남았다(0.1.20 실기기 135줄):
-        // 셀룰러면 재지 않고 gw=none(0.1.21).
+        // 게이트웨이는 LAN(Wi-Fi·유선)에만 있다. 셀룰러의 기본 경로 게이트웨이는 핑에 답하지 않아 늘 `gw=lan 100%`(모두 손실)로 남는다:
+        // 셀룰러면 재지 않고 gw=none.
         val gw: InetAddress? = under?.takeIf { it.kind == "wifi" || it.kind == "eth" }
             ?.lp?.routes?.firstOrNull { it.isDefaultRoute && it.hasGateway() && it.gateway is Inet4Address }?.gateway
         val gwKey = "${under?.kind}|${under?.lp?.interfaceName}|${gw?.hostAddress}"
@@ -128,7 +128,7 @@ class PathProbe(private val context: Context, private val srvHost: String) {
         lastGwKey = gwKey
 
         val inet = InetAddress.getByName(INET)
-        // VPN 경로표가 그 주소를 품으면 ICMP 는 터널로 간다(ping -I 로 묶어도 안드로이드 VPN 규칙을 못 피했다: 에뮬레이터 전체 터널에서 100% 손실).
+        // VPN 경로표가 그 주소를 품으면 ICMP 는 터널로 간다(ping -I 로 묶어도 안드로이드 VPN 규칙을 못 피한다: 전체 터널이면 모두 손실로 보인다).
         val gwViaVpn = gw != null && vpnLp?.routes?.any { it.matches(gw) } == true
         val inetViaVpn = vpnLp?.routes?.any { it.matches(inet) } == true
 
@@ -263,7 +263,7 @@ class PathProbe(private val context: Context, private val srvHost: String) {
         const val INET = "1.1.1.1"
         private const val ID_BASE = 0x5200
         const val COUNT = 25
-        /** 답이 없을 때 ping 이 오래 붙잡지 않게 묶음 전체 마감(초). 에뮬레이터에서 닿지 않는 주소 핑이 38초 넘게 안 끝났다. */
+        /** 답이 없을 때 ping 이 오래 붙잡지 않게 묶음 전체 마감(초). 마감이 없으면 닿지 않는 주소의 핑이 수십 초를 끌 수 있다. */
         const val DEADLINE_S = 6
     }
 }

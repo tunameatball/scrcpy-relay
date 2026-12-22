@@ -26,7 +26,7 @@ import io.github.tunameatball.scrcpyrelay.log.Bg
 import io.github.tunameatball.scrcpyrelay.log.AppLog
 
 /**
- * 내장 VPN 설정 고치기(0.3.0): [칸 편집]·[원문 편집] 두 탭. 저장할 때 같은 검사를 거친다(WgForm).
+ * 내장 VPN 설정 고치기: [칸 편집]·[원문 편집] 두 탭. 저장할 때 같은 검사를 거친다(WgForm).
  * 키는 가려 두고 [보기] 는 한 번 더 묻고 FLAG_SECURE 로 화면을 가린 동안만 보인다. 개인키는 복사하지 않는다.
  * 로그에는 바뀐 칸 이름만(`Tunnel config_edited fields=`), 값은 남기지 않는다.
  */
@@ -183,7 +183,7 @@ class TunnelEditActivity : androidx.activity.ComponentActivity() {
             val b = insets.getInsets(io.github.tunameatball.scrcpyrelay.Adaptive.SAFE or android.view.WindowInsets.Type.ime())
             v.setPadding(b.left, b.top, b.right, b.bottom); insets
         }
-        // 넓은 창: 편집 칸을 읽기 좋은 폭으로 가운데에(0.6.5).
+        // 넓은 창: 편집 칸을 읽기 좋은 폭으로 가운데에.
         io.github.tunameatball.scrcpyrelay.Adaptive.limitWidth(col)
         renderTabs()
         return scroll

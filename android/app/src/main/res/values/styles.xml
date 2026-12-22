@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 앱 전체 글(0.6.6): 테마의 textViewStyle. API 33+ 는 values-v33 의 같은 이름이 한국어 어절 줄바꿈(phrase)을 더한다. -->
+    <!-- 앱 전체 글: 테마의 textViewStyle. API 33+ 는 values-v33 의 같은 이름이 한국어 어절 줄바꿈(phrase)을 더한다. -->
     <style name="RvText" parent="@android:style/Widget.DeviceDefault.TextView" />
 
-    <!-- 설정 화면(0.4.0): 묶음 제목·한 줄·글자 단추. 8dp 간격. -->
+    <!-- 설정 화면: 묶음 제목·한 줄·글자 단추. 8dp 간격. -->
     <style name="SettingsHeader">
         <item name="android:tag">section</item>
         <item name="android:layout_width">match_parent</item>
@@ -29,7 +29,7 @@
         <item name="android:focusable">true</item>
     </style>
 
-    <!-- 켜기·끄기 스위치(0.5.1): 알약 트랙 + 원 엄지, 색은 테마의 rvSwitch* 값. 두 테마가 switchStyle 로 함께 쓴다. -->
+    <!-- 켜기·끄기 스위치: 알약 트랙 + 원 엄지, 색은 테마의 rvSwitch* 값. 두 테마가 switchStyle 로 함께 쓴다. -->
     <style name="RvSwitch" parent="@android:style/Widget.Material.CompoundButton.Switch">
         <item name="android:track">@drawable/rv_switch_track</item>
         <item name="android:thumb">@drawable/rv_switch_thumb</item>
@@ -53,7 +53,7 @@
         <item name="android:textSize">14sp</item>
     </style>
 
-    <!-- 첫 화면 상태 한 덩어리(0.4.0) -->
+    <!-- 첫 화면 상태 한 덩어리 -->
     <style name="HomeStatusRow">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
@@ -79,7 +79,7 @@
         <item name="android:textSize">15sp</item>
     </style>
 
-    <!-- 설정 묶음 안 한 줄 글 단추(0.4.0): 줄 전체가 눌리고 오른쪽에 > -->
+    <!-- 설정 묶음 안 한 줄 글 단추: 줄 전체가 눌리고 오른쪽에 > -->
     <style name="SettingsListItem">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

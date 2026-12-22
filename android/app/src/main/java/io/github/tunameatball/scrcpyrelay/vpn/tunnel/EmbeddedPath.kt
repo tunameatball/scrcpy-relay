@@ -8,17 +8,17 @@ import io.github.tunameatball.scrcpyrelay.log.AppLog
 import io.github.tunameatball.scrcpyrelay.log.VpnWatch
 
 /**
- * 내장 설정이 있을 때 서버에 닿게 하는 길(0.3.0, VPN 을 켜는 유일한 길). [TunnelRoute] 로 정한다:
+ * 내장 설정이 있을 때 서버에 닿게 하는 길(VPN 을 켜는 유일한 길). [TunnelRoute] 로 정한다:
  * 닿으면 그대로(이미 켠 시스템 VPN 이면 external, VPN 없이 닿으면 direct), 다른 VPN 이 켜져 있는데 안 닿으면 바꿀지 묻게,
  * VPN 이 없으면 내장 터널을 켠다(동의가 없으면 묻게). 앱이 켠 것이 분명하니 누가 켰나 판단이 없다.
  */
 object EmbeddedPath {
     private const val WAIT_AFTER_UP_MS = 8_000L
 
-    /** 터널을 켜고 닿기를 보는 중(0.3.2): 중계기 상태 줄이 "VPN 켜는 중…" 을 보인다. */
+    /** 터널을 켜고 닿기를 보는 중: 중계기 상태 줄이 "VPN 켜는 중…" 을 보인다. */
     @Volatile var bringingUp = false; private set
 
-    /** 켠 터널로 닿았다(0.3.2): 첫 화면이 중계기 상태를 다시 본다. 첫 화면이 보일 때만 건다. */
+    /** 켠 터널로 닿았다: 첫 화면이 중계기 상태를 다시 본다. 첫 화면이 보일 때만 건다. */
     @Volatile var onReady: (() -> Unit)? = null
 
     fun ensure(context: Context, host: String, port: Int, req: WgPath.Request): WgPath.Result {
@@ -29,7 +29,7 @@ object EmbeddedPath {
         val raw = if (force) java.net.SocketTimeoutException("debug_force_embedded") else WireGuard.reach(host, port)
         val reachMs = SystemClock.elapsedRealtime() - t0
         val ours = EmbeddedTunnel.isUp
-        // 거절은 VPN 이 켜져 있을 때만 닿음(0.6.1, ReachRule): 꺼져 있으면 지금 망이 답한 것이라 터널을 켠다.
+        // 거절은 VPN 이 켜져 있을 때만 닿음(ReachRule): 꺼져 있으면 지금 망이 답한 것이라 터널을 켠다.
         val vpnUp = raw != null && !force && (ours || VpnWatch.isUp(context))
         val first = io.github.tunameatball.scrcpyrelay.vpn.ReachRule.effective(raw, vpnUp)
         val route = if (ours && first == null) TunnelRoute.Route.DIRECT
@@ -62,7 +62,7 @@ object EmbeddedPath {
     }
 
     /**
-     * VPN 자동 켜기(1.0.2, [io.github.tunameatball.scrcpyrelay.vpn.VpnAuto]): 닿는지 보지 않고 켠다. 켜는 동안 중계기 상태 줄은 "VPN 켜는 중…",
+     * VPN 자동 켜기([io.github.tunameatball.scrcpyrelay.vpn.VpnAuto]): 닿는지 보지 않고 켠다. 켜는 동안 중계기 상태 줄은 "VPN 켜는 중…",
      * 끝나면 첫 화면이 중계기 상태를 다시 본다([onReady]). 허용·다른 VPN 은 부르는 쪽이 먼저 걸렀다.
      */
     fun autoUp(context: Context, why: String): Boolean {
@@ -83,7 +83,7 @@ object EmbeddedPath {
             java.io.File(c.getExternalFilesDir(null), "debug_force_embedded").exists()
 
     /**
-     * 막 켠 터널로 닿는지 짧게 자주 본다(0.3.2, [io.github.tunameatball.scrcpyrelay.vpn.ReachProbe]). 소켓은 VPN 망([VpnWatch.vpnNetwork])에서 만든다:
+     * 막 켠 터널로 닿는지 짧게 자주 본다([io.github.tunameatball.scrcpyrelay.vpn.ReachProbe]). 소켓은 VPN 망([VpnWatch.vpnNetwork])에서 만든다:
      * 터널이 막 올라온 순간 만든 소켓이 아직 기존 망으로 나가는 것을 막으려고. 망을 아직 모르면 기본 소켓.
      * 시도마다 `Tunnel reach_try n= ms= result= net=vpn|default`.
      */

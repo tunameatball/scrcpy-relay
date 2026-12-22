@@ -248,12 +248,12 @@ class AudioRegulatorTest {
 
     @Test fun header() {
         assertNull(AudioHeader.disabledReason(0x00616163))
-        assertNull(AudioHeader.disabledReason(0x00726177)) // raw(0.5.1)
+        assertNull(AudioHeader.disabledReason(0x00726177)) // raw
         assertEquals("raw", AudioHeader.name(0x00726177))
         assertEquals("aac", AudioHeader.name(0x00616163))
         assertEquals("server_disabled", AudioHeader.disabledReason(0))
         assertEquals("server_error", AudioHeader.disabledReason(1))
-        assertNull(AudioHeader.disabledReason(0x666c6163)) // flac(0.6.0, 중계기 인코드)
+        assertNull(AudioHeader.disabledReason(0x666c6163)) // flac(중계기 인코드)
         assertNull(AudioHeader.disabledReason(0x6f707573)) // opus
         assertEquals("flac", AudioHeader.name(0x666c6163))
         assertEquals("opus", AudioHeader.name(0x6f707573))

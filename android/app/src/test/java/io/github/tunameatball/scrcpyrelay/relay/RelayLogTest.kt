@@ -11,7 +11,7 @@ import java.net.ServerSocket
 import java.nio.ByteBuffer
 import kotlin.concurrent.thread
 
-/** 로그 올리기 틀(0.6.0, protocol/PROTOCOL.md "로그 올리기")을 가짜 중계기로 본다: 바이트 꼴, 조각, 이어 붙이기 불일치. */
+/** 로그 올리기 틀(protocol/PROTOCOL.md "로그 올리기")을 가짜 중계기로 본다: 바이트 꼴, 조각, 이어 붙이기 불일치. */
 class RelayLogTest {
     private class Fake {
         val server = ServerSocket(0)

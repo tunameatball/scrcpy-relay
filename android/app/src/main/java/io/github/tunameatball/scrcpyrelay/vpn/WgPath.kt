@@ -1,12 +1,12 @@
 package io.github.tunameatball.scrcpyrelay.vpn
 
 /**
- * 서버에 닿는지 보기와 그 결과 꼴(0.1.24). VPN 을 켜는 길은 내장 터널([io.github.tunameatball.scrcpyrelay.vpn.tunnel.EmbeddedPath])
+ * 서버에 닿는지 보기와 그 결과 꼴. VPN 을 켜는 길은 내장 터널([io.github.tunameatball.scrcpyrelay.vpn.tunnel.EmbeddedPath])
  * 하나이고, 여기 [ensure] 는 VPN 자동 켜기가 꺼져 있을 때([VpnPath]) 켜지 않고 닿는지만 본다. 화면 일(동의 묻기, 안내)은
  * 부르는 쪽이 [Result] 를 보고 한다. 안드로이드와 떨어져 있어 [Port] 를 가짜로 바꿔 단위 시험으로 순서를 본다.
  *
  * 보기용([Purpose.VIEW])이고 닿았으면 끝에 길 데우기([Warmup])를 한다: VPN 이 막 올라온 길은 RTT 가 1초를 넘는데도
- * TCP connect 가 되어 "닿음" 으로 보였다(0.1.23 실기기 LTE: 켠 직후 핑 평균 1.4초, 영상 2.3초 멈춤).
+ * TCP connect 가 되어 "닿음" 으로 보이고, 바로 영상을 받으면 처음에 멈춘다.
  */
 object WgPath {
     /** [VIEW] 보기(연결·다시 연결): Connect 줄을 남기고 닿으면 길을 데운다. [PROBE] 그 밖의 확인: 줄·데우기 없음. */
@@ -14,7 +14,7 @@ object WgPath {
 
     enum class Outcome {
         REACHABLE, UNREACHABLE,
-        /** 내장 터널(0.3.0): VPN 연결 동의(VpnService.prepare)가 필요하다. 화면이 묻는다. */
+        /** 내장 터널: VPN 연결 동의(VpnService.prepare)가 필요하다. 화면이 묻는다. */
         CONSENT_NEEDED,
         /** 내장 터널: 다른 VPN 이 켜져 있는데 서버에 안 닿는다. 바꿀지 화면이 묻는다(안드로이드는 VPN 하나만). */
         SWITCH_NEEDED,
@@ -30,7 +30,7 @@ object WgPath {
         val who: String,
         val purpose: Purpose,
         val cancelled: () -> Boolean = { false },
-        /** 내장 터널: 사용자가 다른 VPN 을 바꾸기로 했다(0.3.0). */
+        /** 내장 터널: 사용자가 다른 VPN 을 바꾸기로 했다. */
         val allowSwitch: Boolean = false,
         val onStage: (Stage) -> Unit = {},
     )
@@ -90,7 +90,7 @@ object WgPath {
 }
 
 /**
- * 길 데우기(0.1.24). VPN 이 최근 [RECENT_MS] 안에 올라왔으면 같은 TCP connect 를 [INTERVAL_MS] 간격으로 해서 걸린 시간을 잰다.
+ * 길 데우기. VPN 이 최근 [RECENT_MS] 안에 올라왔으면 같은 TCP connect 를 [INTERVAL_MS] 간격으로 해서 걸린 시간을 잰다.
  * [FAST_MS] 이하가 [NEED_FAST] 번 잇따르면 통과, [MAX_MS] 가 지나면 그냥 통과한다(연결을 막지 않는다).
  */
 object Warmup {
@@ -138,7 +138,7 @@ object Warmup {
 }
 
 /**
- * 연결 거절(ECONNREFUSED)을 "길은 닿음" 으로 볼지(0.6.1). 거절은 누군가 답했다는 뜻이지만 그게 우리 서버인지는 VPN 이 켜져 있을 때만
+ * 연결 거절(ECONNREFUSED)을 "길은 닿음" 으로 볼지. 거절은 누군가 답했다는 뜻이지만 그게 우리 서버인지는 VPN 이 켜져 있을 때만
  * 믿는다. VPN 이 켜져 있으면 중계기만 내려간 것이라 닿음으로(다시 연결이 VPN 을 켜려고 기다리지 않게),
  * 꺼져 있으면 지금 망(일부 회사·공용 Wi-Fi 의 사설 주소·방화벽 등)이 답한 것이라 안 닿음으로 보고 터널을 켠다.
  */

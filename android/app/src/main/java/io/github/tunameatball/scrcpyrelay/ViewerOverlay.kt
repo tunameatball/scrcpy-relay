@@ -29,17 +29,17 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
         fun back()
         fun home()
         fun recents()
-        /** 키보드 입력칸 열기(1.0.0). */
+        /** 키보드 입력칸 열기. */
         fun keyboard()
         fun toggleInfo()
         fun disconnect()
         /** 영상 fps 설정(60 = 부드럽게, 30 = 안정적으로). */
         fun setFps(fps: Int)
-        /** 연결 방식(TCP/UDP, 0.2.0). 값은 TransportChoiceView 가 prefs 에 이미 썼다. */
+        /** 연결 방식(TCP/UDP). 값은 TransportChoiceView 가 prefs 에 이미 썼다. */
         fun setTransport(choice: String)
         /** "로그 보내기"(진단 로그 보내기가 켜져 있을 때만): 표시를 남기고 로그를 바로 올린다. */
         fun markNow()
-        /** 소리 켜기·끄기(0.1.22). 바꾸면 다시 연결한다. */
+        /** 소리 켜기·끄기. 바꾸면 다시 연결한다. */
         fun setAudio(on: Boolean)
     }
 
@@ -164,7 +164,7 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
         }
         addView(uploadWait, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
 
-        // 메뉴(0.4.0): 1단계 빠른 막대(화면 조작) → [설정] 이면 2단계 오른쪽 시트(보기 설정).
+        // 메뉴: 1단계 빠른 막대(화면 조작) → [설정] 이면 2단계 오른쪽 시트(보기 설정).
         bar = ViewerQuickBar(context, tonal = true, listener = object : ViewerQuickBar.Listener {
             override fun back() { if (!guarded("back")) actions.back() }
             override fun home() { if (!guarded("home")) actions.home() }
@@ -220,7 +220,7 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
         statusPill.visibility = VISIBLE
     }
 
-    /** [top] 이면 화면 위쪽에(키보드가 아래를 덮을 때, 1.0.0). */
+    /** [top] 이면 화면 위쪽에(키보드가 아래를 덮을 때). */
     fun showHint(text: String, top: Boolean = false) {
         hint.layoutParams = (hint.layoutParams as LayoutParams).apply {
             gravity = (if (top) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
@@ -253,10 +253,10 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
 
     // ── 메뉴 ──────────────────────────────────────────────
 
-    /** 메뉴가 열린 때(uptimeMillis). 연 손짓의 손가락이 바로 단추를 누르지 않게 [OPEN_GUARD_MS] 동안 단추를 막는다(0.1.18). */
+    /** 메뉴가 열린 때(uptimeMillis). 연 손짓의 손가락이 바로 단추를 누르지 않게 [OPEN_GUARD_MS] 동안 단추를 막는다. */
     private var menuShownAt = 0L
 
-    /** 열린 지 [OPEN_GUARD_MS] 안의 누름이면 남기고 true(무시). 세 손가락 둘째 탭의 손가락이 단추를 누르지 않게(0.1.18). */
+    /** 열린 지 [OPEN_GUARD_MS] 안의 누름이면 남기고 true(무시). 세 손가락 둘째 탭의 손가락이 단추를 누르지 않게. */
     private fun guarded(button: String): Boolean {
         val since = android.os.SystemClock.uptimeMillis() - menuShownAt
         if (since >= OPEN_GUARD_MS) return false

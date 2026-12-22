@@ -88,5 +88,5 @@
    "hex": "0900000003"
   }
  ],
- "_note_compose": "③ COMPOSE·FINISH 와 ② 고침 HIDE(입력기 0.3.0~). edits 와 따로 둔다: edits 를 읽는 쪽이 모르는 op 로 깨지지 않게."
+ "_note_compose": "③ COMPOSE·FINISH 와 ② 고침 HIDE. edits 와 따로 둔다: edits 를 읽는 쪽이 모르는 op 로 깨지지 않게."
 }
