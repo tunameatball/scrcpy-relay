@@ -266,7 +266,7 @@ func TestAttachUDPAndTCPTogether(t *testing.T) {
 			break
 		}
 	}
-	if h := health(t, srv); !strings.HasSuffix(h, "viewers=2 shared=up ime_link=down") {
+	if h := health(t, srv); !strings.HasSuffix(h, "viewers=2 shared=up ime_link=down ime_ver=0") {
 		t.Fatalf("health %q", h)
 	}
 	// 시청자가 끊어도 세션은 서버를 끝내지 않는다. 둘 다 나가면 SharedIdle 뒤 Hub 가 끝낸다.

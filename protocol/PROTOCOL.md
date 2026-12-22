@@ -41,7 +41,7 @@ The first message of a TCP connection and every message of the control connectio
 | 0x03 | ERR | relay→app | reason (UTF-8). The connection is closed after it |
 | 0x04 | ATTACH | app→relay (new connection) | session u32 · token u32 · stream u8(0 video, 1 audio) |
 | 0x05 | HEALTH | anyone→relay | none. The reply is HEALTH_OK |
-| 0x06 | HEALTH_OK | relay→ | `proto=1 adb=ok\|unreachable sessions=N adb_streams=N goroutines=N viewers=N shared=up\|down\|starting ime_link=up\|down` (the relay status line on the app's first screen looks at proto and adb) |
+| 0x06 | HEALTH_OK | relay→ | `proto=1 adb=ok\|unreachable sessions=N adb_streams=N goroutines=N viewers=N shared=up\|down\|starting ime_link=up\|down ime_ver=N` (the relay status line on the app's first screen looks at proto and adb) |
 | 0x07 · 0x08 | W_HELLO · W_OK | web | JSON greeting and reply of the web control path (see "Web" below) |
 | 0x10 | CTRL | both | bytes of the scrcpy control socket as is (app→device: control messages, device→app: device messages) |
 | 0x11 | PING | app→relay | t u64 (app time in ms). Every second. If nothing arrives for 15 seconds (`IDLE_S`), the relay closes the session |
@@ -213,7 +213,10 @@ Relay implementation details (relay/internal/logup):
 - Audio fields at the end of STATS: `aud_codec=raw|flac|opus|off aud_enc_us_avg=N aud_enc_us_max=N aud_enc_kbps=N`. The format this viewer receives (off when audio is off),
   the average and maximum time spent encoding per raw block (21.33ms) since the last STATS (µs; viewers sharing one encoder see the same value; 0 for raw),
   and the kbps of the received audio data (excluding scrcpy header and UDP header) (around 1536 for raw).
+- Remote input method fields at the end of STATS: `ime_link=up|down ime_ver=N ime_edit_n=N ime_edit_drop_n=N`. The input method path, the versionCode of the attached (last seen) input method (0 if unknown),
+  and the number of IME_EDITs this session sent and the number that were not passed on (cumulative, the same as the fields of the same name in the session end line).
 - The relay's 1-minute `stats` log line gains `viewers=N shared=up|down gop_overflow_n=N`.
+  Remote input method fields at the very end of the line: ` ime_link=up|down ime_ver=N ime_up_n=N ime_down_n=N ime_reject_n=N ime_edits_n=N` (the last four count since the previous line: attached, detached, rejected by the nonce handshake, edits passed on).
   While audio encoders are running, ` enc_<flac|opus>_cpu_pct=N.NN enc_<flac|opus>_viewers=N` is appended per format (time spent encoding / the last 1 minute, in % of one core. If there is none, the field is absent too).
 - Shared server log lines: `shared start scid=… fps=… audio_codec=… ms=…`, `shared restart why=capture_reset|settings|exit`, `shared stop why=idle idle_s=60`.
 - Session lines (every session is attach): start `session start id=… prefix=… scid=00000000 mode=udp|tcp audio=… from=… attach=1 fps=60 max_size=0 audio_want=raw|flac|opus apply=true|false`,
@@ -333,17 +336,29 @@ into the current input field. Feature steps (referred to below by number): ⓪ s
 - **Web (PC)**: when IME_INFO is up, text that used to go through the clipboard (non-ASCII text, OS IME committed text) goes as COMMIT (gathered for 30ms, 4000 code points at a time), and paste as PASTE.
   Letter keys, digits, punctuation, Enter, delete and arrow keys stay as keycodes and INJECT_TEXT in ① (focus is unknown, so app shortcuts are preserved; in ② they go to the input method only when focus=1).
   Keycodes right after COMMIT or PASTE are sent 60ms later (so that they do not overtake on a different path; a temporary measure during ①). Web logs `Ime remote up|down`, `Input text via=commit|paste chars= edits=`.
-- **Relay ↔ input method** (internal): frame `type u8 · len u32 · payload`. Input method→ HELLO (0x01 `v=1 app=…`) · STATE (0x02, one line `why= sid= focus= show= kind= action= input_type=`,
+- **Relay ↔ input method** (internal): frame `type u8 · len u32 · payload`. Input method→ HELLO (0x01 `v=2 app=… vc=<versionCode>`; up to 0.2.0 `v=1 app=…`) · STATE (0x02, one line `why= sid= focus= show= kind= action= input_type=`,
   no text or hints; cumulative counters at the end `edits_n= drop_no_ic_n= commit_fail_n= stale_n= bad_n= ver=<versionCode>`, `create_at=<ms>` if why=connect,
   and `why=edit_drop` once per 5 seconds on drops or failures) · PONG (0x12); relay→ EDIT (0x10, the IME_EDIT payload as is) · PING (0x11, every 5 seconds, disconnects if there is no reply for 15 seconds). The relay stays connected even when there are no viewers, and when disconnected
   it reconnects with a delay growing from 0.5 seconds → 10 seconds (if the input method is absent, `ime_link absent err=…` only when the reason changes). The input method disconnects if the peer uid is not 0 or 2000 (`peer_reject`).
+- **Nonce handshake** (0.2.1~): any app in the device can open the abstract socket name `rv-ime` first, so the relay checks that it is talking to our input method. After HELLO:
+  1. The relay sends a new nonce (32 random bytes) with one shell command: `am broadcast -n io.github.tunameatball.scrcpyrelay.ime/.NonceReceiver --es n <64 hex digits> >/dev/null 2>&1; settings get secure default_input_method`.
+     The receiver is guarded in the manifest with `android:permission="android.permission.INJECT_EVENTS"` (a platform signature permission that only shell and root hold), and the component is explicit, so other apps can neither send nor see the value.
+     (The adb shell of Redroid is uid 2000 and cannot hold a signature permission of this app, hence a platform one.) If the output, the selected input method, is not `io.github.tunameatball.scrcpyrelay.ime/.RemoteIme`, the relay rejects the link.
+  2. Relay → AUTH (0x13, a 16-byte challenge). Input method → AUTH_MAC (0x03): the 32 bytes of `HMAC-SHA256(key=nonce, "rv-ime-auth-v1" ‖ challenge)`.
+     The answer is empty if there is no nonce or it is older than 30 seconds (the relay sends the challenge right after the shell command, which it gives 5 seconds; the rest is margin for a slow device). A nonce is erased after one use. Example values: `auth` in [ime_vectors.json](ime_vectors.json) (shared by the input method and relay tests).
+  3. The relay marks the link up only when the right answer arrives within 3 seconds, the same limit as opening the socket (a STATE that arrives meanwhile becomes the first state after up). Otherwise it disconnects and goes back to the reconnect loop (0.5 → 10 seconds).
+     Log `ime_link reject why=<reason> hello="…" reject_n=N next_s=…` (one line only when the reason changes; for an input method without the handshake, `hint="old input method: …"` after hello says to update it). Reasons: `no_mac` (no answer or an empty one: an input method up to 0.2.0, or the nonce did not arrive),
+     `mac_bad` (wrong answer: another app holds the name), `not_default` (another input method is selected), `nonce_fail` (the shell command failed), `write_fail`, `rand_fail`. The nonce and the answer are never logged.
+     Input method log `nonce_set|nonce_bad`, `auth answer|no_nonce`.
+  - **Mixed versions**: a new input method works with an old relay (no AUTH arrives, and it accepts edits without it). An old input method (up to 0.2.0) with a new relay is rejected with `no_mac`: clients get `ime=down` and
+    use the previous path (INJECT_TEXT, SET_CLIPBOARD, keycodes) until the input method is updated. So install the new input method first, then update the relay. Clients need no change: IME_INFO and IME_EDIT stay the same.
 - **Input method view**: one thin strip at the bottom (24dp, "typing with the phone keyboard"). An input method with height 0 is treated by the system as an invisible keyboard, and the Unity input window closes.
   Touches outside the strip go to the app. `onEvaluateInputViewShown` = always true (even with a hardware keyboard), no fullscreen mode.
 - **Merged with the on-screen keyboard button**: off = turn off LatinIME and, if RemoteIme is installed, enable and select it (`ime disable LatinIME; ime enable RemoteIme && ime set RemoteIme`),
   on = select LatinIME (meanwhile the remote input method path is down → the previous path). Last field of IME_STATE `remote=selected|available|absent|unknown`. The check command is
   `ime list -a -s; echo ---; ime list -s; echo ---; settings get secure default_input_method`.
 - **Security**: the input method has 0 permissions (no INTERNET), an abstract socket only, uid 0 and 2000 only. Text is never logged anywhere, not in the relay, the input method or the app (only op, character count and kind;
-  for password fields not even the character count). At the end of the relay's HEALTH_OK, `ime_link=up|down`. Relay logs `ime_link up hello=…`, `ime_link state …`, `ime_link down why= secs= edits=`.
+  for password fields not even the character count). At the end of the relay's HEALTH_OK, `ime_link=up|down ime_ver=<versionCode, 0 if unknown>`. Relay logs `ime_link up hello=…`, `ime_link state …`, `ime_link down why= secs= edits=`.
   `ime_link state <the received STATE as is (k=v, alphanumerics only)>` is always logged when a focus field changes, always when why=connect and `create_at` differs from the previous one (the input method process restarted),
   and otherwise, when why=edit_drop or why=connect, or when a problem counter field (`drop_no_ic_n commit_fail_n stale_n bad_n`, excluding edits_n, the normal input count) changed since the last line, up to one line per 5 seconds per link. IME_INFO stays limited to the focus fields.
 
@@ -412,7 +427,7 @@ server). Constants are `tcp` (W_*, EVENT), `attach_stream` and `web_channel` in 
 
 Both paths accept only the Origins listed in `WEB_ORIGINS` (e.g. `https://relay.example.com`; plus `WEB_DEV_ORIGINS` for development) (otherwise HTTP 403, blocking cross-site WebSocket). Source addresses are filtered with `ALLOW_CIDR` (behind a reverse proxy this is the proxy's address; `X-Forwarded-For` is not trusted).
 The HTTP entry is the relay's `HTTP_LISTEN` (default `0.0.0.0:27280`, called only by the reverse proxy), and the same place also serves the static files (go:embed) and `GET /api/health`
-(JSON with the same values as HEALTH_OK except `ime_link`: `proto adb sessions adb_streams goroutines viewers shared`). Every response carries security headers such as CSP, COOP, COEP and CORP.
+(JSON with the same values as HEALTH_OK except `ime_link` and `ime_ver`: `proto adb sessions adb_streams goroutines viewers shared`). Every response carries security headers such as CSP, COOP, COEP and CORP.
 Web prefixes are counted separately from app prefixes: a web tab does not close a phone app session with the same number (replacement only among web tabs with the same prefix).
 
 ### Control path (`/ws`) frames

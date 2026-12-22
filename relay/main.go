@@ -176,6 +176,7 @@ func main() {
 		t := time.NewTicker(time.Minute)
 		proc := obs.NewProc()
 		var lastUnk, lastBad, lastCtrl int64
+		var lastIme relay.ImeCounts
 		for range t.C {
 			n, st := srv.Counts()
 			vn, shared := srv.HubStatus()
@@ -185,9 +186,11 @@ func main() {
 			_, gov := srv.HubGop()
 			src, el := srv.HubSrc()
 			unk, bad, cd := srv.InCounts()
+			imeLine, imeNow := srv.ImeStats(lastIme) // 원격 입력기: 길·판·지난 1분 up·down·거절·편집 수
+			lastIme = imeNow
 			// 소리 부호기가 돌면 꼴마다 enc_<codec>_cpu_pct·enc_<codec>_viewers 를 더한다. 그 뒤에 원천 영상·입구 셈(지난 1분).
-			log.Printf("stats sessions=%d adb_streams=%d goroutines=%d viewers=%d shared=%s gop_overflow_n=%d%s %s udp_in_unknown_n=%d udp_in_bad_n=%d ctrl_drop_n=%d",
-				n, st, numGoroutine(), vn, shared, gov, hub.FormatEncStats(srv.HubEncoders()), src.Format(el), unk-lastUnk, bad-lastBad, cd-lastCtrl)
+			log.Printf("stats sessions=%d adb_streams=%d goroutines=%d viewers=%d shared=%s gop_overflow_n=%d%s %s udp_in_unknown_n=%d udp_in_bad_n=%d ctrl_drop_n=%d %s",
+				n, st, numGoroutine(), vn, shared, gov, hub.FormatEncStats(srv.HubEncoders()), src.Format(el), unk-lastUnk, bad-lastBad, cd-lastCtrl, imeLine)
 			lastUnk, lastBad, lastCtrl = unk, bad, cd
 			// 프로세스 메모리·GC·fd. runtime/metrics 라 세계를 멈추지 않는다.
 			log.Print(proc.Line())

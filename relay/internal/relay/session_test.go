@@ -271,14 +271,14 @@ func TestHealthHasViewers(t *testing.T) {
 	f := fakeadb.NewRedroid(t)
 	srv := startRelay(t, f.Addr(), Config{})
 	p := health(t, srv)
-	if !strings.HasSuffix(p, " viewers=0 shared=down ime_link=down") {
+	if !strings.HasSuffix(p, " viewers=0 shared=down ime_link=down ime_ver=0") {
 		t.Fatalf("%q", p)
 	}
 	v := hub.NewViewer("a", 1, false, proto.AudioCodecRaw, make(chan struct{}), func(string) {})
 	if _, err := srv.hub.Join(v, proto.ServerParams{MaxFps: 60, MaxSize: 0}, false, 10*time.Second); err != nil {
 		t.Fatalf("join a: %v", err)
 	}
-	if p := health(t, srv); !strings.HasSuffix(p, " viewers=1 shared=up ime_link=down") {
+	if p := health(t, srv); !strings.HasSuffix(p, " viewers=1 shared=up ime_link=down ime_ver=0") {
 		t.Fatalf("%q", p)
 	}
 }

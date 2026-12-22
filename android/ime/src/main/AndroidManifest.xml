@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Redroid 전용 입력기. uses-permission 은 하나도 없다: 밖으로 보낼 길(INTERNET 등)이 없다는 것이 보안 장치다.
-     중계기와는 abstract unix 소켓(rv-ime)으로만 말하고, 상대 uid 가 root·shell 이 아니면 끊는다. -->
+     중계기와는 abstract unix 소켓(rv-ime)으로만 말하고, 상대 uid 가 root·shell 이 아니면 끊는다.
+     NonceReceiver: 중계기가 연결마다 보내는 nonce 를 받는다. INJECT_EVENTS(플랫폼 서명 권한, shell·root 만 가짐)를 가진 쪽만 보낼 수 있다.
+     Redroid adb shell 은 uid 2000 이라 이 앱만의 서명 권한으로는 막지 못해(shell 이 갖지 못한다) 이 권한을 쓴다. 이 권한이 있으면 이미 입력을 넣을 수 있다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:allowBackup="false"
@@ -18,5 +20,9 @@
                 android:name="android.view.im"
                 android:resource="@xml/method" />
         </service>
+        <receiver
+            android:name=".NonceReceiver"
+            android:exported="true"
+            android:permission="android.permission.INJECT_EVENTS" />
     </application>
 </manifest>

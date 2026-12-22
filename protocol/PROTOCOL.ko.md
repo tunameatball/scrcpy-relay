@@ -41,7 +41,7 @@ TCP 연결의 첫 메시지와 조작 연결의 모든 메시지는 틀에 담�
 | 0x03 | ERR | 중계기→앱 | 까닭(UTF-8). 그 뒤 연결을 닫는다 |
 | 0x04 | ATTACH | 앱→중계기(새 연결) | session u32 · token u32 · stream u8(0 영상, 1 소리) |
 | 0x05 | HEALTH | 아무나→중계기 | 없음. 답은 HEALTH_OK |
-| 0x06 | HEALTH_OK | 중계기→ | `proto=1 adb=ok\|unreachable sessions=N adb_streams=N goroutines=N viewers=N shared=up\|down\|starting ime_link=up\|down` (앱 첫 화면의 중계기 상태 줄이 proto·adb 를 본다) |
+| 0x06 | HEALTH_OK | 중계기→ | `proto=1 adb=ok\|unreachable sessions=N adb_streams=N goroutines=N viewers=N shared=up\|down\|starting ime_link=up\|down ime_ver=N` (앱 첫 화면의 중계기 상태 줄이 proto·adb 를 본다) |
 | 0x07 · 0x08 | W_HELLO · W_OK | 웹 | 웹 조작 길의 JSON 인사와 답(아래 "웹") |
 | 0x10 | CTRL | 양쪽 | scrcpy 조작 소켓 바이트 그대로(앱→기기: 조작 메시지, 기기→앱: 기기 메시지) |
 | 0x11 | PING | 앱→중계기 | t u64(앱 시각 ms). 1초마다. 15초(`IDLE_S`) 동안 아무것도 안 오면 중계기가 세션을 닫는다 |
@@ -213,7 +213,10 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
 - STATS 끝에 소리 칸: `aud_codec=raw|flac|opus|off aud_enc_us_avg=N aud_enc_us_max=N aud_enc_kbps=N`. 이 시청자가 받는 꼴(소리를 끄면 off),
   지난 STATS 뒤로 raw 블록(21.33ms)마다 부호화에 걸린 시간의 평균·최대(µs, 부호기 하나를 나눠 쓰는 시청자는 같은 값, raw 는 0),
   받은 소리 데이터(scrcpy 머리·UDP 머리 제외)의 kbps(raw 는 1536 안팎).
+- STATS 끝에 원격 입력기 칸: `ime_link=up|down ime_ver=N ime_edit_n=N ime_edit_drop_n=N`. 입력기 길, 붙은(마지막으로 본) 입력기 versionCode(모르면 0),
+  이 세션이 보낸 IME_EDIT 수와 넘기지 못한 수(누적, 세션 끝 줄의 같은 이름 칸과 같다).
 - 중계기의 1분 `stats` 로그 줄에 `viewers=N shared=up|down gop_overflow_n=N` 을 더한다.
+  줄 맨 끝에 원격 입력기 칸: ` ime_link=up|down ime_ver=N ime_up_n=N ime_down_n=N ime_reject_n=N ime_edits_n=N`(뒤 넷은 지난 줄 뒤로 센 수: 붙음·끊김·nonce 확인 거절·넘긴 편집).
   소리 부호기가 돌면 꼴마다 ` enc_<flac|opus>_cpu_pct=N.NN enc_<flac|opus>_viewers=N` 을 더 붙인다(부호화에 쓴 시간 / 지난 1분, 코어 하나 기준 %. 없으면 칸도 없다).
 - 공유 서버 로그 줄: `shared start scid=… fps=… audio_codec=… ms=…`, `shared restart why=capture_reset|settings|exit`, `shared stop why=idle idle_s=60`.
 - 세션 줄(세션은 모두 attach): 시작 `session start id=… prefix=… scid=00000000 mode=udp|tcp audio=… from=… attach=1 fps=60 max_size=0 audio_want=raw|flac|opus apply=true|false`,
@@ -333,17 +336,29 @@ AOSP 키보드가 앱 입력칸에서 함께 떠 화면을 가리기 때문이�
 - **웹(PC)**: IME_INFO up 이면 클립보드로 가던 글(ASCII 아닌 글·OS IME 확정 글)은 COMMIT(30ms 모음, 4000 코드 포인트씩), 붙여넣기는 PASTE.
   글자 키·숫자·문장부호·Enter·지우기·방향키는 ① 에서는 그대로 키코드·INJECT_TEXT(포커스를 몰라 앱 단축키를 지킨다, ② 에서 focus=1 일 때만 입력기로).
   COMMIT·PASTE 바로 뒤 키코드는 60ms 뒤(길이 달라 앞지르지 않게, ① 동안의 임시책). 웹 로그 `Ime remote up|down`, `Input text via=commit|paste chars= edits=`.
-- **중계기 ↔ 입력기**(내부): 틀 `type u8 · len u32 · payload`. 입력기→ HELLO(0x01 `v=1 app=…`)·STATE(0x02 한 줄 `why= sid= focus= show= kind= action= input_type=`,
+- **중계기 ↔ 입력기**(내부): 틀 `type u8 · len u32 · payload`. 입력기→ HELLO(0x01 `v=2 app=… vc=<versionCode>`, 0.2.0 까지는 `v=1 app=…`)·STATE(0x02 한 줄 `why= sid= focus= show= kind= action= input_type=`,
   글·힌트 없음, 끝에 누계 `edits_n= drop_no_ic_n= commit_fail_n= stale_n= bad_n= ver=<versionCode>`, why=connect 면 `create_at=<ms>`,
   버림·실패 때 5초에 한 번 `why=edit_drop`)·PONG(0x12), 중계기→ EDIT(0x10, IME_EDIT payload 그대로)·PING(0x11, 5초, 15초 답 없으면 끊음). 중계기는 시청자가 없어도 붙어 있고, 끊기면
   0.5초 → 10초로 늘려 가며 다시 붙는다(입력기가 없으면 까닭이 바뀔 때만 `ime_link absent err=…`). 입력기는 상대 uid 가 0·2000 이 아니면 끊는다(`peer_reject`).
+- **nonce 핸드셰이크**(0.2.1~): abstract 소켓 이름 `rv-ime` 는 기기 안의 아무 앱이나 먼저 열 수 있어, 중계기는 붙은 것이 우리 입력기인지 확인한다. HELLO 를 받은 뒤:
+  1. 중계기가 새 nonce(32바이트 난수)를 셸 한 번으로 보낸다: `am broadcast -n io.github.tunameatball.scrcpyrelay.ime/.NonceReceiver --es n <16진 64자> >/dev/null 2>&1; settings get secure default_input_method`.
+     받는 쪽은 manifest 에서 `android:permission="android.permission.INJECT_EVENTS"`(플랫폼 서명 권한, shell·root 만 가짐)로 막고, 컴포넌트를 콕 집어 보내므로 다른 앱은 이 값을 보낼 수도 볼 수도 없다.
+     (Redroid adb shell 은 uid 2000 이라 이 앱만의 서명 권한을 갖지 못해 플랫폼 권한을 쓴다.) 출력(고른 입력기)이 `io.github.tunameatball.scrcpyrelay.ime/.RemoteIme` 가 아니면 거절한다.
+  2. 중계기 → AUTH(0x13, 도전값 16바이트). 입력기 → AUTH_MAC(0x03): `HMAC-SHA256(key=nonce, "rv-ime-auth-v1" ‖ 도전값)` 32바이트.
+     nonce 가 없거나 30초가 지났으면 빈 답(중계기는 셸 명령이 끝나면 바로 도전값을 보내고, 그 셸에 5초를 준다. 나머지는 느린 기기의 여유다). nonce 는 한 번 쓰면 지운다. 예시 값은 [ime_vectors.json](ime_vectors.json) 의 `auth`(입력기와 중계기 시험이 함께 본다).
+  3. 중계기는 3초(소켓을 여는 상한과 같다) 안에 맞는 답이 와야 up 으로 둔다(그 사이 온 STATE 는 up 뒤 첫 상태로 쓴다). 아니면 끊고 다시 붙기 고리로 간다(0.5 → 10초).
+     로그 `ime_link reject why=<까닭> hello="…" reject_n=N next_s=…`(까닭이 바뀔 때만 한 줄. 핸드셰이크를 모르는 입력기면 hello 뒤에 올리라는 `hint="old input method: …"` 가 붙는다). 까닭: `no_mac`(답이 없거나 빈 답: 0.2.0 까지의 입력기, 또는 nonce 를 못 받음),
+     `mac_bad`(틀린 답: 다른 앱이 이름을 차지함), `not_default`(고른 입력기가 다름), `nonce_fail`(셸 실패), `write_fail`, `rand_fail`. nonce 와 답은 로그에 남기지 않는다.
+     입력기 로그 `nonce_set|nonce_bad`, `auth answer|no_nonce`.
+  - **판이 섞일 때**: 새 입력기는 옛 중계기와도 된다(AUTH 가 오지 않고, 없어도 편집을 받는다). 옛 입력기(0.2.0 까지)는 새 중계기가 `no_mac` 으로 거절한다: 클라이언트는 `ime=down` 을 받고
+    입력기를 올릴 때까지 예전 길(INJECT_TEXT, SET_CLIPBOARD, 키코드)을 쓴다. 그래서 새 입력기를 먼저 깔고 중계기를 올린다. 클라이언트는 바꿀 것이 없다(IME_INFO·IME_EDIT 는 그대로).
 - **입력기 화면**: 아래 얇은 띠 하나(24dp, "폰 키보드로 입력하는 중"). 높이 0 인 입력기는 시스템이 안 보이는 키보드로 보아 Unity 입력창이 닫힌다.
   띠 밖 터치는 앱으로 간다. `onEvaluateInputViewShown`=늘 참(하드웨어 키보드가 있어도), 전체 화면 모드 없음.
 - **화면 키보드 단추와 합침**: 끔 = LatinIME 끄고 RemoteIme 가 깔려 있으면 켜고 고름(`ime disable LatinIME; ime enable RemoteIme && ime set RemoteIme`),
   켬 = LatinIME 고름(그동안 원격 입력기 길은 down → 예전 길). IME_STATE 끝 칸 `remote=selected|available|absent|unknown`. 보기 명령은
   `ime list -a -s; echo ---; ime list -s; echo ---; settings get secure default_input_method`.
 - **보안**: 입력기는 권한 0개(INTERNET 없음), abstract 소켓만, uid 0·2000 만. 글은 중계기·입력기·앱 어디에도 로그로 남기지 않는다(op·글자 수·kind 만,
-  password 칸이면 글자 수도). 중계기 HEALTH_OK 끝에 `ime_link=up|down`. 중계기 로그 `ime_link up hello=…`·`ime_link state …`·`ime_link down why= secs= edits=`.
+  password 칸이면 글자 수도). 중계기 HEALTH_OK 끝에 `ime_link=up|down ime_ver=<versionCode, 모르면 0>`. 중계기 로그 `ime_link up hello=…`·`ime_link state …`·`ime_link down why= secs= edits=`.
   `ime_link state <받은 STATE 그대로(k=v 영숫자만)>` 는 포커스 칸이 바뀔 때 늘, why=connect 이고 `create_at` 이 앞과 다를 때(입력기 프로세스가 새로 뜸) 늘,
   그 밖에 why=edit_drop·why=connect 이거나 문제 누계 칸(`drop_no_ic_n commit_fail_n stale_n bad_n`, 보통 입력 수 edits_n 은 빼고)이 지난 줄 뒤로 바뀌면 링크마다 5초에 한 줄까지 남긴다. IME_INFO 는 그대로 포커스 칸만.
 
@@ -411,7 +426,7 @@ Redroid 인코더(`OMX.redroid.h264.encoder`)는 키프레임 요청을 무시�
 
 두 길 모두 `WEB_ORIGINS` 에 적은 Origin(예: `https://relay.example.com`, 개발용으로 `WEB_DEV_ORIGINS` 도)만 받는다(다르면 HTTP 403, 교차 사이트 WebSocket 막기). 출발 주소는 `ALLOW_CIDR` 로 거른다(리버스 프록시 뒤에서는 프록시의 주소, `X-Forwarded-For` 는 믿지 않는다).
 HTTP 입구는 중계기의 `HTTP_LISTEN`(기본 `0.0.0.0:27280`, 리버스 프록시만 부른다)이고 같은 곳에서 정적 파일(go:embed)과 `GET /api/health`
-(`ime_link` 를 뺀 HEALTH_OK 와 같은 값의 JSON: `proto adb sessions adb_streams goroutines viewers shared`)도 낸다. 모든 답에 CSP·COOP·COEP·CORP 등 보안 헤더를 건다.
+(`ime_link`·`ime_ver` 를 뺀 HEALTH_OK 와 같은 값의 JSON: `proto adb sessions adb_streams goroutines viewers shared`)도 낸다. 모든 답에 CSP·COOP·COEP·CORP 등 보안 헤더를 건다.
 웹 접두는 앱 접두와 따로 센다: 웹 탭이 같은 수의 폰 앱 세션을 닫지 않는다(같은 접두 웹 탭끼리만 바꿔치기).
 
 ### 조작 길(`/ws`) 틀

@@ -233,14 +233,16 @@ func TestImeLinkForwardsEdits(t *testing.T) {
 	if len(f.ImeEdits()) != 1 {
 		t.Fatal("old app edit forwarded")
 	}
-	if strings.Contains(logs.String(), "abc") {
-		t.Fatal("text in log")
+	for _, l := range strings.Split(logs.String(), "\n") {
+		if strings.Contains(l, "abc") {
+			t.Fatalf("text in log: %s", l)
+		}
 	}
 	f.ServeRemoteIme(false)
 	if got := nextFrame(t, r, c, proto.TypeImeInfo); got != "ime=down" {
 		t.Fatalf("info %q", got)
 	}
-	if h := health(t, srv); !strings.HasSuffix(h, "ime_link=down") {
+	if h := health(t, srv); !strings.HasSuffix(h, "ime_link=down ime_ver=9") {
 		t.Fatalf("health %q", h)
 	}
 }

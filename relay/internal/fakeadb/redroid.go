@@ -6,6 +6,7 @@ package fakeadb
 import (
 	"bufio"
 	"bytes"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -44,12 +45,61 @@ type Redroid struct {
 	imeServe  bool
 	imeEdits  [][]byte
 	imeStream *fStream
+	imeNonce  []byte      // 마지막 am broadcast 로 받은 nonce
+	imeAuth   ImeAuthMode // 도전값에 어떻게 답할지
+	imeNonces []string    // 받은 nonce 모두(16진). 로그에 새지 않는지 시험이 견준다
+	imeRefuse bool        // nonce 를 보내는 셸 거절(nonce_fail 시험)
 }
 
-// ServeRemoteIme 는 rv-ime 소켓을 연다(HELLO 를 보내고 EDIT 는 모으고 PING 엔 PONG).
+// ImeAuthMode 는 흉내 입력기가 중계기의 도전값(0x13)에 답하는 방식.
+type ImeAuthMode int
+
+const (
+	ImeAuthOK     ImeAuthMode = iota // 지금 입력기: 받은 nonce 로 바르게(한 번 쓰고 지움)
+	ImeAuthEmpty                     // nonce 를 못 받은 입력기: 빈 답
+	ImeAuthWrong                     // 이름을 차지한 다른 앱: 아무 값
+	ImeAuthSilent                    // 옛 입력기(0.2.0 까지): HELLO v=1, 도전값을 모르는 틀로 넘긴다
+)
+
+// SetImeAuth 는 다음 연결부터 답하는 방식을 바꾼다.
+func (f *Redroid) SetImeAuth(m ImeAuthMode) { f.mu.Lock(); f.imeAuth = m; f.mu.Unlock() }
+
+// SetImeDefault 는 고른 입력기를 바꾼다(not_default 시험).
+func (f *Redroid) SetImeDefault(id string) { f.mu.Lock(); f.imeInit(); f.imeDef = id; f.mu.Unlock() }
+
+// ImeNonces 는 지금까지 받은 nonce(16진).
+func (f *Redroid) ImeNonces() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.imeNonces...)
+}
+
+// RefuseImeNonce 는 nonce 를 보내는 셸을 거절하게 한다(nonce_fail 시험). 거절한 명령의 nonce 도 ImeNonces 에 남긴다.
+func (f *Redroid) RefuseImeNonce(on bool) { f.mu.Lock(); f.imeRefuse = on; f.mu.Unlock() }
+
+// refuseNonce 는 이 서비스가 거절할 nonce 셸인지.
+func (f *Redroid) refuseNonce(dest string) bool {
+	w := strings.Fields(dest)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.imeRefuse || len(w) < 7 || w[0] != "shell:am" {
+		return false
+	}
+	f.imeNonces = append(f.imeNonces, w[6])
+	return true
+}
+
+// ServeRemoteIme 는 rv-ime 소켓을 연다(HELLO 를 보내고 EDIT 는 모으고 PING 엔 PONG, 도전값엔 SetImeAuth 대로).
+// 켜면 입력기를 깔고 켜고 고른 것으로 둔다(실제로 소켓이 열리는 때와 같다).
 func (f *Redroid) ServeRemoteIme(on bool) {
 	f.mu.Lock()
 	f.imeServe = on
+	if on {
+		f.imeInit()
+		f.imeAvail[FakeRemoteIme] = true
+		f.imeOn[FakeRemoteIme] = true
+		f.imeDef = FakeRemoteIme
+	}
 	st := f.imeStream
 	f.mu.Unlock()
 	if !on && st != nil {
@@ -104,11 +154,46 @@ func (f *Redroid) acceptRemoteIme(s *fStream) bool {
 				f.mu.Unlock()
 			case 0x11:
 				s.write(imeFrame(0x12, p))
+			case 0x13:
+				if r, ok := f.authReply(p); ok {
+					s.write(imeFrame(0x03, r))
+				}
 			}
 		}
 	}
-	s.write(imeFrame(0x01, []byte("v=1 app=fake")))
+	f.mu.Lock()
+	hello := "v=2 app=fake vc=9"
+	if f.imeAuth == ImeAuthSilent {
+		hello = "v=1 app=0.2.0"
+	}
+	f.mu.Unlock()
+	s.write(imeFrame(0x01, []byte(hello)))
+	// 진짜 입력기처럼 HELLO 바로 뒤 why=connect STATE(중계기가 답을 기다리는 동안 온다).
+	s.write(imeFrame(0x02, []byte("why=connect sid=0 focus=0 show=0 kind=none comp=0 action=0 input_type=0x0 edits_n=0 drop_no_ic_n=0 commit_fail_n=0 stale_n=0 bad_n=0 ver=9 create_at=1700000000000")))
 	return true
+}
+
+// authReply 는 도전값의 답(답하지 않으면 ok=false).
+func (f *Redroid) authReply(chal []byte) ([]byte, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := f.imeNonce
+	f.imeNonce = nil
+	switch f.imeAuth {
+	case ImeAuthSilent:
+		return nil, false
+	case ImeAuthEmpty:
+		return nil, true
+	case ImeAuthWrong:
+		return make([]byte, 32), true
+	}
+	if n == nil {
+		return nil, true
+	}
+	m := hmac.New(sha256.New, n)
+	m.Write([]byte("rv-ime-auth-v1"))
+	m.Write(chal)
+	return m.Sum(nil), true
 }
 
 // ImeCmds 는 받은 ime 명령들.
@@ -173,6 +258,15 @@ func (f *Redroid) imeShell(cmd string, s *fStream) {
 				list(f.imeOn)
 			case c == "echo ---":
 				out.WriteString("---\n")
+			case len(w) == 9 && w[0] == "am" && w[1] == "broadcast" && w[2] == "-n" && w[3] == "io.github.tunameatball.scrcpyrelay.ime/.NonceReceiver" &&
+				w[4] == "--es" && w[5] == "n" && w[7] == ">/dev/null":
+				// 입력기가 깔려 있을 때만 받는다(명시 컴포넌트). 출력은 >/dev/null 2>&1 로 버린다.
+				if f.imeAvail[FakeRemoteIme] {
+					if b, err := hex.DecodeString(w[6]); err == nil {
+						f.imeNonce = b
+						f.imeNonces = append(f.imeNonces, w[6])
+					}
+				}
 			case c == "settings get secure default_input_method":
 				if f.imeDef == "" {
 					out.WriteString("null\n")
@@ -484,6 +578,8 @@ func (f *Redroid) open(dest string, s *fStream) bool {
 	case strings.HasPrefix(dest, "shell,v2,raw:"):
 		f.shellV2(strings.TrimPrefix(dest, "shell,v2,raw:"), s)
 		return true
+	case f.refuseNonce(dest):
+		return false
 	case strings.HasPrefix(dest, "shell:"):
 		f.oldShell(strings.TrimPrefix(dest, "shell:"), s)
 		return true
@@ -513,7 +609,7 @@ var killScidRe = regexp.MustCompile(`\[s\]cid=([0-9a-f]{8})'`)
 var orphanRe = regexp.MustCompile(`\[s\]cid=([0-9a-f]{4})\[0-9a-f\]\{4\}`)
 
 func (f *Redroid) oldShell(cmd string, s *fStream) {
-	if strings.HasPrefix(cmd, "ime ") {
+	if strings.HasPrefix(cmd, "ime ") || strings.HasPrefix(cmd, "am broadcast ") {
 		f.imeShell(cmd, s)
 		return
 	}

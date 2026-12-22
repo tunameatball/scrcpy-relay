@@ -88,5 +88,12 @@
    "hex": "0900000003"
   }
  ],
- "_note_compose": "③ COMPOSE·FINISH 와 ② 고침 HIDE. edits 와 따로 둔다: edits 를 읽는 쪽이 모르는 op 로 깨지지 않게."
+ "_note_compose": "③ COMPOSE·FINISH 와 ② 고침 HIDE. edits 와 따로 둔다: edits 를 읽는 쪽이 모르는 op 로 깨지지 않게.",
+ "auth": {
+  "nonce": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "challenge": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+  "label": "rv-ime-auth-v1",
+  "mac": "799a1e903c2138f61a6facdaf6d49b0114acc47efe60619709ec067d7b928ce9"
+ },
+ "_note_auth": "nonce 핸드셰이크(중계기↔입력기 안쪽 틀). mac = HMAC-SHA256(key=nonce, label ‖ challenge). 입력기 ImeAuthTest·중계기 시험이 함께 본다. 키 이름에 hex·op 를 쓰지 않는다(edits 를 읽는 정규식이 잡지 않게)."
 }

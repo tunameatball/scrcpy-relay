@@ -333,6 +333,9 @@ func (ss *session) statsLoop() error {
 				kbps = ab * 8 / el
 			}
 			line += fmt.Sprintf(" aud_codec=%s aud_enc_us_avg=%d aud_enc_us_max=%d aud_enc_kbps=%d", codec, avg, mx, kbps)
+			// 원격 입력기: 길 up|down, 붙은(마지막으로 본) 입력기 versionCode, 이 세션이 보낸 IME_EDIT·넘기지 못한 수(누적).
+			line += fmt.Sprintf(" ime_link=%s ime_ver=%d ime_edit_n=%d ime_edit_drop_n=%d", upDown(ss.srv.imeLink.isUp()), ss.srv.imeLink.version(),
+				ss.imeEditN.Load(), ss.imeDropN.Load()+ss.imeEditNotReady.Load())
 			last = now
 			lastPkts, lastBytes = p, b
 			if err := ss.sendCtrl(proto.TypeStats, []byte(line)); err != nil {

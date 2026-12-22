@@ -108,6 +108,9 @@ scrcpy GitHub 릴리스에서 `scrcpy-server-v5.0.1` 을 받고, 바이너리에
   빌드하세요("서명" 참고). 중계기는 공유 scrcpy 서버가 뜰 때마다, "화면 키보드" 설정이 꺼져 있으면(기본)
   이 입력기를 켜서 고르고 AOSP LatinIME 을 끕니다. 시청자가 붙어 있는 동안 설치했다면,
   다음에 서버가 뜰 때나 그 설정을 바꿀 때 적용됩니다.
+  **0.2.1 이상으로 올릴 때는 새 입력기를 먼저 깔고 중계기를 올리세요.** 이제 중계기가 붙은 것이 진짜 입력기인지
+  확인하고, 0.2.0 이하의 입력기는 거절합니다(중계기 로그 `ime_link reject why=no_mac`). 입력기를 올릴 때까지
+  글은 키 주입과 클립보드로 들어갑니다.
 
 ### 설정 (중계기 환경 변수)
 
@@ -141,6 +144,17 @@ scrcpy GitHub 릴리스에서 `scrcpy-server-v5.0.1` 을 받고, 바이너리에
 | `TEST_LOSS_PCT` | `0` | 흉내 낸 패킷 손실(%, UDP·WebTransport 보내기). |
 | `TEST_SPIKE_MS` / `TEST_EVERY_S` | `0` | N초마다 이만큼(ms)의 지연 튐을 흉내 냅니다. |
 | `TEST_DROP_MS` | `0` | `TEST_EVERY_S` 와 함께: 주기마다 처음 이만큼(ms) UDP 보내기를 모두 버립니다(Wi-Fi 끊김 같은 몰린 손실). |
+
+### 문제 해결
+
+- **올린 뒤 한국어가 조합하는 동안 보이지 않고(키 주입이나 클립보드로 들어감), 중계기 로그에
+  `ime_link reject why=no_mac … hint="old input method…"` 이 보일 때:** 기기 안 입력기가 0.2.1 보다 옛것입니다.
+  입력기를 먼저 올리고(`android/ime` 를 빌드해 설치) 중계기를 올리세요. 중계기는 10초 안에 스스로 다시 붙고
+  `ime_link up` 을 남깁니다.
+- **`ime_link reject why=not_default`:** 다른 입력기가 골라져 있습니다. "화면 키보드" 설정을 끄거나, adb 셸에서
+  `ime set io.github.tunameatball.scrcpyrelay.ime/.RemoteIme` 을 실행하세요.
+- **`ime_link reject why=mac_bad`:** 다른 앱이 `rv-ime` 소켓에서 답하고 있습니다. 중계기는 그 앱에 글을 보내지
+  않습니다. 그 앱을 찾아 지우세요. 나머지 까닭은 [PROTOCOL.ko.md](protocol/PROTOCOL.ko.md)("nonce 핸드셰이크")에 있습니다.
 
 ## 소스에서 빌드하기
 
@@ -223,6 +237,8 @@ EOF
 - UDP 미디어 세션과 WebTransport 세션은 조작 채널로 나눠 주는 세션별 무작위 토큰이 있어야
   합니다. 이 토큰은 미디어 스트림을 조작 세션에 묶을 뿐 로그인이 아닙니다. WebTransport 인증서는
   메모리에서 만든 수명이 짧은 자체 서명 인증서이고, 그 해시는 HTTPS 조작 채널로 고정합니다.
+- 중계기는 글을 보내기 전에 기기 안 입력기를 확인합니다(adb shell 만 전할 수 있는 한 번 쓰는 nonce, 그다음 HMAC 답).
+  그래서 다른 앱이 `rv-ime` 소켓 이름을 먼저 차지해도 아무것도 받지 못합니다.
 - 기기의 adb 포트는 절대 밖으로 열지 마세요.
 
 ## 한계

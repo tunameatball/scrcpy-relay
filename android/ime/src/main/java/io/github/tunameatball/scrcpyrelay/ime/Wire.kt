@@ -9,17 +9,20 @@ import java.nio.ByteBuffer
  * 중계기 ↔ RemoteIme 의 바이트 꼴(protocol/PROTOCOL.md "원격 입력기"). 안드로이드와 떨어져 있어 단위 시험으로 본다.
  *
  * 틀: `type u8 · len u32 · payload` (중계기 TCP 틀과 같은 꼴).
- * - IME → 중계기: [T_HELLO] `v=1 app=<판>`, [T_STATE] 한 줄 k=v(포커스·종류, 글은 없다), [T_PONG]
- * - 중계기 → IME: [T_EDIT] 클라이언트 IME_EDIT 의 payload 그대로, [T_PING]
+ * - IME → 중계기: [T_HELLO] `v=2 app=<판> vc=<versionCode>`, [T_STATE] 한 줄 k=v(포커스·종류, 글은 없다), [T_PONG],
+ *   [T_AUTH_MAC] 도전값의 답(32바이트, nonce 가 없으면 빈 답, [ImeAuth])
+ * - 중계기 → IME: [T_EDIT] 클라이언트 IME_EDIT 의 payload 그대로, [T_PING], [T_AUTH] 도전값(16바이트)
  *
  * EDIT payload: `op u8 · sid u32 · …` ([Edit]).
  */
 object Wire {
     const val T_HELLO = 0x01
     const val T_STATE = 0x02
+    const val T_AUTH_MAC = 0x03
     const val T_PONG = 0x12
     const val T_EDIT = 0x10
     const val T_PING = 0x11
+    const val T_AUTH = 0x13
 
     /** 틀 하나의 상한. 글 하나(붙여넣기)가 이만큼을 넘지 않게 클라이언트가 나눈다. */
     const val MAX_FRAME = 1 shl 20

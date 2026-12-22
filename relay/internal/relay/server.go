@@ -176,6 +176,17 @@ func (s *Server) InCounts() (udpUnknown, udpBad, ctrlDrop int64) {
 // HubSrc 는 1분 stats 줄의 원천 영상 칸(hub.SrcStats, 창을 비운다).
 func (s *Server) HubSrc() (hub.SrcStat, time.Duration) { return s.hub.SrcStats() }
 
+// ImeCounts 는 [Server.ImeStats] 의 누계.
+type ImeCounts = imeCounts
+
+// ImeStats 는 1분 stats 줄 끝 칸: `ime_link=up|down ime_ver=N ime_up_n=Δ ime_down_n=Δ ime_reject_n=Δ ime_edits_n=Δ`.
+// prev 는 지난 줄의 누계(처음은 0), 돌려준 누계를 다음에 넘긴다.
+func (s *Server) ImeStats(prev ImeCounts) (string, ImeCounts) {
+	c := s.imeLink.counts()
+	return fmt.Sprintf("ime_link=%s ime_ver=%d ime_up_n=%d ime_down_n=%d ime_reject_n=%d ime_edits_n=%d", upDown(s.imeLink.isUp()), s.imeLink.version(),
+		c.up-prev.up, c.down-prev.down, c.reject-prev.reject, c.edits-prev.edits), c
+}
+
 // rejectLog 는 거절한 TCP 입구를 남긴다. 같은 갈래는 첫 번과 10초마다 한 줄, 사이는 n=.
 func (s *Server) rejectLog(c *obs.Counter, format string, args ...any) {
 	if k, ok := c.Hit(time.Now(), 10*time.Second); ok {
@@ -332,8 +343,8 @@ func (s *Server) handleConn(c net.Conn, healthOnly bool) {
 	case proto.TypeHealth:
 		n, st := s.Counts()
 		vn, shared := s.hub.Status()
-		_ = proto.WriteFrame(c, proto.TypeHealthOK, []byte(fmt.Sprintf("proto=%d adb=%s sessions=%d adb_streams=%d goroutines=%d viewers=%d shared=%s ime_link=%s",
-			proto.Version, s.adbState(), n, st, runtime.NumGoroutine(), vn, shared, upDown(s.imeLink.isUp()))))
+		_ = proto.WriteFrame(c, proto.TypeHealthOK, []byte(fmt.Sprintf("proto=%d adb=%s sessions=%d adb_streams=%d goroutines=%d viewers=%d shared=%s ime_link=%s ime_ver=%d",
+			proto.Version, s.adbState(), n, st, runtime.NumGoroutine(), vn, shared, upDown(s.imeLink.isUp()), s.imeLink.version())))
 		c.Close()
 	case proto.TypeHello:
 		h, err := proto.DecodeHello(p)

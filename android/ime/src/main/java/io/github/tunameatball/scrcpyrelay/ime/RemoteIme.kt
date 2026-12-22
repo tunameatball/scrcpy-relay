@@ -45,7 +45,7 @@ class RemoteIme : InputMethodService() {
         val info = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
         val version = info?.versionName ?: "?"
         counters = ImeCounters(info?.longVersionCode ?: 0, System.currentTimeMillis())
-        link = ImeLink(version, onEdit = { p -> main.post { apply(p) } }, onConnected = { main.post { sendState("connect") } })
+        link = ImeLink(version, info?.longVersionCode ?: 0, onEdit = { p -> main.post { apply(p) } }, onConnected = { main.post { sendState("connect") } })
         link.start()
         // 띠가 뜨고 질 때 미끄러지는 애니메이션을 끈다(앱 그리기·합성 비용을 늘리지 않게).
         window.window?.setWindowAnimations(0)

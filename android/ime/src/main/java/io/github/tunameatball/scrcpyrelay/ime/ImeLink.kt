@@ -12,9 +12,15 @@ import java.io.IOException
 /**
  * 중계기가 adb `localabstract:rv-ime` 로 붙는 소켓. 연결은 하나만: 새 연결이 오면 옛 것을 닫는다.
  * 상대 uid 가 root(0)·shell(2000)이 아니면 바로 끊는다(Chrome DevTools 소켓과 같은 규칙). 권한 없이 abstract 소켓만 쓴다.
+ * 중계기가 도전값([Wire.T_AUTH])을 보내면 [ImeAuth] 로 답한다(중계기가 "붙은 것이 우리 입력기인가" 를 본다).
  * [onEdit] 는 읽는 스레드에서 부른다(받는 쪽이 메인 스레드로 넘긴다).
  */
-class ImeLink(private val version: String, private val onEdit: (ByteArray) -> Unit, private val onConnected: () -> Unit) {
+class ImeLink(
+    private val version: String,
+    private val versionCode: Long,
+    private val onEdit: (ByteArray) -> Unit,
+    private val onConnected: () -> Unit,
+) {
     @Volatile private var server: LocalServerSocket? = null
     @Volatile private var current: LocalSocket? = null
     @Volatile private var out: DataOutputStream? = null
@@ -60,7 +66,7 @@ class ImeLink(private val version: String, private val onEdit: (ByteArray) -> Un
         var edits = 0
         try {
             val o = DataOutputStream(BufferedOutputStream(c.outputStream))
-            synchronized(this) { out = o; Wire.writeFrame(o, Wire.T_HELLO, "v=1 app=$version".toByteArray()) }
+            synchronized(this) { out = o; Wire.writeFrame(o, Wire.T_HELLO, "v=2 app=$version vc=$versionCode".toByteArray()) }
             Log.i(TAG, "peer_ok uid=$uid")
             onConnected()
             val input = DataInputStream(BufferedInputStream(c.inputStream))
@@ -69,6 +75,7 @@ class ImeLink(private val version: String, private val onEdit: (ByteArray) -> Un
                 when (type) {
                     Wire.T_EDIT -> { edits++; onEdit(p) }
                     Wire.T_PING -> send(Wire.T_PONG, p)
+                    Wire.T_AUTH -> send(Wire.T_AUTH_MAC, authReply(p, android.os.SystemClock.elapsedRealtime()))
                     else -> Log.w(TAG, "unknown_frame type=$type len=${p.size}")
                 }
             }
@@ -90,6 +97,13 @@ class ImeLink(private val version: String, private val onEdit: (ByteArray) -> Un
     }
 
     companion object {
+        /** 도전값의 답(없으면 빈 답). 값은 남기지 않는다. no_nonce 면 중계기가 이 연결을 거절한다(nonce 가 오지 않았거나 낡았다). */
+        fun authReply(challenge: ByteArray, nowMs: Long): ByteArray {
+            val mac = ImeAuth.answer(challenge, nowMs)
+            Log.i(TAG, "auth ${if (mac != null) "answer" else "no_nonce"}")
+            return mac ?: ByteArray(0)
+        }
+
         const val SOCKET_NAME = "rv-ime"
         private const val TAG = "RV.Ime"
     }

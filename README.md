@@ -110,6 +110,9 @@ decided only by `ALLOW_CIDR`. After changing `.env`, run `docker compose up -d` 
   own key (see "Signing"). The relay enables and selects it (and turns off AOSP LatinIME) whenever the shared scrcpy
   server starts, as long as the "On-screen keyboard" setting is off (the default). If you install it while a viewer
   is connected, it is picked up at the next server start or when you toggle that setting.
+  **When updating to 0.2.1 or later, install the new input method first, then update the relay:** the relay now checks
+  that it is talking to the real input method and rejects one from 0.2.0 or earlier (relay log
+  `ime_link reject why=no_mac`). Until it is updated, text falls back to key injection and the clipboard.
 
 ### Configuration (relay environment variables)
 
@@ -143,6 +146,17 @@ Development and test variables (read in `relay/main.go`; its comments are in Kor
 | `TEST_LOSS_PCT` | `0` | Simulated packet loss in percent (UDP and WebTransport sends). |
 | `TEST_SPIKE_MS` / `TEST_EVERY_S` | `0` | Simulated delay spike of this many milliseconds every N seconds. |
 | `TEST_DROP_MS` | `0` | With `TEST_EVERY_S`: drop every UDP send for the first this many milliseconds of each period (a burst loss, like a Wi-Fi dropout). |
+
+### Troubleshooting
+
+- **After an update, Korean text no longer shows while you compose it (it goes in through key injection or the
+  clipboard), and the relay logs `ime_link reject why=no_mac … hint="old input method…"`:** the input method in the
+  device is older than 0.2.1. Update the input method first (build and install `android/ime`), then the relay; the
+  relay reconnects by itself within 10 seconds and logs `ime_link up`.
+- **`ime_link reject why=not_default`:** another input method is selected. Turn the "On-screen keyboard" setting off,
+  or run `ime set io.github.tunameatball.scrcpyrelay.ime/.RemoteIme` in an adb shell.
+- **`ime_link reject why=mac_bad`:** another app answers on the `rv-ime` socket. The relay sends it no text; find and
+  remove that app. The other reasons are listed in [PROTOCOL.md](protocol/PROTOCOL.md) ("Nonce handshake").
 
 ## Building from source
 
@@ -225,6 +239,8 @@ and the `Origin` check only stops browsers, not other clients. It was designed t
 - UDP media sessions and WebTransport sessions require a per-session random token handed out over the
   control channel; it binds media streams to a control session and is not a login. The WebTransport certificate
   is a short-lived in-memory self-signed one whose hash is pinned through the HTTPS control channel.
+- The relay checks the input method inside the device before it sends it any text (a one-time nonce that only adb shell
+  can deliver, then an HMAC answer), so another app that takes the `rv-ime` socket name first receives nothing.
 - The adb port of the device should never be published.
 
 ## Limitations

@@ -26,6 +26,7 @@ import (
 const (
 	imeID       = "com.android.inputmethod.latin/.LatinIME"
 	imeRemoteID = "io.github.tunameatball.scrcpyrelay.ime/.RemoteIme"
+	imeNonceID  = "io.github.tunameatball.scrcpyrelay.ime/.NonceReceiver" // nonce 를 받는 쪽(imelink.go)
 	// 보기: 깔린 것 --- 켜진 것 --- 고른 것(한 셸에서).
 	imeLookCmd      = "ime list -a -s; echo ---; ime list -s; echo ---; settings get secure default_input_method"
 	imeOnCmd        = "ime enable " + imeID + " && ime set " + imeID
