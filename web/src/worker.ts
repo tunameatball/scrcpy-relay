@@ -5,7 +5,7 @@
 import { attachFrame, parseMedia, errReason, T, RESYNC } from "./proto";
 import { ResyncGate } from "./resync";
 import { codecString, hasType, NAL_IDR } from "./avc";
-import { GopCatchup } from "./catchup";
+import { GopCatchup, HeldOutput } from "./catchup";
 import type { FromWorker, ToWorker, WtStatsSnap } from "./msgs";
 import { AudioReceiver } from "./audio/receiver";
 import type { WtInfo } from "./proto";
@@ -112,6 +112,19 @@ let pendingConfig: Uint8Array | null = null;
 let vw = 0, vh = 0;
 let gotFirst = false;
 const catchup = new GopCatchup();
+// 따라잡는 동안 그리지 않은 마지막 프레임. 화면이 멈춰 더 올 것이 없으면 이것을 그린다(catchup.ts 규칙 4)
+const HOLD_CHECK_MS = 20; // 쉼을 보는 간격(IDLE_MS 80 을 조금 넘겨 알아챈다)
+const held = new HeldOutput<VideoFrame>((f) => f.close());
+let holdTimer: ReturnType<typeof setTimeout> | undefined;
+function checkHeld(): void {
+  holdTimer = undefined;
+  if (held.empty) return;
+  const now = performance.now();
+  if (catchup.idle(now)) present(held.take()!, now);
+  else holdTimer = setTimeout(checkHeld, HOLD_CHECK_MS);
+}
+/** 새 영상: 따라잡기를 처음부터. 붙든 것은 앞 영상의 것이라 그리지 않고 놓는다. */
+function restartCatchup(): void { catchup.reset(); held.drop(); }
 // pts → [decode() 부른 시각, 그때 decodeQueueSize]. 큐가 비어 있던 프레임만 따로 센다(dec_q0): 몰려 와 큐에서 기다린 시간을 뺀 디코더 지연.
 const decStart = new Map<number, [number, number]>();
 
@@ -150,7 +163,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       break;
     case "attach":
       session = m.session; token = m.token; attached = true; attachAt = performance.now(); gotFirst = false; lostAt = 0;
-      keyWait = null; wantKey("attach"); catchup.reset();
+      keyWait = null; wantKey("attach"); restartCatchup();
       resyncOK = m.resync === true; gate.session(); maxRecvPts = -1; resync = null; resyncPending = null; mediaRepeat = false;
       if (m.wt && typeof WebTransport === "function" && "datagrams" in WebTransport.prototype) openWT(m.wt);
       else open();
@@ -353,7 +366,7 @@ function onMessage(m: Uint8Array): void {
       vw = p.width; vh = p.height;
       post({ t: "size", w: vw, h: vh });
     }
-    catchup.reset();
+    restartCatchup();
     wantKey(resized ? "size" : "session_header");
     if (mediaRepeat && !resized) {
       // 같은 영상: 그린 화면·목표를 두고, 새 길에 붙었으니 GOP 를 다시 달라고 한다
@@ -402,7 +415,7 @@ function onMessage(m: Uint8Array): void {
   if (!decoder || decoder.state !== "configured") return;
   decStart.set(pts, [now, decoder.decodeQueueSize]);
   if (decStart.size > 240) decStart.delete(decStart.keys().next().value!);
-  catchup.onInput(pts);
+  catchup.onInput(pts, now);
   try {
     decoder.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: pts, data: d }));
   } catch (err) {
@@ -422,7 +435,7 @@ function configure(codec: string): void {
     output: onFrame,
     error: (e) => {
       log("Decoder", `error ${e.name} ${e.message} hw=${pref}`);
-      if (decoder === dec) decoder = null;
+      if (decoder === dec) { decoder = null; held.drop(); }
       wantKey("decoder_error");
       requestResync(RESYNC.WHY_DECODER, "decoder");
       if (pref !== "no-preference") {
@@ -455,6 +468,7 @@ function resetDecoder(why: string | null): void {
   if (why) wantKey(why); else needKey = true;
   decStart.clear();
   if (latest) { latest.close(); latest = null; }
+  held.drop();
 }
 
 function onFrame(f: VideoFrame): void {
@@ -468,8 +482,24 @@ function onFrame(f: VideoFrame): void {
     if (t0[1] === 0) decQ0Ms.push(ms);
     decStart.delete(ts);
   }
-  const r = catchup.onOutput(ts, now);
-  if (r) log("Decoder", `catchup ms=${r.ms} frames=${r.frames} span_ms=${r.spanMs} backlog_max_ms=${r.backlogMaxMs}`);
+  // 처음 붙을 때: 첫 키는 그리고, 따라잡기 전 GOP 출력은 디코드만(빨리감기처럼 보이지 않게), 따라잡은 출력부터 그린다(catchup.ts)
+  const was = catchup.result;
+  const show = catchup.draw(ts, now);
+  const r = was ? null : catchup.result;
+  if (r) log("Decoder", `catchup ms=${r.ms} frames=${r.frames} span_ms=${r.spanMs} backlog_max_ms=${r.backlogMaxMs} skip_n=${catchup.skipN} why=${catchup.why}`);
+  if (!show) {
+    lastRenderAt = now; recvSinceRender = 0; // 일부러 첫 키 화면을 두는 동안은 멈춤으로 세지 않는다
+    held.hold(f);
+    holdTimer ??= setTimeout(checkHeld, HOLD_CHECK_MS);
+    return;
+  }
+  held.drop();
+  present(f, now);
+}
+
+/** 그리기로 한 프레임: 다시 맞추기 규칙을 거쳐 그린다. f 는 여기서(또는 그린 뒤) 놓는다. */
+function present(f: VideoFrame, now: number): void {
+  const ts = f.timestamp;
   // 그리기 규칙: 따라잡는 중(목표 전)·이미 그린 것보다 이른 프레임은 그리지 않는다 — 마지막 화면을 둔다
   if (gate.expired(now)) resyncEnd("timeout", now);
   let verdict = gate.out(ts);

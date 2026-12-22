@@ -266,7 +266,7 @@ class VideoDecoder(
         }
         c.queueInputBuffer(index, 0, data.size, if (config) 0 else ptsUs, flags)
         if (!config) {
-            catchup.onInput(ptsUs)
+            catchup.onInput(ptsUs, SystemClock.elapsedRealtimeNanos() / 1e6)
             meter?.onDecoderInput(ptsUs, System.nanoTime())
             val q = queuedIn.incrementAndGet()
             if (q > inQueueMax) inQueueMax = q
@@ -393,9 +393,18 @@ class VideoDecoder(
 
     private fun drain(c: MediaCodec) {
         val info = MediaCodec.BufferInfo()
+        // 처음 붙을 때 받은 GOP: 첫 키는 그리고, 따라잡기 전 출력은 디코드만 한다(빨리감기처럼 보이지 않게). 마지막 하나는 붙들어 둔다.
+        val outputs = io.github.tunameatball.scrcpyrelay.stats.CatchupOutputs(catchup,
+            show = { idx, pts -> render(c, idx, pts) },
+            discard = { idx, pts ->
+                c.releaseOutputBuffer(idx, false)
+                onSkipped(pts) // 일부러 그리지 않은 것이라 드롭으로 세지 않는다
+                skips.incrementAndGet()
+            })
         try {
             while (codec === c) {
                 val index = c.dequeueOutputBuffer(info, 20_000)
+                if (index < 0 && codec === c) outputs.onIdle(SystemClock.elapsedRealtimeNanos() / 1e6)
                 if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     io.github.tunameatball.scrcpyrelay.log.AppLog.i("Decoder", "format_changed fmt=${io.github.tunameatball.scrcpyrelay.log.AppLog.q(c.outputFormat.toString().take(300))}")
                 }
@@ -431,18 +440,12 @@ class VideoDecoder(
                         continue
                     }
                     val now = SystemClock.elapsedRealtimeNanos()
-                    if (lastRenderNs > 0) {
-                        val gapMs = (now - lastRenderNs) / 1_000_000
-                        if (gapMs >= RENDER_GAP_STALL_MS) onRenderGap(gapMs)
+                    val drawn = outputs.onOutput(idx, pts, now / 1e6, outN)
+                    catchup.takeResult()?.let { r ->
+                        io.github.tunameatball.scrcpyrelay.log.AppLog.i("Decoder", "catchup ms=${r.ms} frames=${r.frames} span_ms=${r.spanMs} backlog_max_ms=${r.backlogMaxMs} " +
+                            "skip_n=${catchup.skipN} why=${catchup.why}")
                     }
-                    lastRenderNs = now
-                    catchup.onOutput(pts, now, outN)?.let { r ->
-                        io.github.tunameatball.scrcpyrelay.log.AppLog.i("Decoder", "catchup ms=${r.ms} frames=${r.frames} span_ms=${r.spanMs} backlog_max_ms=${r.backlogMaxMs}")
-                    }
-                    onOutput(pts, now)
-                    if (opts.renderLatest) c.releaseOutputBuffer(idx, System.nanoTime())
-                    else c.releaseOutputBuffer(idx, true)
-                    framesRendered++
+                    if (!drawn) lastRenderNs = now // 첫 키 화면을 일부러 두는 동안은 멈춤(render gap)으로 세지 않는다
                 }
             }
         } catch (e: MediaCodec.CodecException) {
@@ -453,6 +456,20 @@ class VideoDecoder(
             // release() 와 겹치면 난다. 끝내면 된다. 놓기 전인데 났으면 조용히 버리지 않고 한 줄.
             if (!released && codec === c) io.github.tunameatball.scrcpyrelay.log.AppLog.w("Decoder", "drain_end reason=illegal_state in_q=${queuedIn.get()} name=$name")
         }
+    }
+
+    /** (출력 스레드) 출력 하나를 화면에 낸다. */
+    private fun render(c: MediaCodec, idx: Int, pts: Long) {
+        val now = SystemClock.elapsedRealtimeNanos()
+        if (lastRenderNs > 0) {
+            val gapMs = (now - lastRenderNs) / 1_000_000
+            if (gapMs >= RENDER_GAP_STALL_MS) onRenderGap(gapMs)
+        }
+        lastRenderNs = now
+        onOutput(pts, now)
+        if (opts.renderLatest) c.releaseOutputBuffer(idx, System.nanoTime())
+        else c.releaseOutputBuffer(idx, true)
+        framesRendered++
     }
 
     /** 이 디코더를 끝낸다. onFrame 이 도는 중이면 끝나기를 기다린다(lock). 다시 쓰지 않는다. */

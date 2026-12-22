@@ -1,36 +1,53 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GopCatchup } from "../src/catchup";
+import { readFileSync } from "node:fs";
+import { GopCatchup, HeldOutput, FAST_RATIO, FAST_WIN_MS, IDLE_MS } from "../src/catchup";
 import { scrollMessage, touchMessage, ACTION_DOWN, POINTER_MOUSE, BUTTON_PRIMARY } from "../src/coords";
 
-// 앱 GopCatchupTest.kt 와 같은 값.
-test("catchup: late join backlog catches up (app GopCatchupTest)", () => {
-  const g = new GopCatchup();
-  const frameUs = 16_667;
-  for (let i = 0; i < 144; i++) g.onInput(i * frameUs);
-  let t = 1_000; // ms
-  let r = null;
-  for (let i = 0; i < 144; i++) {
-    t += 3;
-    r = g.onOutput(i * frameUs, t);
-    if (r) break;
-  }
-  assert.ok(r);
-  assert.equal(r.frames, 142);
-  assert.equal(r.ms, 423);
-  assert.equal(r.spanMs, 2350);
-  assert.equal(r.backlogMaxMs, 2383);
-  assert.equal(g.onOutput(144 * frameUs, t + 16), null);
+// 공용 표 protocol/catchup_vectors.json(앱 GopCatchupTest.kt 와 같은 파일). 실행 위치는 web/.
+const v = JSON.parse(readFileSync("../protocol/catchup_vectors.json", "utf8")) as {
+  consts: { close_us: number; fast_ratio: number; fast_win_ms: number; idle_ms: number; max_skip_ms: number };
+  cases: { name: string; events: [number, number, number][];
+    expect: { draws: string; why: string; skip_n: number; result: { ms: number; frames: number; span_ms: number; backlog_max_ms: number } | null } }[];
+};
+
+test("catchup: 표가 비어 있지 않고 값이 같다", () => {
+  assert.ok(v.cases.length >= 15);
+  assert.deepEqual([FAST_RATIO, FAST_WIN_MS, IDLE_MS], [v.consts.fast_ratio, v.consts.fast_win_ms, v.consts.idle_ms]);
 });
 
-test("catchup: live is immediate, counts dropped frames, resets", () => {
+for (const c of v.cases) {
+  test(`catchup: ${c.name}`, () => {
+    const g = new GopCatchup(v.consts.close_us, v.consts.max_skip_ms);
+    // 두 번째는 reset 뒤 같은 답(앞 상태가 남지 않는다)
+    for (let round = 0; round < 2; round++) {
+      let draws = "";
+      for (const [op, t, pts] of c.events) { if (op === 0) g.onInput(pts, t); else draws += (op === 1 ? g.draw(pts, t) : g.idle(t)) ? "1" : "0"; }
+      const r = g.result;
+      assert.deepEqual({ draws, why: g.why, skip_n: g.skipN, result: r && { ms: r.ms, frames: r.frames, span_ms: r.spanMs, backlog_max_ms: r.backlogMaxMs } }, c.expect);
+      g.reset();
+      assert.equal(g.result, null);
+    }
+  });
+}
+
+test("catchup: 새 영상이면 붙든 것을 그리지 않는다", () => {
   const g = new GopCatchup();
-  g.onInput(0); g.onInput(16_667);
-  const r = g.onOutput(16_667, 5, 2)!;
-  assert.deepEqual(r, { ms: 0, frames: 2, spanMs: 0, backlogMaxMs: 0 });
+  g.onInput(0, 0); g.onInput(16_667, 1);
+  assert.equal(g.draw(0, 3), true); assert.equal(g.draw(16_667, 6), false);
   g.reset();
-  g.onInput(1_000_000);
-  assert.equal(g.onOutput(1_000_000, 9)!.ms, 0);
+  assert.equal(g.idle(1000), false);
+});
+
+test("held output: 하나만 붙들고 한 번만 놓는다", () => {
+  const freed: number[] = [];
+  const h = new HeldOutput<number>((n) => freed.push(n));
+  h.drop(); assert.equal(h.take(), null);
+  h.hold(1); h.hold(2); assert.deepEqual(freed, [1]);
+  assert.equal(h.take(), 2); h.drop(); // 꺼낸 것은 부른 쪽 것
+  assert.deepEqual(freed, [1]); assert.ok(h.empty);
+  h.hold(3); h.drop(); h.drop();
+  assert.deepEqual(freed, [1, 3]);
 });
 
 test("mouse touch carries buttons, scroll is scrcpy fixed point", () => {

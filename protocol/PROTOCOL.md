@@ -414,6 +414,31 @@ and the TypeScript web client run the same table).
 - **Off switch.** Relay `RESYNC=off`: features bit0 is not announced, RESYNC frames are dropped, and bit6 viewers skip to the next key frame on overflow like old viewers.
   The listen line at start shows `resync=on|off`.
 
+### Late-join catch-up (0.2.1~)
+
+When a viewer attaches, the relay first sends the GOP from the last key frame (up to one key frame interval old, 2.5 seconds on Redroid at 60 fps), faster than real time. Drawing all of it looks like fast-forward, so the viewer
+decodes it without drawing. The app (`stats/GopCatchup.kt`) and the web (`web/src/catchup.ts`) follow the same rule; the bytes on the wire do not change. It is separate from the
+resync drawing rule above: there the viewer knows the pts to reach (the newest one it received before the break), here it has received nothing yet and is not told how long the GOP is, so it has to watch the receive rate.
+
+- **Constants.** `FAST_WIN_MS` 400 · `FAST_RATIO` 1.2 · `CLOSE_US` 34000 · `MAX_SKIP_MS` 5000 · `IDLE_MS` 80 (`consts` in [catchup_vectors.json](catchup_vectors.json)).
+  - FAST_RATIO: live video arrives at 1.0 times the clock; 1.2 leaves room for network jitter, and a GOP that arrives more slowly than that hardly looks sped up.
+  - FAST_WIN_MS: long enough to even out frames that arrive in bunches (24 frames at 60 fps). The first picture can stay up to about this much longer after the GOP has arrived, so it is not longer.
+  - CLOSE_US: two frames at 60 fps, too small a delay to notice. MAX_SKIP_MS: the same limit as a resync catch-up; on a link that cannot catch up, moving video is better than a still picture.
+  - IDLE_MS: more than two frame intervals at 30 fps (67 ms), so ordinary gaps between frames do not count, and shorter than the 100 ms after which the encoder repeats a still frame.
+- **Rule.** `onInput(pts, now)` for each frame given to the decoder, `draw(pts, now)` for each decoder output. Session meta (a new video) starts over.
+  1. Draw the first output (the key frame of the GOP), so the first picture is not delayed.
+  2. Decode only, do not draw (`skip_n`), while the GOP is still arriving or the output is more than CLOSE_US behind the newest input. "Still arriving" means that the pts of the inputs of
+     the last FAST_WIN_MS grew more than FAST_RATIO times as fast as the clock; a window shorter than half of FAST_WIN_MS also counts as arriving.
+  3. Draw from the first output for which neither holds (`why=done`). MAX_SKIP_MS after the first output, stop skipping and draw (`why=timeout`).
+  4. Keep the last skipped output; a newer output replaces it. When neither an input nor an output has come for IDLE_MS before the catch-up ended, draw the kept one (`idle(now)`, called about every 20 ms).
+     A still screen sends nothing more (the encoder repeats the last frame only a few times), so rules 2 and 3 alone would leave the old key frame on the screen. This does not end the catch-up:
+     the network may have paused in the middle of the GOP, and the rest must not look like fast-forward. Such a pause can show one picture from the middle of the GOP.
+     Session meta, a new decoder and closing release the kept output without drawing it.
+- **Stalls.** The time the first picture is held on purpose is not counted as a render gap or stall.
+- **Test cases.** For each of `cases[]`, feed `events` in order: `[op, t_ms, pts_us]`, op 0 = `onInput(pts, t_ms)` (t_ms below 0: no arrival time, not used for the speed), op 1 = `draw(pts, t_ms)`, op 2 = `idle(t_ms)`.
+  `expect.draws` has one digit per op 1 and op 2, 1 if drawn. Also compare `why`, `skip_n` (without the ones drawn by rule 4) and `result` (null while still catching up).
+- **Log.** App and web `Decoder catchup ms= frames= span_ms= backlog_max_ms= skip_n= why=done|timeout`.
+
 ## Web (WebSocket)
 
 The browser connects to the relay's two WebSockets through a reverse proxy that terminates TLS (e.g. Caddy, `https://relay.example.com`). The browser is always an **attach viewer** (it attaches to the shared

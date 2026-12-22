@@ -1,38 +1,58 @@
 package io.github.tunameatball.scrcpyrelay.stats
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class GopCatchupTest {
-    /** 2.4초 GOP(60fps 144장)가 한꺼번에 들어오고 디코더가 3ms 마다 하나씩 풀면, 마지막 것에 붙을 때 따라잡는다. */
-    @Test fun lateJoinBacklogCatchesUp() {
-        val g = GopCatchup()
-        val frameUs = 16_667L
-        for (i in 0 until 144) g.onInput(i * frameUs)
-        var t = 1_000_000_000L
-        var r: GopCatchup.Result? = null
-        for (i in 0 until 144) {
-            t += 3_000_000
-            r = g.onOutput(i * frameUs, t) ?: continue
-            break
+    /** 공용 표 protocol/catchup_vectors.json(웹 test/catchup.test.ts 와 같은 파일). */
+    @Test fun sharedVectors() {
+        val v = JSONObject(File("../../protocol/catchup_vectors.json").readText())
+        val k = v.getJSONObject("consts")
+        assertEquals(GopCatchup.FAST_WIN_MS, k.getDouble("fast_win_ms"), 0.0)
+        assertEquals(GopCatchup.FAST_RATIO, k.getDouble("fast_ratio"), 0.0)
+        assertEquals(GopCatchup.IDLE_MS, k.getDouble("idle_ms"), 0.0)
+        val cases = v.getJSONArray("cases")
+        assertTrue(cases.length() >= 15)
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val name = c.getString("name")
+            val ev = c.getJSONArray("events")
+            val want = c.getJSONObject("expect")
+            val g = GopCatchup(k.getLong("close_us"), k.getDouble("max_skip_ms"))
+            // 두 번째는 reset 뒤 같은 답(앞 상태가 남지 않는다)
+            repeat(2) {
+                val draws = StringBuilder()
+                for (j in 0 until ev.length()) {
+                    val e = ev.getJSONArray(j)
+                    when (e.getInt(0)) {
+                        0 -> g.onInput(e.getLong(2), e.getDouble(1))
+                        1 -> draws.append(if (g.draw(e.getLong(2), e.getDouble(1))) '1' else '0')
+                        else -> draws.append(if (g.idle(e.getDouble(1))) '1' else '0')
+                    }
+                }
+                assertEquals(name, want.getString("draws"), draws.toString())
+                assertEquals(name, want.getString("why"), g.why)
+                assertEquals(name, want.getInt("skip_n"), g.skipN)
+                val r = want.optJSONObject("result")
+                assertEquals(name, r?.let { GopCatchup.Result(it.getLong("ms"), it.getInt("frames"), it.getLong("span_ms"), it.getLong("backlog_max_ms")) }, g.result)
+                g.reset()
+                assertNull(name, g.result)
+            }
         }
-        r!!
-        assertEquals(142, r.frames) // 들어온 가장 새 것(143)과 34ms 안: 142번째(0부터 141)
-        assertEquals(423, r.ms)
-        assertEquals(2350, r.spanMs)
-        assertEquals(2383, r.backlogMaxMs)
-        assertNull(g.onOutput(144 * frameUs, t + 16_000_000)) // 한 번만
     }
 
-    /** 실시간이면(밀린 것 없음) 첫 출력에서 바로 따라잡은 것이다. render=latest 로 버린 것도 센다. */
-    @Test fun liveIsImmediate() {
+    /** render=latest 로 버린 것도 [count] 로 센다. 결과는 한 번만 꺼낸다. */
+    @Test fun countsDroppedOutputsAndTakesResultOnce() {
         val g = GopCatchup()
         g.onInput(0); g.onInput(16_667)
-        val r = g.onOutput(16_667, 5_000_000, count = 2)!!
-        assertEquals(0, r.ms); assertEquals(2, r.frames); assertEquals(0, r.spanMs)
-        g.reset()
-        g.onInput(1_000_000)
-        assertEquals(0L, g.onOutput(1_000_000, 9_000_000)!!.ms)
+        assertTrue(g.draw(16_667, 5.0, count = 2))
+        assertEquals(GopCatchup.Result(0, 2, 0, 0), g.takeResult())
+        assertNull(g.takeResult())
+        assertTrue(g.draw(33_334, 21.0))
+        assertNull(g.takeResult())
     }
 }
