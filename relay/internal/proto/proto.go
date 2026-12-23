@@ -155,6 +155,7 @@ type Hello struct {
 	MaxFps     uint8
 	AudioCodec uint8 // 시청자가 바라는 소리 꼴: 1 raw, 2 flac, 3 opus(0 은 raw 로 본다)
 	MaxSize    uint16
+	Settings   *HelloSettings // bit7(settings.go). nil 은 0.2.x 시청자
 }
 
 func (h Hello) Encode() []byte {
@@ -191,6 +192,10 @@ func (h Hello) Encode() []byte {
 		b[12] = h.MaxFps
 		b[13] = h.AudioCodec
 		binary.BigEndian.PutUint16(b[14:], h.MaxSize)
+		if h.Settings != nil {
+			f |= helloFlagSettings
+			b = h.Settings.append(b)
+		}
 	}
 	b[11] = f
 	return b
@@ -217,14 +222,33 @@ func DecodeHello(b []byte) (Hello, error) {
 		h.MaxFps = b[12]
 		h.AudioCodec = b[13]
 		h.MaxSize = binary.BigEndian.Uint16(b[14:])
+		if b[11]&helloFlagSettings != 0 {
+			if h.Settings = decodeHelloSettings(b[16:]); h.Settings == nil {
+				return Hello{}, errors.New("short attach hello")
+			}
+		}
 	}
 	return h, nil
 }
 
-// Params 는 attach 설정 중 서버 설정(영상). 허용 목록 검사는 ServerParams.Validate.
-func (h Hello) Params() ServerParams {
-	return ServerParams{MaxFps: int(h.MaxFps), MaxSize: int(h.MaxSize)}
+// Params 는 attach 설정 중 서버 설정(영상). 비트레이트 0 은 [defKbps] 로, 범위 밖은 범위 끝으로(거절하면 범위가 넓어진 나중 판의 앱이 아예 붙지
+// 못한다. 쓴 값은 OK 로 알린다), 모르는 코덱 바람은 자동으로 바꾼다. fps·크기의 허용 목록 검사는 ServerParams.Validate.
+func (h Hello) Params(defKbps int) ServerParams {
+	p := ServerParams{MaxFps: int(h.MaxFps), MaxSize: int(h.MaxSize)}
+	if s := h.Settings; s != nil {
+		p.BitRateKbps = defKbps
+		if s.BitRateKbps != 0 {
+			p.BitRateKbps = int(min(max(s.BitRateKbps, MinBitRateKbps), MaxBitRateKbps))
+		}
+		if s.CodecPref <= CodecPrefH265 {
+			p.CodecPref = s.CodecPref
+		}
+	}
+	return p
 }
+
+// SettingsOK 는 설정 꼬리가 없거나, 있으면 H.264 를 받는지. 거짓이면 bad_settings.
+func (h Hello) SettingsOK() bool { return h.Settings == nil || h.Settings.Codecs&CodecBitH264 != 0 }
 
 func AudioCodecName(c uint8) string {
 	switch c {
@@ -276,13 +300,17 @@ type AttachOK struct {
 	// Features: bit0 OKFeatureResync. 0 이면 붙이지 않는다(옛 꼴 83바이트 그대로, constants sizes.OK_ATTACH).
 	// 옛 앱은 viewers 까지만 읽어 끝 바이트를 모른다.
 	Features uint8
+	Settings *OKSettings // HELLO bit7 시청자에게만(settings.go). 그 features 비트는 Encode 가 켠다
 }
 
 func (o AttachOK) Encode() []byte {
 	b := o.OK.Encode()
 	b = append(b, o.MaxFps, o.AudioCodec, byte(o.MaxSize>>8), byte(o.MaxSize), o.Viewers)
-	if o.Features != 0 {
-		b = append(b, o.Features)
+	if f := o.Features | o.Settings.Features(); f != 0 {
+		b = append(b, f)
+	}
+	if o.Settings != nil {
+		b = o.Settings.append(b)
 	}
 	return b
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { T, CHANNEL, CODEC, ATTACH_WEB_MEDIA, MAX_FRAME, encodeFrame, wHelloFrame, parseWOk, parseEvent, errReason, attachFrame, pingFrame, parseMedia, FrameReader, type WHello, RESYNC, resyncFrame } from "../src/proto";
+import { T, SETTINGS, CHANNEL, CODEC, ATTACH_WEB_MEDIA, MAX_FRAME, encodeFrame, wHelloFrame, parseWOk, parseEvent, errReason, attachFrame, pingFrame, parseMedia, FrameReader, type WHello, RESYNC, resyncFrame } from "../src/proto";
 import { touchMessage, ACTION_DOWN } from "../src/coords";
 
 // 실행 위치는 web/ (npm test).
@@ -27,6 +27,7 @@ test("constants match protocol/constants.json", () => {
   assert.equal(RESYNC.WHY_DECODER, constants.resync.WHY_DECODER);
   assert.equal(RESYNC.WHY_REATTACH, constants.resync.WHY_REATTACH);
   assert.equal(RESYNC.CATCHUP_TIMEOUT_MS, constants.resync.CATCHUP_TIMEOUT_MS);
+  for (const [k, v] of Object.entries(SETTINGS)) assert.equal(v, constants.settings[k], `settings.${k}`);
   assert.equal(hex(resyncFrame(RESYNC.WHY_REATTACH)), "1f0000000103");
 });
 
@@ -36,6 +37,9 @@ test("web vectors: control frames", () => {
   const [ok] = new FrameReader().push(unhex(vectors.w_ok.frame));
   assert.equal(ok!.type, T.W_OK);
   assert.deepEqual(parseWOk(ok!.payload), JSON.parse(vectors.w_ok.json));
+  assert.equal(hex(wHelloFrame(JSON.parse(vectors.w_hello_settings.json) as WHello)), vectors.w_hello_settings.frame);
+  const [oks] = new FrameReader().push(unhex(vectors.w_ok_settings.frame));
+  assert.deepEqual(parseWOk(oks!.payload), JSON.parse(vectors.w_ok_settings.json));
   const [ev] = new FrameReader().push(unhex(vectors.event_restart.frame));
   assert.equal(ev!.type, T.EVENT);
   assert.deepEqual(parseEvent(ev!.payload), { event: "restart", why: "capture_reset" });

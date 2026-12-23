@@ -333,6 +333,17 @@ func TestWebVectors(t *testing.T) {
 	if got := hex.EncodeToString(encodeWSFrame(proto.TypeWOK, ok.encode())); got != v["w_ok"]["frame"] {
 		t.Fatalf("w_ok\n got %s\nwant %s", got, v["w_ok"]["frame"])
 	}
+	wh, err = parseWHello([]byte(v["w_hello_settings"]["json"].(string)))
+	if err != nil || wh.hello.Settings == nil || *wh.hello.Settings != (proto.HelloSettings{Codecs: 1, OwnIfAlone: true}) || !wh.hello.Resync {
+		t.Fatalf("w_hello_settings %+v %v", wh, err)
+	}
+	ok = wOK{}
+	if err := json.Unmarshal([]byte(v["w_ok_settings"]["json"].(string)), &ok); err != nil {
+		t.Fatal(err)
+	}
+	if got := hex.EncodeToString(encodeWSFrame(proto.TypeWOK, ok.encode())); got != v["w_ok_settings"]["frame"] {
+		t.Fatalf("w_ok_settings\n got %s\nwant %s", got, v["w_ok_settings"]["frame"])
+	}
 	ev, _ := json.Marshal(map[string]string{"event": "restart", "why": "capture_reset"})
 	if got := hex.EncodeToString(encodeWSFrame(proto.TypeEvent, ev)); got != v["event_restart"]["frame"] {
 		t.Fatalf("event %s", got)
@@ -382,6 +393,7 @@ func TestWebHelloValidation(t *testing.T) {
 	for _, mut := range []map[string]any{
 		{"ver": 2}, {"ver": nil}, {"prefix": 0x7fff}, {"prefix": -1}, {"maxFps": 45}, {"maxSize": 1080}, {"audio": "aac"},
 		{"audio": 1}, {"apply": "yes"}, {"want": "udp"}, {"want": nil}, {"maxFps": 1e9},
+		{"bitrateKbps": -1}, {"bitrateKbps": "8"}, {"bitrateKbps": 0, "codecs": 2}, {"bitrateKbps": 0, "codecs": 256}, {"bitrateKbps": 0, "codecPref": -1}, {"bitrateKbps": 0, "ownIfAlone": 1},
 	} {
 		m := map[string]any{}
 		for k, v := range good {

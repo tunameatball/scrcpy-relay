@@ -10,7 +10,7 @@ import (
 )
 
 // 키 간격 2.5초 × 8~11.5Mbps 면 GOP 가 2.5~3.6MB 다. 늦게 붙은 시청자는 그것을 넘침 없이 통째로 먼저 받고
-// (건너뛰기 0), 8MB 를 넘는 GOP 만 버린다(gop_overflow_n).
+// (건너뛰기 0), 12MB 를 넘는 GOP 만 버린다(gop_overflow_n).
 func TestHubBigGOPPrefillAndOverflow(t *testing.T) {
 	testutil.CaptureLog(t)
 	f := fakeadb.NewRedroid(t)
@@ -44,8 +44,8 @@ func TestHubBigGOPPrefillAndOverflow(t *testing.T) {
 		t.Fatalf("prefill order head[2]=%d last=%d", got[2].p.Head, got[len(got)-1].p.Head)
 	}
 
-	// 8MB 를 넘기면 GOP 를 버리고 센다(다음 키까지).
-	for i := n + 2; i <= n+2+260; i++ { // 합계 약 9.7MB > 8MiB
+	// 12MB 를 넘기면 GOP 를 버리고 센다(다음 키까지).
+	for i := n + 2; i <= n+2+410; i++ { // 합계 약 13.1MB > 12MiB
 		inst.SendVideo(uint64(1+i*16667), testutil.PFrame(size))
 	}
 	testutil.WaitFor(t, "overflow", 3*time.Second, func() bool { gb, ov := h.Gop(); return ov == 1 && gb == 0 })

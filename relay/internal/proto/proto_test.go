@@ -164,7 +164,7 @@ func TestHelloAttachRoundTrip(t *testing.T) {
 	if err != nil || got != h {
 		t.Fatalf("%v %+v", err, got)
 	}
-	if p := got.Params(); p != (ServerParams{30, 960}) {
+	if p := got.Params(DefaultBitRateKbps); p != (ServerParams{MaxFps: 30, MaxSize: 960}) {
 		t.Fatalf("%+v", p)
 	}
 	// 소리 꼴은 시청자마다: 0 은 raw 로 본다, 4 이상은 받지 않는다.
@@ -290,6 +290,8 @@ type vectors struct {
 	// attach: HELLO(bit2, bit3 설정 적용)와 attach OK. 위 칸은 바뀌지 않는다.
 	HelloAttach map[string]string `json:"hello_attach"`
 	OKAttach    string            `json:"ok_attach"`
+	// 설정 꼬리(settings.go): HELLO 24바이트와 그 답.
+	Settings map[string]string `json:"settings"`
 	// 로그 올리기 틀 payload.
 	Log map[string]string `json:"log"`
 }
@@ -356,6 +358,24 @@ func buildVectors(t *testing.T) vectors {
 	// audioCodec 은 이 시청자가 실제로 받는 꼴(벡터는 raw = 1).
 	v.OKAttach = hex.EncodeToString(AttachOK{OK: OK{Session: 0x11223345, Token: 0xdeadbeef, UDPPort: 27200, Name: "redroid14_x86_64", VideoCodec: 0x68323634},
 		MaxFps: 60, AudioCodec: AudioCodecRaw, MaxSize: 960, Viewers: 2}.Encode())
+	okBase := AttachOK{OK: OK{Session: 0x11223345, Token: 0xdeadbeef, UDPPort: 27200, Name: "redroid14_x86_64", VideoCodec: CodecH264},
+		MaxFps: 60, AudioCodec: AudioCodecRaw, Viewers: 1, Features: OKFeatureResync}
+	okWith := func(viewers uint8, features uint8, s OKSettings) string {
+		o := okBase
+		o.Viewers, o.Features, o.Settings = viewers, features, &s
+		return hex.EncodeToString(o.Encode())
+	}
+	hello := Hello{Prefix: 0x1234, Audio: true, UDP: true, Attach: true, Ime: true, RemoteIme: true, Resync: true, MaxFps: 60, AudioCodec: AudioCodecRaw}
+	own, app := hello, hello
+	own.Settings = &HelloSettings{Codecs: CodecBitH264, OwnIfAlone: true}
+	app.Apply, app.Settings = true, &HelloSettings{BitRateKbps: 12000, Codecs: CodecBitH264 | CodecBitH265, CodecPref: CodecPrefH265}
+	v.Settings = map[string]string{
+		"hello_own_default":      hex.EncodeToString(own.Encode()),
+		"hello_apply_12000_h265": hex.EncodeToString(app.Encode()),
+		"ok_redroid_own":         okWith(1, OKFeatureResync, OKSettings{BitRateKbps: 8000, Encoder: "OMX.redroid.h264.encoder", CodecAvail: CodecBitH264, HasPick: true, Pick: PickOwn}),
+		"ok_default_follow":      okWith(2, OKFeatureResync, OKSettings{BitRateKbps: 12000, CapSupported: true, CodecAvail: CodecBitH264, HasPick: true, Pick: PickFollow}),
+		"ok_no_resync_no_pick":   okWith(1, 0, OKSettings{BitRateKbps: 12000, CapSupported: true, Encoder: "c2.x", CodecPref: CodecPrefH265, CodecAvail: CodecBitH264, CodecWhy: CodecWhyFallback}),
+	}
 	v.Log = map[string]string{
 		"stat":          hex.EncodeToString(EncodeLog(TypeLogStat, LogReq{Prefix: 0x254f, Name: "active.log.gz"})),
 		"put":           hex.EncodeToString(EncodeLog(TypeLogPut, LogReq{Prefix: 0x254f, Name: "0001.gz", Offset: 524288, Data: []byte{1, 2, 3}})),

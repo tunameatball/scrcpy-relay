@@ -42,6 +42,24 @@ class RelayProtocolTest {
         val oa = RelayProtocol.decodeOk(hex(v.getString("ok_attach")))
         org.junit.Assert.assertEquals(RelayProtocol.Shared(60, "raw", 960), oa.shared)
         org.junit.Assert.assertEquals(2, oa.viewers)
+        org.junit.Assert.assertNull(oa.applied)
+        val P = RelayProtocol; val st = v.getJSONObject("settings")
+        assertArrayEquals(hex(st.getString("hello_own_default")), P.helloAttach(0x1234, audio = true, udp = true, want = RelayProtocol.Shared(60, "raw"), apply = false, resync = true,
+            settings = RelayProtocol.Settings(ownIfAlone = true)))
+        assertArrayEquals(hex(st.getString("hello_apply_12000_h265")), P.helloAttach(0x1234, audio = true, udp = true, want = RelayProtocol.Shared(60, "raw"), apply = true, resync = true,
+            settings = RelayProtocol.Settings(12000, P.CODEC_BIT_H264 or P.CODEC_BIT_H265, P.PREF_H265)))
+        fun okOf(k: String) = P.decodeOk(hex(st.getString(k)))
+        assertEquals(RelayProtocol.Applied(8000, false, "OMX.redroid.h264.encoder", pick = P.PICK_OWN), okOf("ok_redroid_own").applied)
+        assertEquals(RelayProtocol.Applied(12000, true, "", pick = P.PICK_FOLLOW), okOf("ok_default_follow").applied)
+        assertEquals(RelayProtocol.Applied(12000, true, "c2.x", P.PREF_H265, P.CODEC_BIT_H264, P.WHY_FALLBACK), okOf("ok_no_resync_no_pick").applied)
+        org.junit.Assert.assertFalse(okOf("ok_no_resync_no_pick").resync)
+        // 잘렸거나 예약 비트가 서 있으면 거기부터 없는 것으로 본다. 모르는 pick 은 follow.
+        val full = hex(st.getString("ok_redroid_own"))
+        for (n in 84 until full.size) P.decodeOk(full.copyOf(n)).applied.let { a -> if (n < 114) org.junit.Assert.assertNull(a) else org.junit.Assert.assertNull(a!!.pick) }
+        fun edit(at: Int, x: Int) = P.decodeOk(full.copyOf().also { it[at] = x.toByte() }).applied!!
+        assertEquals(P.PICK_FOLLOW, edit(117, 9).pick)
+        org.junit.Assert.assertNull(edit(83, 0x2b or 16).pick)
+        assertEquals(RelayProtocol.Applied(8000, false, "OMX.redroid.h264.encoder"), edit(83, 0x2b or 4))
         val lg = v.getJSONObject("log")
         assertArrayEquals(hex(lg.getString("stat")), RelayLog.statPayload(0x254f, "active.log.gz"))
         assertArrayEquals(hex(lg.getString("put")), RelayLog.putPayload(0x254f, "0001.gz", 524288, byteArrayOf(1, 2, 3)))

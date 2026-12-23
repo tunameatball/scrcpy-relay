@@ -128,11 +128,11 @@ const (
 	jarHashCommand = "sha256sum " + scrcpyJarPath + " 2>/dev/null"
 )
 
-// startTemplate 은 공유 서버 명령(소리 raw·audio_source=output, 영상 8Mbps). 인코더 이름과 video_codec_options 는 고른 인코더에 따라 넣는다(encoder.go).
+// startTemplate 은 공유 서버 명령(소리 raw·audio_source=output, 영상 H.264). 인코더 이름·비트레이트와 video_codec_options 는 고른 인코더에 따라 넣는다(encoder.go).
 // 소리는 늘 raw 로 켜서 audio_bit_rate 는 넣지 않는다. max_size 는 0 이면 넣지 않는다.
 const startTemplate = "CLASSPATH=" + scrcpyJarPath + " app_process / com.genymobile.scrcpy.Server " + scrcpyVersion + " " +
 	"scid=%s log_level=verbose tunnel_forward=true audio=true audio_codec=raw audio_source=output control=true " +
-	"%svideo_codec=h264 max_fps=%d video_bit_rate=8000000 %s%s" +
+	"%svideo_codec=h264 max_fps=%d video_bit_rate=%d %s%s" +
 	"clipboard_autosync=false power_off_on_close=false cleanup=false"
 
 // startCommandHex 는 검사한 scid·설정으로만 명령을 만든다.
@@ -147,7 +147,7 @@ func startCommandHex(scid string, p proto.ServerParams, enc Encoder) (string, er
 	if p.MaxSize != 0 {
 		maxSize = fmt.Sprintf("max_size=%d ", p.MaxSize)
 	}
-	return fmt.Sprintf(startTemplate, scid, enc.nameArg(), p.MaxFps, enc.optionsArg(), maxSize), nil
+	return fmt.Sprintf(startTemplate, scid, enc.nameArg(), p.MaxFps, enc.BitRateKbps(p)*1000, enc.optionsArg(), maxSize), nil
 }
 
 // EnsureJar 는 Redroid 의 jar 가 이 중계기에 든 것과 같은지(sha256sum) 보고, 다르거나 없으면 sync 로 올린다. 올렸으면 true.

@@ -55,6 +55,12 @@ class ProtocolConstantsTest {
             "HELLO_LEGACY" to P.hello(1, 1, audio = true, udp = false).size,
             "HELLO_ATTACH" to P.helloAttach(1, audio = true, udp = false, want = RelayProtocol.Shared(60, "raw"), apply = false).size).mapValues { it.value.toLong() })
         assertEquals(c.getJSONObject("sizes").getLong("MAX_SHARD") * c.getJSONObject("sizes").getLong("MAX_DATA_SHARDS"), P.BLOCK_BYTES.toLong())
+        check("settings", mapOf("HELLO_FLAG" to P.FLAG_SETTINGS, "CAP_OWN_IF_ALONE" to P.CAP_OWN_IF_ALONE,
+            "HELLO_ATTACH_SETTINGS" to P.helloAttach(1, audio = true, udp = false, want = RelayProtocol.Shared(60, "raw"), apply = false, settings = RelayProtocol.Settings()).size,
+            "OK_BITRATE" to P.OK_FEATURE_BITRATE, "OK_CODEC" to P.OK_FEATURE_CODEC, "OK_PICK" to P.OK_FEATURE_PICK,
+            "CODEC_H264" to P.CODEC_BIT_H264, "CODEC_H265" to P.CODEC_BIT_H265, "PREF_AUTO" to P.PREF_AUTO, "PREF_H264" to P.PREF_H264, "PREF_H265" to P.PREF_H265,
+            "WHY_AUTO" to P.WHY_AUTO, "WHY_USER" to P.WHY_USER, "WHY_FALLBACK" to P.WHY_FALLBACK, "PICK_OWN" to P.PICK_OWN, "PICK_FOLLOW" to P.PICK_FOLLOW,
+            "PICK_RECENT_CHANGE" to P.PICK_RECENT_CHANGE, "PICK_APPLY" to P.PICK_APPLY).mapValues { it.value.toLong() })
         check("shared", mapOf("SHARED_PREFIX" to ScrcpyServer.SHARED_PREFIX.toLong()))
         check("log", mapOf("MAX_PUT" to RelayLog.MAX_PUT.toLong(), "MAX_MARK" to RelayLog.MAX_MARK.toLong()))
     }

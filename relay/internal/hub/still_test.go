@@ -65,7 +65,7 @@ func TestStillReattachSendsNow(t *testing.T) {
 	}
 }
 
-// MAX_BYTES 를 넘는 GOP 도 멈춘 화면이면 한 번 보내고 끝난다(되풀이해 묻지 않는다).
+// 시청자 대기열 상한을 넘는 GOP 도 멈춘 화면이면 한 번 보내고 끝난다(되풀이해 묻지 않는다).
 func TestStillBigGop(t *testing.T) {
 	testutil.CaptureLog(t)
 	h, s := offlineHub()
@@ -74,7 +74,7 @@ func TestStillBigGop(t *testing.T) {
 	h.mu.Lock()
 	gb := h.gopBytes
 	h.mu.Unlock()
-	if out := h.Resync(a.v, "request:decoder"); gb <= resyncMaxBytes || !out.Send || out.Reason != ResyncStill {
+	if out := h.Resync(a.v, "request:decoder"); gb <= viewerQueueBytes || !out.Send || out.Reason != ResyncStill {
 		t.Fatalf("gop %d: %+v", gb, out)
 	}
 	emptyQueue(a)

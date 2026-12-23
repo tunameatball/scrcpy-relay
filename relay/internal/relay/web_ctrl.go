@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"strconv"
@@ -106,6 +107,11 @@ type wHello struct {
 	Client      *string `json:"client"`
 	// 따라잡기 그리기 규칙을 지킨다(앱 HELLO bit6 과 같다). 없으면 옛 웹.
 	Resync *bool `json:"resync"`
+	// 설정 꼬리(앱 HELLO bit7 과 같은 뜻). bitrateKbps 가 있을 때만 나머지도 본다. 없으면 0.2.x 웹.
+	BitrateKbps *int  `json:"bitrateKbps"`
+	Codecs      *int  `json:"codecs"`    // 없으면 H.264 만
+	CodecPref   *int  `json:"codecPref"` // 없으면 자동
+	OwnIfAlone  *bool `json:"ownIfAlone"`
 }
 
 // webHello 는 검사를 마친 W_HELLO: attach Hello 와 웹에만 있는 것.
@@ -150,7 +156,26 @@ func parseWHello(p []byte) (webHello, error) {
 		return webHello{}, hub.ErrBadSettings
 	}
 	ah.MaxFps, ah.MaxSize = uint8(*h.MaxFps), uint16(*h.MaxSize)
-	if ah.Params().Validate() != nil {
+	if h.BitrateKbps != nil {
+		s := proto.HelloSettings{Codecs: proto.CodecBitH264, OwnIfAlone: h.OwnIfAlone != nil && *h.OwnIfAlone}
+		if *h.BitrateKbps < 0 || *h.BitrateKbps > math.MaxInt32 {
+			return webHello{}, hub.ErrBadSettings
+		}
+		s.BitRateKbps = uint32(*h.BitrateKbps)
+		for _, x := range []struct {
+			in  *int
+			out *uint8
+		}{{h.Codecs, &s.Codecs}, {h.CodecPref, &s.CodecPref}} {
+			if x.in != nil {
+				if *x.in < 0 || *x.in > 255 {
+					return webHello{}, hub.ErrBadSettings
+				}
+				*x.out = uint8(*x.in)
+			}
+		}
+		ah.Settings = &s
+	}
+	if ah.Params(proto.DefaultBitRateKbps).Validate() != nil || !ah.SettingsOK() {
 		return webHello{}, hub.ErrBadSettings
 	}
 	if h.Client != nil {
@@ -181,6 +206,18 @@ type wOK struct {
 	WT        *wtOK  `json:"wt,omitempty"` // want "wt" 이고 WT 입구가 켜져 있을 때만
 	// bit0 = RESYNC 를 받는다(RESYNC=off 면 0). 옛 웹은 모르는 칸을 버린다.
 	Features uint8 `json:"features"`
+	*WebSettings
+}
+
+// WebSettings 는 attach OK 의 설정 꼬리와 같은 것. W_HELLO 에 bitrateKbps 가 있던 웹에게만(그 밖의 W_OK 는 0.2.1 과 글자까지 같다).
+type WebSettings struct {
+	BitrateKbps  uint32 `json:"bitrateKbps"`
+	CapSupported bool   `json:"capSupported"`
+	Encoder      string `json:"encoder"`
+	CodecPref    uint8  `json:"codecPref"`
+	CodecAvail   uint8  `json:"codecAvail"`
+	CodecWhy     uint8  `json:"codecWhy"`
+	Pick         string `json:"pick,omitempty"` // ownIfAlone 을 보낸 웹에게만
 }
 
 func (o wOK) encode() []byte {
@@ -194,8 +231,17 @@ func (ss *session) webOK(info hub.JoinInfo) wOK {
 	if ss.hello.Audio {
 		audio = proto.AudioCodecName(info.AudioCodec)
 	}
-	return wOK{Session: ss.id, Token: ss.token, Name: info.Name, Codec: info.VideoCodec, MaxFps: info.Params.MaxFps,
+	ok := wOK{Session: ss.id, Token: ss.token, Name: info.Name, Codec: info.VideoCodec, MaxFps: info.Params.MaxFps,
 		MaxSize: info.Params.MaxSize, Audio: audio, Viewers: info.Viewers, WT: ss.webWT(), Features: ss.okFeatures()}
+	if ss.hello.Settings != nil {
+		s := info.Settings
+		ok.Features |= s.Features()
+		ok.WebSettings = &WebSettings{BitrateKbps: s.BitRateKbps, CapSupported: s.CapSupported, Encoder: s.Encoder, CodecPref: s.CodecPref, CodecAvail: s.CodecAvail, CodecWhy: s.CodecWhy}
+		if s.HasPick {
+			ok.Pick = proto.PickName(s.Pick)
+		}
+	}
+	return ok
 }
 
 // serveWSCtrl: Origin 검사 → WS 열기 → 10초 안에 W_HELLO → 세션. 세션이 끝날 때까지 돌아오지 않는다.

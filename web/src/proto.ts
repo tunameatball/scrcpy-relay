@@ -21,7 +21,21 @@ export interface WHello {
   want: "ws" | "wt"; maxDatagram: number; client: string;
   /** 따라잡기 그리기 규칙을 지킨다(앱 HELLO bit6 과 같은 뜻). 옛 중계기는 모르는 칸을 버린다. */
   resync?: boolean;
+  /** 설정 꼬리(앱 HELLO bit7 과 같은 뜻): 0 = 중계기 기본값. 이 칸이 있어야 중계기가 아래 셋도 보고, W_OK 에 답 칸을 붙인다. */
+  bitrateKbps?: number;
+  /** 받을 수 있는 코덱 비트(SETTINGS.CODEC_*, H.264 는 꼭). */
+  codecs?: number;
+  /** SETTINGS.PREF_*. */
+  codecPref?: number;
+  /** 실은 설정을 혼자일 때만 적용한다. */
+  ownIfAlone?: boolean;
 }
+
+export type Pick = "own" | "follow" | "recent_change" | "apply";
+
+/** 설정 꼬리(protocol/constants.json settings). */
+export const SETTINGS = { OK_BITRATE: 2, OK_CODEC: 8, OK_PICK: 32, DEFAULT_KBPS: 8000, MIN_KBPS: 2000, MAX_KBPS: 25000, CODEC_H264: 1, CODEC_H265: 2,
+  PREF_AUTO: 0, PREF_H264: 1, PREF_H265: 2, WHY_AUTO: 0, WHY_USER: 1, WHY_FALLBACK: 2 } as const;
 
 /** W_OK. */
 export interface WOk {
@@ -31,6 +45,12 @@ export interface WOk {
   wt?: WtInfo;
   /** bit0(RESYNC.FEATURE) = 중계기가 RESYNC 를 받는다. 옛 중계기는 보내지 않는다(없음 = 0). */
   features?: number;
+  /** 아래는 bitrateKbps 를 보냈고 중계기가 0.3.0 이상일 때만: 떠 있는 서버의 비트레이트, 그 인코더가 지키는지, 이름("" 은 기기의 기본). */
+  bitrateKbps?: number; capSupported?: boolean; encoder?: string;
+  /** 지금 코덱 바람, 중계기가 낼 수 있는 코덱 비트, 지금 코덱(codec)을 고른 까닭(SETTINGS.WHY_*). */
+  codecPref?: number; codecAvail?: number; codecWhy?: number;
+  /** ownIfAlone 을 보냈을 때만: 누구의 설정을 썼나. 모르는 값은 follow 로 본다. */
+  pick?: Pick;
 }
 
 /** W_OK wt: WebTransport 주소, 인증서 DER 의 SHA-256(base64), 한 번 쓰는 token(hex). */

@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// 상수: protocol/constants.json resync(constants_test.go). MAX_BYTES 는 시청자 대기열 상한과 같다.
+// 상수: protocol/constants.json resync(constants_test.go). MAX_BYTES 는 GOP 기억 상한과 같다: 보낼지는 크기가 아니라 회선 여유(catchup)로 정한다.
 const (
-	resyncMaxBytes        = viewerQueueBytes
+	resyncMaxBytes        = gopMaxBytes
 	resyncMarginMs        = 150
 	resyncDefaultKeyIntMs = 2500
 	resyncMinAgeMs        = 100

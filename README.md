@@ -153,7 +153,8 @@ authorizations" in the device's developer options.
 | `IDLE_S` | `15` | Close a session when its control path is silent this long (seconds). |
 | `SHARED_IDLE_S` | `60` | Stop the shared scrcpy server this long after the last viewer leaves (seconds). |
 | `VIDEO_ENCODER` | *(automatic)* | Name of the H.264 encoder on the device. Automatic: Redroid's (`OMX.redroid.h264.encoder`) if the device has it, otherwise the device's default. The relay asks the device once, before it first starts the server. |
-| `VIDEO_KEY_INTERVAL_S` | *(automatic)* | Seconds between key frames, 0.5 to 8. Automatic: not set for Redroid's encoder, 2.5 for others (scrcpy's own default of 10 makes viewers wait longer when they join and is too much video for the relay to remember). An encoder may ignore it, and many count it in frames as if the video always ran at 60 fps: when little changes on the screen, key frames come less often. |
+| `VIDEO_BIT_RATE_KBPS` | `8000` | Video bit rate in kbit/s for viewers that do not ask for one, 2000 to 25000. Redroid's encoder ignores the bit rate, so there it changes nothing. |
+| `VIDEO_KEY_INTERVAL_S` | *(automatic)* | Seconds between key frames, 0.5 to 8. Automatic: not set for Redroid's encoder, 2.5 for others (scrcpy's own default of 10 makes viewers wait longer when they join and is too much video for the relay to remember). At 25 Mbps, more than about 4 seconds is also too much: someone who joins then waits for the next key frame. An encoder may ignore it, and many count it in frames as if the video always ran at 60 fps: when little changes on the screen, key frames come less often. |
 | `RESYNC` | *(on)* | `off` turns resync off (viewers wait for the next key frame after a break, as before). |
 | `TZ` | | Time zone for log timestamps (`compose.yaml` default `UTC`). |
 
@@ -289,7 +290,9 @@ and the `Origin` check only stops browsers, not other clients. It was designed t
   leftover shared scrcpy servers on the device, including the other relay's.
 - At most 3 viewers at once. When a viewer changes fps or size, the shared server restarts and every other viewer
   briefly reconnects.
-- Fixed video settings: 8 Mbps, fps 30 or 60, size 0 (original), 1280 or 960. No clipboard sync.
+- Video settings: fps 30 or 60, size 0 (original), 1280 or 960, and the bit rate set with `VIDEO_BIT_RATE_KBPS`. Redroid's
+  encoder ignores the bit rate. For other encoders the relay assumes they follow it, but this was checked only with a
+  simulated device. No clipboard sync.
 - The UDP ports must be published with the same host and container numbers (`27200/udp`, `27201/udp`): the relay
   tells the clients its own port numbers.
 - The app takes the relay address as an IPv4 address or a host name (no IPv6 addresses).

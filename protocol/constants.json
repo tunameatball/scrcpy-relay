@@ -97,7 +97,7 @@
     "SHARED_IDLE_S": 60,
     "VIEWER_QUEUE_MS": 2000,
     "VIEWER_QUEUE_BYTES": 4194304,
-    "GOP_MAX_BYTES": 8388608,
+    "GOP_MAX_BYTES": 12582912,
     "MAX_FPS": [30, 60],
     "MAX_SIZE": [0, 1280, 960]
   },
@@ -129,6 +129,17 @@
     "_comment": "다시 맞추기(PROTOCOL.md '다시 맞추기'). 다른 묶음과 따로라 옛 시험을 깨지 않는다.",
     "T_RESYNC": 31, "HELLO_FLAG": 64, "OK_FEATURE": 1,
     "WHY_OTHER": 0, "WHY_UDP_LOSS": 1, "WHY_DECODER": 2, "WHY_REATTACH": 3,
-    "MAX_BYTES": 4194304, "MARGIN_MS": 150, "DEFAULT_KEY_INTERVAL_MS": 2500, "MIN_AGE_MS": 100, "BUSY_MS": 300, "CATCHUP_TIMEOUT_MS": 5000
+    "MAX_BYTES": 12582912, "MARGIN_MS": 150, "DEFAULT_KEY_INTERVAL_MS": 2500, "MIN_AGE_MS": 100, "BUSY_MS": 300, "CATCHUP_TIMEOUT_MS": 5000
+  },
+  "settings": {
+    "_comment": "0.3.0 설정 꼬리(PROTOCOL.md 'Settings tail'). HELLO bit7(HELLO_FLAG) 이면 HELLO_ATTACH_SETTINGS 바이트. OK_* 는 attach OK·W_OK features 비트(bit2·4·6·7 은 예약). W_OK pick 은 PICK_* 의 소문자 이름.",
+    "HELLO_FLAG": 128, "HELLO_ATTACH_SETTINGS": 24, "CAP_OWN_IF_ALONE": 16,
+    "OK_BITRATE": 2, "OK_CODEC": 8, "OK_PICK": 32,
+    "DEFAULT_KBPS": 8000, "MIN_KBPS": 2000, "MAX_KBPS": 25000,
+    "CODEC_H264": 1, "CODEC_H265": 2,
+    "PREF_AUTO": 0, "PREF_H264": 1, "PREF_H265": 2,
+    "WHY_AUTO": 0, "WHY_USER": 1, "WHY_FALLBACK": 2,
+    "PICK_OWN": 0, "PICK_FOLLOW": 1, "PICK_RECENT_CHANGE": 2, "PICK_APPLY": 3,
+    "CHANGE_GUARD_MS": 15000
   }
 }

@@ -45,6 +45,8 @@ type Config struct {
 	TestDrop time.Duration
 	// 공유 서버 끝내기·쓸기 adb shell 에 주는 시간(0 이면 3초, hub.Config.KillTimeout).
 	KillTimeout time.Duration
+	// 시청자가 비트레이트를 말하지 않을 때의 값(0 이면 proto.DefaultBitRateKbps).
+	BitRateKbps int
 	// 공유 서버: 마지막 시청자가 나간 뒤 끝내기까지(0 이면 SharedIdle = 60초).
 	SharedIdle time.Duration
 	// STATS 주기(0 이면 5초). 시험용.
@@ -110,6 +112,9 @@ type Server struct {
 }
 
 func NewServer(cfg Config) (*Server, error) {
+	if cfg.BitRateKbps == 0 {
+		cfg.BitRateKbps = proto.DefaultBitRateKbps
+	}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		return nil, err
@@ -135,7 +140,7 @@ func NewServer(cfg Config) (*Server, error) {
 	if !cfg.ImeLinkOff {
 		go s.imeLink.run()
 	}
-	s.hub = hub.New(hub.Config{AdbAddr: cfg.AdbAddr, Idle: cfg.SharedIdle, KillTimeout: s.killTimeout(), SharedPrefix: cfg.SharedPrefix,
+	s.hub = hub.New(hub.Config{AdbAddr: cfg.AdbAddr, Idle: cfg.SharedIdle, KillTimeout: s.killTimeout(), SharedPrefix: cfg.SharedPrefix, BitRateKbps: cfg.BitRateKbps,
 		OnStart: func(why string) { go s.ime.sync(why) }})
 	if err := s.startHTTP(); err != nil {
 		ln.Close()
@@ -360,8 +365,8 @@ func (s *Server) handleConn(c net.Conn, healthOnly bool) {
 			c.Close()
 			return
 		}
-		if _, okAudio := h.WantAudio(); h.Params().Validate() != nil || !okAudio {
-			log.Printf("reject hello from=%s prefix=%04x reason=bad_settings fps=%d audio_codec=%d max_size=%d", c.RemoteAddr(), h.Prefix, h.MaxFps, h.AudioCodec, h.MaxSize)
+		if _, okAudio := h.WantAudio(); h.Params(s.cfg.BitRateKbps).Validate() != nil || !okAudio || !h.SettingsOK() {
+			log.Printf("reject hello from=%s prefix=%04x reason=bad_settings fps=%d audio_codec=%d max_size=%d%s", c.RemoteAddr(), h.Prefix, h.MaxFps, h.AudioCodec, h.MaxSize, wantSettings(h))
 			_ = proto.WriteFrame(c, proto.TypeErr, []byte(hub.ErrBadSettings.Error()))
 			c.Close()
 			return
@@ -438,6 +443,15 @@ func randU32() uint32 {
 	return binary.BigEndian.Uint32(b[:])
 }
 
+// wantSettings 는 시청자가 실은 설정 꼬리(세션 시작 줄). 0.2.x 시청자면 빈 글(줄이 0.2.1 과 같다).
+func wantSettings(h proto.Hello) string {
+	if h.Settings == nil {
+		return ""
+	}
+	s := h.Settings
+	return fmt.Sprintf(" want_bitrate_kbps=%d want_codecs=%d want_codec_pref=%d own=%t", s.BitRateKbps, s.Codecs, s.CodecPref, s.OwnIfAlone)
+}
+
 // webInfo 는 웹 세션(/ws)에만 있는 것. 앱 세션이면 nil.
 type webInfo struct {
 	client string // W_HELLO client(로그용)
@@ -459,6 +473,7 @@ func (s *Server) startSession(ctrl ctrlPath, h proto.Hello, web *webInfo) {
 	ss.viewer = hub.NewViewer(fmt.Sprintf("%08x", ss.id), h.Prefix, h.Audio, want, ss.closed, ss.fail)
 	// 다시 맞추기: bit6 시청자만 넘침 때 스스로. 보내기 속도 상한은 UDP·WT 길만(PACE_MBPS), TCP·WS 는 없음.
 	ss.viewer.SetResync(h.Resync && !s.cfg.ResyncOff, ss.resyncPaceBps)
+	ss.viewer.SetOwn(web != nil, h.Settings != nil && h.Settings.OwnIfAlone)
 	ss.touch()
 	s.mu.Lock()
 	byPrefix := s.byPrefix
@@ -476,6 +491,10 @@ func (s *Server) startSession(ctrl ctrlPath, h proto.Hello, web *webInfo) {
 			old.Close("replaced_by_new_session")
 		}
 	}
+	p := h.Params(s.cfg.BitRateKbps)
+	if h.Settings != nil && h.Settings.BitRateKbps != 0 && int64(h.Settings.BitRateKbps) != int64(p.BitRateKbps) {
+		log.Printf("bitrate clamp id=%08x prefix=%04x want_kbps=%d used_kbps=%d", ss.id, h.Prefix, h.Settings.BitRateKbps, p.BitRateKbps)
+	}
 	mode := "tcp"
 	if h.UDP {
 		mode = "udp"
@@ -485,14 +504,12 @@ func (s *Server) startSession(ctrl ctrlPath, h proto.Hello, web *webInfo) {
 	}
 	ss.mode = mode
 	if web != nil {
-		p := h.Params()
-		log.Printf("session start id=%08x prefix=%04x scid=%08x mode=%s audio=%t from=%s attach=1 fps=%d max_size=%d audio_want=%s apply=%t web=1 client=%s",
-			ss.id, h.Prefix, h.Scid, mode, h.Audio, ctrl.remoteAddr(), p.MaxFps, p.MaxSize, web.audio, h.Apply, strconv.Quote(web.client))
+		log.Printf("session start id=%08x prefix=%04x scid=%08x mode=%s audio=%t from=%s attach=1 fps=%d max_size=%d audio_want=%s apply=%t%s web=1 client=%s",
+			ss.id, h.Prefix, h.Scid, mode, h.Audio, ctrl.remoteAddr(), p.MaxFps, p.MaxSize, web.audio, h.Apply, wantSettings(h), strconv.Quote(web.client))
 	} else {
-		p := h.Params()
 		want, _ := h.WantAudio()
-		log.Printf("session start id=%08x prefix=%04x scid=%08x mode=%s audio=%t from=%s attach=1 fps=%d max_size=%d audio_want=%s apply=%t",
-			ss.id, h.Prefix, h.Scid, mode, h.Audio, ctrl.remoteAddr(), p.MaxFps, p.MaxSize, proto.AudioCodecName(want), h.Apply)
+		log.Printf("session start id=%08x prefix=%04x scid=%08x mode=%s audio=%t from=%s attach=1 fps=%d max_size=%d audio_want=%s apply=%t%s",
+			ss.id, h.Prefix, h.Scid, mode, h.Audio, ctrl.remoteAddr(), p.MaxFps, p.MaxSize, proto.AudioCodecName(want), h.Apply, wantSettings(h))
 	}
 	go ss.run()
 }

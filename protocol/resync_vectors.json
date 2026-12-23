@@ -38,7 +38,7 @@
    "in": {
     "gop_ok": true,
     "busy": false,
-    "gop_bytes": 5000000,
+    "gop_bytes": 13000000,
     "gop_age_ms": 2000,
     "key_interval_ms": 2500,
     "cap_bps": 100000000,
@@ -274,7 +274,7 @@
    "in": {
     "gop_ok": true,
     "busy": false,
-    "gop_bytes": 5000000,
+    "gop_bytes": 13000000,
     "gop_age_ms": 2000,
     "key_interval_ms": 2500,
     "cap_bps": 20000000,
@@ -284,7 +284,7 @@
    "want": {
     "decision": "send",
     "reason": "still",
-    "est_ms": 2000
+    "est_ms": 5200
    }
   },
   {

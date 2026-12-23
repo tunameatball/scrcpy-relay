@@ -34,9 +34,13 @@ func TestStartCommandExact(t *testing.T) {
 			"video_encoder=OMX.redroid.h264.encoder video_codec=h264 max_fps=60 video_bit_rate=8000000 max_size=1280 " +
 			"clipboard_autosync=false power_off_on_close=false cleanup=false"},
 	} {
-		got, err := startCommandHex("7fff1234", c.p, Encoder{redroidEncoder})
-		if err != nil || got != c.want {
-			t.Fatalf("%v: %v\n got %q\nwant %q", c.p, err, got, c.want)
+		// Redroid 의 인코더는 비트레이트를 무시한다: 무엇을 청해도 0.2.1 과 글자까지 같다.
+		for _, kbps := range []int{0, 2000, proto.DefaultBitRateKbps, 25000} {
+			c.p.BitRateKbps, c.p.CodecPref = kbps, uint8(kbps%3)
+			got, err := startCommandHex("7fff1234", c.p, Encoder{redroidEncoder})
+			if err != nil || got != c.want {
+				t.Fatalf("%v: %v\n got %q\nwant %q", c.p, err, got, c.want)
+			}
 		}
 	}
 }

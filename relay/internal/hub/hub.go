@@ -40,11 +40,15 @@ const (
 	viewerQueueBytes = 4 << 20
 	// GOP 기억 상한. 넘으면 다음 키프레임까지 기억하지 않는다(늦게 붙는 시청자는 키프레임을 기다린다).
 	// 미리 넣은 GOP 는 대기열 넘침 셈(바이트·나이)에 들지 않는다(queue.go over).
-	gopMaxBytes = 8 << 20
+	// 가장 높은 비트레이트(25Mbps)로 키 간격 2.5초면 7.8MB 다. 장면에 따라 평균을 넘는 몫까지 넉넉히 둔다.
+	gopMaxBytes = 12 << 20
 	// 1분 안에 이만큼 다시 띄우면 그만둔다(서버가 곧바로 죽는 고리).
 	maxRestartsPerMin = 5
 	// 서버 끝내기 adb shell 에 주는 시간의 기본값(Config.KillTimeout 이 0 일 때).
 	defaultKillTimeout = 3 * time.Second
+	// 설정을 바꿔 다른 기기를 닫은 뒤 이만큼은 혼자 붙은 기기도 바뀐 값을 따른다. 닫힌 기기는 곧 되붙는데, 바꾼 기기가 마침 끊겨 있으면 혼자로 보여
+	// 자기 값으로 되돌린다. 그러면 두 기기가 번갈아 서버를 다시 띄울 수 있다. 조용한 연결을 닫기까지의 기본 시간(IDLE_S 15초)과 같게 둔다.
+	changeGuard = 15 * time.Second
 )
 
 // Join 이 돌려주는 오류 중 앱에 그대로 보내는 까닭(ERR).
@@ -68,7 +72,8 @@ type Config struct {
 	// SharedPrefix 는 공유 서버 scid 의 위 16비트(0 이면 proto.SharedPrefix = 0x7fff). 개발 중계기가 운영 공유 서버와
 	// 섞이지 않게 다른 값(예 0x7ffe)을 쓴다. 시작·끝 쓸기도 이 접두만 쓴다.
 	SharedPrefix uint16
-	// OnStart 는 공유 서버가 뜰 때마다(why=first|settings|capture_reset|exit) 부른다(막지 않게 부르는 쪽이 go). 화면 키보드 맞추기.
+	BitRateKbps  int // 시청자가 말하지 않을 때의 비트레이트(0 이면 proto.DefaultBitRateKbps)
+	// OnStart 는 공유 서버가 뜰 때마다(why=first|settings|own|capture_reset|exit) 부른다(막지 않게 부르는 쪽이 go). 화면 키보드 맞추기.
 	OnStart func(why string)
 }
 
@@ -99,6 +104,8 @@ type Hub struct {
 	idleGen  int
 	idle     *time.Timer
 	restarts []time.Time
+	changeAt time.Time // 설정을 바꿔 다른 기기를 닫은 때(changeGuard)
+	noCap    bool      // 마지막으로 뜬 서버의 인코더가 비트레이트를 지키지 않는다: 그 값만 달라서는 다시 띄우지 않는다
 
 	// 기억(GOP)
 	meta          *proto.Packet
@@ -129,6 +136,9 @@ type Hub struct {
 func New(cfg Config) *Hub {
 	if cfg.KillTimeout <= 0 {
 		cfg.KillTimeout = defaultKillTimeout
+	}
+	if cfg.BitRateKbps == 0 {
+		cfg.BitRateKbps = proto.DefaultBitRateKbps
 	}
 	h := &Hub{cfg: cfg, state: StateDown, viewers: map[*Viewer]struct{}{}, tracks: map[uint8]audioTrack{}, idleAfter: cfg.Idle}
 	h.src.reset()
@@ -167,7 +177,60 @@ func (h *Hub) SweepOrphans() {
 	}()
 }
 
-// Join 은 시청자를 붙인다. 서버가 없으면 [want] 로 띄우고, [apply] 면서 값이 다르면 다른 시청자를 닫고(settings_changed) 다시 띄운다.
+// fillLocked 는 0.2.x 시청자가 말하지 않은 값(비트레이트·코덱 바람)을 채운다: 서버가 있으면 지금 값, 없으면 기본값.
+func (h *Hub) fillLocked(p proto.ServerParams) proto.ServerParams {
+	if p.BitRateKbps == 0 {
+		if h.state == StateDown {
+			p.BitRateKbps, p.CodecPref = h.cfg.BitRateKbps, proto.CodecPrefAuto
+		} else {
+			p.BitRateKbps, p.CodecPref = h.params.BitRateKbps, h.params.CodecPref
+		}
+	}
+	return p
+}
+
+// pickLocked 는 이 시청자가 실은 설정을 쓸지(PickOwn·PickApply) 지금 값을 따를지(PROTOCOL.md "Whose settings are used"). 다른 기기는 같은
+// 기기의 옛 세션을 뺀 시청자다: 끊겼다 되붙는 기기가 자기 옛 세션 때문에 혼자가 아닌 것으로 보이지 않게.
+func (h *Hub) pickLocked(v *Viewer, apply bool, now time.Time) (pick uint8, others int) {
+	for o := range h.viewers {
+		if o != v && !v.sameDevice(o) {
+			others++
+		}
+	}
+	switch {
+	case apply:
+		pick = proto.PickApply
+	case h.state == StateDown:
+		pick = proto.PickOwn
+	case !v.own || others > 0:
+		pick = proto.PickFollow
+	case !h.changeAt.IsZero() && now.Sub(h.changeAt) < changeGuard:
+		pick = proto.PickRecentChange
+	default:
+		pick = proto.PickOwn
+	}
+	return pick, others
+}
+
+// needRestartLocked 는 [want] 로 바꾸려면 서버를 다시 띄워야 하는지. 코덱 바람은 고른 코덱이 달라질 때만인데, 지금은 H.264 뿐이라 달라지지 않는다.
+func (h *Hub) needRestartLocked(want proto.ServerParams) bool {
+	now := h.params
+	return want.MaxFps != now.MaxFps || want.MaxSize != now.MaxSize || (want.BitRateKbps != now.BitRateKbps && !h.noCap)
+}
+
+// codecWhy 는 H.264 를 고른 까닭.
+func codecWhy(pref uint8) uint8 {
+	switch pref {
+	case proto.CodecPrefH264:
+		return proto.CodecWhyUser
+	case proto.CodecPrefH265:
+		return proto.CodecWhyFallback
+	}
+	return proto.CodecWhyAuto
+}
+
+// Join 은 시청자를 붙인다. 서버가 없으면 [want] 로 띄운다. 있으면 [want] 를 쓸지 pickLocked 가 고르고, 쓰는데 값이 다르면 다른 시청자를 닫고
+// (settings_changed) 다시 띄운다.
 // 서버가 올라오면 기억을 대기열에 먼저 넣고 돌아온다. [wait] 안에 못 올라오면 오류.
 func (h *Hub) Join(v *Viewer, want proto.ServerParams, apply bool, wait time.Duration) (JoinInfo, error) {
 	if want.Validate() != nil {
@@ -195,11 +258,16 @@ func (h *Hub) Join(v *Viewer, want proto.ServerParams, apply bool, wait time.Dur
 	h.viewers[v] = struct{}{}
 	h.disarmIdle()
 	var kick []*Viewer
+	now := time.Now()
+	want = h.fillLocked(want)
+	pick, others := h.pickLocked(v, apply, now)
+	use, restart := pick == proto.PickOwn || pick == proto.PickApply, false
 	switch {
-	case h.state == StateDown:
+	case use && h.state == StateDown:
 		h.params = want
 		h.beginStart("first")
-	case apply && want != h.params:
+	case use && h.needRestartLocked(want):
+		restart = true
 		for o := range h.viewers {
 			if o != v {
 				kick = append(kick, o)
@@ -207,10 +275,21 @@ func (h *Hub) Join(v *Viewer, want proto.ServerParams, apply bool, wait time.Dur
 			}
 		}
 		h.pruneTracksLocked()
-		log.Printf("shared restart why=settings from=%q to=%q kicked=%d", h.params.String(), want.String(), len(kick))
+		if others > 0 {
+			h.changeAt = now
+		}
+		why := "settings"
+		if pick == proto.PickOwn {
+			why = "own"
+		}
+		log.Printf("shared restart why=%s from=%q to=%q kicked=%d", why, h.params.String(), want.String(), len(kick))
 		h.params = want
-		h.beginStart("settings")
+		h.beginStart(why)
+	case use:
+		h.params = want // 다시 띄우지 않아도 되는 값만 다르다: 적어 두고 다음에 띄울 때 쓴다
 	}
+	log.Printf("hub join_pick viewer=%s prefix=%04x web=%t why=%s others=%d mine=%q used=%q restart=%t", v.name, v.prefix, v.web, proto.PickName(pick), others,
+		want.String(), h.params.String(), restart)
 	h.mu.Unlock()
 	for _, o := range kick {
 		o.kick("settings_changed")
@@ -231,7 +310,9 @@ func (h *Hub) Join(v *Viewer, want proto.ServerParams, apply bool, wait time.Dur
 				v.track = proto.AudioCodecRaw // 소리를 받지 않으면 부호기를 만들지 않는다
 			}
 			v.aud.codec.Store(uint32(v.track))
-			info := JoinInfo{Name: h.cur.name, VideoCodec: h.cur.codec, Params: h.params, AudioCodec: v.track, Viewers: len(h.viewers)}
+			info := JoinInfo{Name: h.cur.name, VideoCodec: h.cur.codec, Params: h.params, AudioCodec: v.track, Viewers: len(h.viewers),
+				Settings: proto.OKSettings{BitRateKbps: uint32(h.cur.encoder.BitRateKbps(h.cur.params)), CapSupported: h.cur.encoder.CapSupported(), Encoder: h.cur.encoder.Name,
+					CodecPref: h.params.CodecPref, CodecAvail: proto.CodecBitH264, CodecWhy: codecWhy(h.params.CodecPref), HasPick: v.own, Pick: pick}}
 			h.prefillLocked(v)
 			v.active = true
 			h.mu.Unlock()
@@ -508,13 +589,14 @@ func (h *Hub) doStart(ep int, old *sharedServer, params proto.ServerParams, read
 	h.src.reset()
 	h.cur = s
 	h.state = StateUp
+	h.noCap = !s.encoder.CapSupported()
 	earlyWhy, earlyDetail := s.earlyWhy, s.earlyDetail
 	h.mu.Unlock()
 	if earlyWhy != "" {
 		defer h.serverGone(s, earlyWhy, earlyDetail+" early=1")
 	}
-	log.Printf("shared start scid=%08x fps=%d audio_codec=raw max_size=%d ms=%d jar_pushed=%t name=%q why=%s encoder=%s",
-		s.scid, params.MaxFps, params.MaxSize, time.Since(t0).Milliseconds(), pushed, s.name, why, s.encoder)
+	log.Printf("shared start scid=%08x fps=%d audio_codec=raw max_size=%d ms=%d jar_pushed=%t name=%q why=%s encoder=%s bitrate_kbps=%d cap=%t",
+		s.scid, params.MaxFps, params.MaxSize, time.Since(t0).Milliseconds(), pushed, s.name, why, s.encoder.Label(), s.encoder.BitRateKbps(params), s.encoder.CapSupported())
 	if h.cfg.OnStart != nil {
 		h.cfg.OnStart(why)
 	}

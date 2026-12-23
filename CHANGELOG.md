@@ -9,6 +9,13 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ### Added
 
+- **Relay, video bit rate**: `VIDEO_BIT_RATE_KBPS` sets the bit rate (2000 to 25000, default 8000 as before). Redroid's encoder
+  ignores the bit rate, so its server command stays the same as in 0.2.1. For other encoders this was checked with a
+  simulated device only.
+- **Protocol, settings tail**: a viewer can now also ask for a bit rate, say which video codecs it can decode, and ask that its
+  settings be used only while no other device is watching. The relay answers with the values in use. Older apps, browsers
+  and relays keep working: without the tail every byte is the same as in 0.2.1. The relay still sends H.264 only
+  (PROTOCOL "Settings tail").
 - **Relay, automatic video encoder**: devices other than Redroid no longer need an encoder name. The relay asks the device
   once which encoders it has. With Redroid's encoder the server command is exactly the same as in 0.2.1; without it the
   relay uses the device's default encoder and asks for a key frame every 2.5 seconds. New variables `VIDEO_ENCODER` and
@@ -40,6 +47,8 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ### Changed
 
+- Relay: it now remembers up to 12 MB of video since the last key frame (was 8 MB), and may resend all of it (was 4 MB), to leave
+  room for higher bit rates.
 - Web: the audio receiver is now a separate script that loads with low priority after the page, so the JS needed for
   the first screen drops from 48.7 KB to 42.0 KB gzip. Audio that arrives before the script is queued. The 50 KB budget
   covers the first-load scripts only; later scripts have their own budget of 16 KB.

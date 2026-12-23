@@ -14,4 +14,5 @@ func TestConstantsMatchProtocol(t *testing.T) {
 	// 다시 맞추기 판단 상수(틀·비트·why 는 proto 패키지 시험이 본다. CATCHUP_TIMEOUT_MS 는 시청자 몫).
 	testutil.CheckInts(t, c, "resync", map[string]int64{"MAX_BYTES": resyncMaxBytes, "MARGIN_MS": resyncMarginMs,
 		"DEFAULT_KEY_INTERVAL_MS": resyncDefaultKeyIntMs, "MIN_AGE_MS": resyncMinAgeMs, "BUSY_MS": resyncBusy.Milliseconds()})
+	testutil.CheckInts(t, c, "settings", map[string]int64{"CHANGE_GUARD_MS": changeGuard.Milliseconds()})
 }

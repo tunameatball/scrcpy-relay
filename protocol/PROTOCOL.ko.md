@@ -85,13 +85,13 @@ HELLO flags **bit2 = attach** 가 꼭 있어야 한다: 시청자는 Hub 에 붙
 
 | 자리 | 칸 | 뜻 |
 |---|---|---|
-| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | 지금 꼴. flags: bit0 소리 받기, bit1 udp, **bit2 attach**, **bit3 설정 적용**, **bit4 IME_STATE 받기**(아래 "화면 키보드"), **bit5 원격 입력기 길**(아래 "원격 입력기"), **bit6 따라잡기 그리기 규칙을 지킨다**(아래 "다시 맞추기") |
+| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | 지금 꼴. flags: bit0 소리 받기, bit1 udp, **bit2 attach**, **bit3 설정 적용**, **bit4 IME_STATE 받기**(아래 "화면 키보드"), **bit5 원격 입력기 길**(아래 "원격 입력기"), **bit6 따라잡기 그리기 규칙을 지킨다**(아래 "다시 맞추기"), **bit7 뒤에 설정 꼬리 8바이트가 있다**(아래 "설정 꼬리") |
 | 12 | maxFps u8 | 30 또는 60 (서버 설정) |
 | 13 | audioCodec u8 | **이 시청자가 받을 소리 꼴**(서버 설정 아님): 1 raw, 2 flac, 3 opus. 0 은 raw 로 본다. 4 이상은 ERR `bad_settings` |
 | 14 | maxSize u16 | 0 = 원래 크기(웹용, 앱은 0) · 1280 · 960 (서버 설정) |
 
-- 서버 설정은 maxFps·maxSize 둘이다. 서버가 없으면 이 값으로 띄운다(허용 목록 밖이면 ERR `bad_settings`).
-- 서버가 있으면 무시한다. 단 **bit3** 이 서 있고 maxFps·maxSize 가 다르면 서버를 그 값으로 다시 띄운다. 이때 다른 시청자는 연결이 닫히고(ERR `settings_changed`) 스스로 다시 붙는다.
+- 서버 설정은 maxFps·maxSize 와, 설정 꼬리의 비트레이트·코덱 바람이다. 서버가 없으면 이 값으로 띄운다(허용 목록 밖이면 ERR `bad_settings`).
+- 서버가 있으면 무시한다. 단 **bit3** 이 서 있고 값이 다르면 서버를 새 값으로 다시 띄운다(`own_if_alone` 시청자는 bit3 없이도 그럴 수 있다, "누구의 설정을 쓰나"). 이때 다른 시청자는 연결이 닫히고(ERR `settings_changed`) 스스로 다시 붙는다.
   앱의 화질 바꾸기가 이 길이다. 다른 시청자에게는 알림을 띄우지 않고 로그만 남긴다. **소리 꼴은 bit3 과 상관없이 서버를 다시 띄우지 않는다.**
 - 소리: 공유 서버는 소리를 늘 **raw**(`audio_codec=raw`, audio_bit_rate 없음, 48kHz 스테레오 s16le, 패킷마다 1024 샘플 = 21.33ms
   = 4096B)로 잡는다. 시청자마다 audioCodec 으로 받을 꼴을 고른다. 중계기는 raw 를 그대로 주거나, 그 꼴을 고른 시청자 모두가 나눠 쓰는 부호기 하나(꼴마다)로
@@ -100,8 +100,52 @@ HELLO flags **bit2 = attach** 가 꼭 있어야 한다: 시청자는 Hub 에 붙
   udp 는 아래 UDP 절(raw 는 AUDIO_PIECE, flac·opus 는 프레임 크기로 AUDIO·AUDIO_PIECE).
 
 attach OK 는 지금 OK 꼴(session·token·udpPort·name[64]·videoCodec) 끝에 **maxFps u8 · audioCodec u8 · maxSize u16 · viewers u8** 을 더하고,
-0 이 아니면 그 뒤에 **features u8** 을 붙인다(bit0: RESYNC 를 받는다, 아래 "다시 맞추기". 옛 앱은 viewers 까지만 읽는다).
+0 이 아니면 그 뒤에 **features u8** 을 붙인다(bit0: RESYNC 를 받는다, 아래 "다시 맞추기". 옛 앱은 viewers 까지만 읽는다. 나머지 비트는 설정 꼬리를 보낸 시청자에게만).
 maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로 받는 꼴(부호기를 못 만들면 — 이 빌드에 없음·초기화 실패 — 바란 꼴 대신 1 raw), viewers 는 자기를 넣은 수. 앱은 이 값으로 자기 설정 표시를 맞춘다.
+
+### 설정 꼬리 (0.3.0~)
+
+상수는 `constants.json` 의 `settings`, 바이트 보기는 `vectors.json` 의 `settings` 와 `web_vectors.json` 의 `w_hello_settings`·`w_ok_settings` 다. 모두 없어도 되는 것이다: 꼬리를 보내지 않는
+시청자는 0.2.1 과 똑같은 바이트를 받고, 옛 중계기는 꼬리를 무시한다(그 OK 에는 bit1 이 없어 시청자가 안다). **예약한 칸과 비트는 0 으로 보내고, 받는 쪽은 무시한다.**
+
+flags **bit7**(`HELLO_FLAG` = 128)이 선 HELLO attach 는 24바이트(`HELLO_ATTACH_SETTINGS`)다. 위 16바이트 뒤에:
+
+| 자리 | 칸 | 뜻 |
+|---|---|---|
+| 16 | bitrate_kbps u32 | 바라는 영상 비트레이트. 0 은 중계기 기본값(`VIDEO_BIT_RATE_KBPS`, 8000). 2000~25000 밖이면 거절하지 않고 **가까운 끝 값으로 바꾼다**. 쓴 값은 OK 로 알리고, 지금 값과 견줄 때도 그 값으로 한다. 중계기 로그: `bitrate clamp id=… prefix=… want_kbps=N used_kbps=N` |
+| 20 | 예약 u8 | 0 |
+| 21 | codecs u8 | 시청자가 풀 수 있는 코덱: bit0 H.264(꼭, 없으면 ERR `bad_settings`), bit1 H.265 |
+| 22 | codec_pref u8 | 0 자동, 1 H.264, 2 H.265. 모르는 값은 자동 |
+| 23 | caps u8 | bit4(`CAP_OWN_IF_ALONE` = 16): 내 설정은 나 혼자일 때만 쓴다(아래) |
+
+bit7 이 섰는데 24바이트보다 짧으면 ERR `short attach hello`. 24바이트 뒤의 것은 무시한다.
+
+그런 시청자의 attach OK 는 features u8 뒤에 비트 차례로 이어진다:
+
+| features 비트 | 바이트 | 뜻 |
+|---|---|---|
+| bit1(`OK_BITRATE`) | bitrate_kbps u32 · cap_supported u8 · n u8 · 인코더 이름(n 바이트) | 떠 있는 서버의 명령에 든 비트레이트(0 은 없다). cap_supported 0 은 이 인코더가 비트레이트를 무시한다는 뜻. n = 0 은 기기의 기본 인코더 |
+| bit3(`OK_CODEC`) | codec_pref u8 · avail u8 · why u8 | 지금 바람. 이 중계기가 낼 수 있는 코덱(codecs 와 같은 비트). 지금 코덱을 고른 까닭: 0 자동, 1 사용자가 고름, 2 대신 고름(바란 것을 쓸 수 없다). 모르는 why 는 0 |
+| bit5(`OK_PICK`) | pick u8 | caps bit4 를 보낸 시청자에게만: 0 own, 1 follow, 2 recent_change, 3 apply. 모르는 값은 follow |
+
+bit1 과 bit3 은 늘 함께 온다. bit2·4·6·7 은 예약이고 보내지 않는다. 받는 쪽은 모르는 비트의 길이를 알 수 없으므로 거기서 읽기를 그친다. 잘렸거나 읽지 못한 칸은 없는 것으로 본다.
+지금 중계기는 H.264 만 낸다(avail 은 늘 1).
+
+**누구의 설정을 쓰나.** 먼저 맞는 줄을 쓴다:
+
+| 때 | pick | 결과 |
+|---|---|---|
+| bit3(사용자가 설정을 바꿨다) | apply | 그 시청자의 값 |
+| 떠 있는 서버가 없다 | own | 그 시청자의 값 |
+| caps bit4 가 없거나 다른 기기가 보고 있다 | follow | 지금 값 |
+| 혼자지만, 다른 기기를 닫은 바꾸기 뒤 15초(`CHANGE_GUARD_MS`) 안이다 | recent_change | 지금 값 |
+| 혼자다 | own | 그 시청자의 값 |
+
+- "다른 기기" 에는 같은 기기의 옛 세션(접두가 같고 둘 다 앱이거나 둘 다 웹)을 넣지 않는다. 곧 닫힐 것이다.
+- 15초는 두 기기가 번갈아 서버를 다시 띄우지 않게 한다: 바꾸기로 닫힌 기기는 곧 되붙는데, 그때 잠깐 혼자일 수 있다.
+- 시청자의 값을 쓰는데 지금과 다르면 서버를 다시 띄우고 나머지는 `settings_changed` 로 닫는다. 다시 띄우지 않는 때: 비트레이트만 다른데 인코더가 그것을 무시할 때, 코덱 바람만 다르고
+  코덱은 그대로일 때. 새 값은 적어 두고 다음에 띄울 때 쓴다.
+- 꼬리가 없는 시청자는 fps 와 크기만 말한다. 그것을 바꾸면 지금 비트레이트와 코덱 바람은 그대로 두고, 서버를 띄우면 기본값을 쓴다.
 
 ### 소리 부호기 (relay/internal/audioenc)
 
@@ -137,7 +181,7 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
 |---|---|
 | 서버 소유 | 첫 attach 가 오면 띄운다(jar sha256 확인·필요하면 push, 고정 명령: `relay/internal/scrcpy/scrcpy.go` 의 `startTemplate`). 마지막 시청자가 나가면 **60초(`SharedIdle`)** 뒤 끝낸다(그 사이 다시 붙으면 그대로 쓴다). scid 는 `0x7fff<<16 | 무작위` 다(시청자 접두는 0~0x7ffe 라 겹치지 않는다) |
 | 서버 출력 | 줄마다 로그로 남긴다. `Video capture reset`·`DisplayMonitor: A -> B`(A≠B)·서버 끝남이면 서버를 다시 띄운다. 시청자 연결은 그대로 두고 새 서버의 패킷(새 세션 메타·설정·키프레임)을 이어서 보낸다 |
-| 늦게 붙는 시청자 | 마지막 세션 메타, 마지막 설정 패킷(SPS/PPS), **마지막 키프레임부터 지금까지(GOP, 상한 8MB — 8~11.5Mbps × 키 간격 2.5초의 두 배쯤)** 를 먼저 보낸다. 소리는 코덱과 (그 꼴에 있으면) 설정 패킷만 먼저 보낸다 |
+| 늦게 붙는 시청자 | 마지막 세션 메타, 마지막 설정 패킷(SPS/PPS), **마지막 키프레임부터 지금까지(GOP, 상한 12MB — 25Mbps × 키 간격 2.5초가 7.8MB 이고, 평균을 넘는 장면의 몫을 더 둔다)** 를 먼저 보낸다. 소리는 코덱과 (그 꼴에 있으면) 설정 패킷만 먼저 보낸다 |
 | 시청자별 대기열 | 시청자마다 따로 보낸다(전송·pace·NACK·FEC). 대기열의 실시간 패킷이 **2초 또는 4MB** 를 넘으면(붙을 때 먼저 넣은 GOP 는 셈에 넣지 않는다) 그 시청자만 다음 키프레임까지 영상을 건너뛰고(`skip_to_key_n`, bit6 시청자는 대신 GOP 를 다시 받을 수 있다 — "다시 맞추기"), 소리는 넘친 만큼 버린다. 다른 시청자는 막히지 않는다 |
 | 조작 | 모든 시청자의 CTRL 을 조작 소켓 하나에 차례로 넣는다(한 틀이 끝까지 들어간 뒤 다음 틀). 기기→앱 메시지는 버린다(클립보드를 쓰지 않음) |
 | 상한 | 시청자 3(대역폭 기준). 넘으면 ERR `too_many_viewers` |
@@ -146,7 +190,7 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
 중계기 구현 세부(relay/internal/hub):
 
 - 기억(GOP): 세션 메타가 오면 GOP·영상 설정을 비운다(새 영상). 설정 패킷은 이어 온 것끼리 묶어 마지막 묶음을 둔다. 키프레임(scrcpy key 비트
-  또는 IDR NAL 5 — Redroid 는 key 비트를 세우지 않는다)이 오면 GOP 를 그것부터 다시 시작하고, 8MB 를 넘으면 다음 키프레임까지 GOP 를 두지 않는다(`gop_overflow_n` +1).
+  또는 IDR NAL 5 — Redroid 는 key 비트를 세우지 않는다)이 오면 GOP 를 그것부터 다시 시작하고, 12MB 를 넘으면 다음 키프레임까지 GOP 를 두지 않는다(`gop_overflow_n` +1).
   소리는 코덱 u32 와 소리 트랙마다 마지막 설정 패킷(raw 엔 없다, flac·opus 는 부호기 헤더)만 둔다. 서버를 다시 띄우면 기억을 모두 비운다.
 - 붙을 때: 세션 메타 → 영상 설정 → GOP 를 먼저 넣는다. GOP 가 없으면 그 시청자는 다음 키프레임까지 P 프레임을 받지 않는다(풀 수 없다, 건너뛰기 횟수에는 넣지 않는다).
   소리는 코덱 u32 → 설정 패킷. tcp-relay 소리 연결의 첫 4바이트는 늘 코덱이다. 다시 띄운 서버가 같은 코덱을 다시 보내면 넘기고,
@@ -163,8 +207,9 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
   `OMX.redroid.h264.encoder` 가 있으면 명령에 `video_encoder=OMX.redroid.h264.encoder` 를 넣고 `video_codec_options` 는 넣지 않는다. 없으면 `video_encoder` 를 빼고
   `video_codec_options=i-frame-interval:float=2.5` 를 넣는다. `VIDEO_ENCODER`·`VIDEO_KEY_INTERVAL_S` 가 이것보다 앞선다. 목록을 못 읽으면 Redroid 이름으로 띄우고 다음에 다시 묻는다. 띄우기에
   실패한 뒤에도 다시 묻는다. 로그 줄: `encoder pick name=<이름>|default source=list|unread ms=… h264="<이름>:<hw|sw|hybrid> …"`.
-- 로그 줄(더함): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|capture_reset|exit encoder=<이름>|default`,
-  `shared restart why=capture_reset|exit scid=<옛 scid> viewers=N line="…"|code=N|err="…"`, `shared restart why=settings from="fps=60 max_size=0" to="fps=30 max_size=0" kicked=N`,
+- 로그 줄(더함): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|own|capture_reset|exit encoder=<이름>|default bitrate_kbps=N cap=true|false`,
+  `shared restart why=capture_reset|exit scid=<옛 scid> viewers=N line="…"|code=N|err="…"`, `shared restart why=settings|own from="fps=60 max_size=0 bitrate_kbps=8000 codec_pref=auto" to="…" kicked=N`(own: 혼자인 시청자가 자기 설정을 가져왔다),
+  `hub join_pick viewer=<session id> prefix=… web=true|false why=own|follow|recent_change|apply others=N mine="…" used="…" restart=true|false`(붙을 때마다),
   `shared stop why=idle idle_s=60|shutdown|restart_loop`, `shared server_kill scid=… result=ok|none|fail n=… ms=… err=…`(ok 끝냄, none 맞는 프로세스 없음, fail adb 오류·시간 초과·이상한 출력, n = 끝내기 전 개수),
   `shared out scid=… stream=stdout|stderr line="…"`(서버 출력 줄마다), `shared exit scid=… code=N`, `shared start_fail why=… fps=… err="…"`,
   `hub reject viewer=<session id> prefix=… reason=too_many_viewers viewers=N`.
@@ -227,8 +272,9 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
   줄 맨 끝에 원격 입력기 칸: ` ime_link=up|down ime_ver=N ime_up_n=N ime_down_n=N ime_reject_n=N ime_edits_n=N`(뒤 넷은 지난 줄 뒤로 센 수: 붙음·끊김·nonce 확인 거절·넘긴 편집).
   소리 부호기가 돌면 꼴마다 ` enc_<flac|opus>_cpu_pct=N.NN enc_<flac|opus>_viewers=N` 을 더 붙인다(부호화에 쓴 시간 / 지난 1분, 코어 하나 기준 %. 없으면 칸도 없다).
 - 공유 서버 로그 줄: `shared start scid=… fps=… audio_codec=… ms=…`, `shared restart why=capture_reset|settings|exit`, `shared stop why=idle idle_s=60`.
-- 세션 줄(세션은 모두 attach): 시작 `session start id=… prefix=… scid=00000000 mode=udp|tcp audio=… from=… attach=1 fps=60 max_size=0 audio_want=raw|flac|opus apply=true|false`,
-  준비 `session id=… ready name="…" codec=… attach=1 fps=60 max_size=0 audio=raw viewers=N gop_ms=N`,
+- 세션 줄(세션은 모두 attach): 시작 `session start id=… prefix=… scid=00000000 mode=udp|tcp audio=… from=… attach=1 fps=60 max_size=0 audio_want=raw|flac|opus apply=true|false`
+  (설정 꼬리가 있으면 ` want_bitrate_kbps=N want_codecs=N want_codec_pref=N own=true|false` 도, 웹은 맨 뒤에 ` web=1 client="…"`),
+  준비 `session id=… ready name="…" codec=… attach=1 fps=60 max_size=0 audio=raw viewers=N gop_ms=N bitrate_kbps=N codec_pref=auto|h264|h265`,
   끝 줄 뒤에 ` attach=1 skip_to_key_n=N drop_n=N gop_ms=N` 을 더한다.
   STATS 의 `relay_drop_n` 은 그 시청자에게서 실제로 버린 패킷 수(영상 건너뛰기 + 소리 넘침)다.
   attach 설정이 허용 목록 밖이면 세션을 만들지 않고 `reject hello from=… prefix=… reason=bad_settings …`, attach 플래그가 없는 HELLO 는 `reject hello from=… prefix=… reason=attach_required`.
@@ -393,9 +439,9 @@ Redroid 인코더(`OMX.redroid.h264.encoder`)는 키프레임 요청을 무시�
   다음 키까지 건너뛴다). 다시 맞춘 GOP 를 다 보내기 전이거나 앞 다시 맞추기 뒤 300ms 안이면 `busy` 로 기다린다.
 - **판단(보낼까 기다릴까).** 따라잡기가 다음 키보다 먼저 끝날 때만 보낸다.
   ```
-  no_gop      : GOP 기억이 없다(새 영상 직후·GOP 가 8MB 를 넘어 버림)
+  no_gop      : GOP 기억이 없다(새 영상 직후·GOP 가 12MB 를 넘어 버림)
   busy        : 위
-  too_big     : 멈춘 화면이 아니고 gop_bytes > MAX_BYTES(4MB = 시청자 대기열 상한)
+  too_big     : 멈춘 화면이 아니고 gop_bytes > MAX_BYTES(12MB = GOP 상한이라 실제로는 no_gop 이 먼저다)
   remain      = key_interval_ms − gop_age_ms   (key_interval_ms: 지켜본 키 간격, 모르면 2500)
   still       : 멈춘 화면 → send (est_ms = gop_bytes·8000 / cap_bps)
   key_late    : 넘침이 아니고 gop_age_ms > max(key_interval_ms, 2500) + MARGIN_MS → 남은 때를 모른다: no_headroom 만 보고 send
@@ -500,6 +546,8 @@ W_HELLO:
 - `want`: `"ws"` 또는 `"wt"`(브라우저에 WebTransport 가 있으면). wt 면 중계기가 WT 입구를 켜 두었을 때 W_OK 에 `wt` 칸을 준다.
   `maxDatagram` 은 쓰지 않는다(0). 데이터그램 크기는 중계기가 WT 연결에서 스스로 맞춘다(아래 "WebTransport 미디어 길").
 - `resync`(없어도 됨): `true` = 이 화면은 따라잡기 그리기 규칙을 지킨다(HELLO attach bit6 과 같다, 위 "다시 맞추기").
+- `bitrateKbps`·`codecs`·`codecPref`·`ownIfAlone`(없어도 됨): 설정 꼬리. 뜻은 앱과 같다(0 = 중계기 기본 비트레이트, 코덱 비트, 0~2, true/false).
+  `bitrateKbps` 가 있어야 중계기가 나머지 셋도 본다. 나머지의 기본은 H.264 만·자동·false. 꼴이 틀리면 ERR `bad_settings`.
 - 모르는 칸은 무시한다(앞으로 더할 수 있게). 칸이 빠졌거나 꼴이 틀리면 ERR `bad_settings`.
 
 W_OK:
@@ -512,7 +560,9 @@ W_OK:
 - `maxFps`·`maxSize`: 지금 서버 값. `audio`: 실제로 받을 소리(`"raw"|"flac"|"opus"`, 부호기를 못 만들면 `"raw"`, 소리를 끄면 `"off"`). `viewers`: 자기를 넣은 수. `shardSize`: 0(쓰지 않음).
 - `wt`(want `"wt"` 이고 WT 입구가 켜졌을 때만): `{"url":"https://relay.example.com:27201/wt", "hash":"<base64 SHA-256>", "token":"<32 hex>"}`.
   `url` 의 이름은 `/ws` 의 Origin 이름, 포트는 WT 입구. `hash` 는 WT 인증서 DER 의 SHA-256(브라우저 `serverCertificateHashes`). `token` 은 이 세션에 한 번만, 10초 안에 쓴다.
-- `features`: bit0 = RESYNC 를 받는다(중계기가 `RESYNC=off` 면 0). 옛 중계기는 보내지 않는다(없음 = 0).
+- `features`: bit0 = RESYNC 를 받는다(중계기가 `RESYNC=off` 면 0). 옛 중계기는 보내지 않는다(없음 = 0). 나머지 비트는 attach OK 와 같다.
+- `bitrateKbps` 를 보낸 W_HELLO 에만: `"bitrateKbps":8000, "capSupported":false, "encoder":"OMX.redroid.h264.encoder", "codecPref":0, "codecAvail":1, "codecWhy":0`(`encoder` 가 `""` 면 기기의
+  기본), `ownIfAlone` 도 보냈으면 `"pick":"own"|"follow"|"recent_change"|"apply"`.
 
 ### 미디어 길(`/ws/media`)
 
@@ -605,7 +655,7 @@ wt 면 브라우저 getStats 칸 `wt_rtt_ms= wt_rtt_var_ms= wt_min_rtt_ms= wt_pk
 | 0x21 | VIDEO | 중계기→앱 | 아래 |
 | 0x22 | AUDIO | 중계기→앱 | 아래 |
 | 0x23 | NACK | 앱→중계기 | frame u32 · block u8 · n u8 · shard u16 × n (n=0 이면 그 블록의 데이터 샤드 모두) |
-| 0x24 | U_PING | 앱→중계기 | t u64. 1초마다(NAT·조용함 판단). 중계기는 U_PONG(0x25) 으로 그대로 돌려준다 |
+| 0x24 | U_PING | 앱→중계기 | t u64. 1초마다(NAT·조용함 판단). 중계기는 뒤에 더 붙은 것까지 U_PONG(0x25) 으로 그대로 돌려준다. 왕복 시간을 알리는 긴 꼴을 정해 둔다: rtt_t u64 · rtt_ms u16(모두 26바이트. 잰 PONG 의 t 와 걸린 시간). 앱은 아직 보내지 않고 중계기도 읽지 않는다 |
 | 0x27 | AUDIO_PIECE | 중계기→앱 | 아래. 소리 코덱이 raw 일 때, 그리고 flac·opus 프레임이 1100B 를 넘을 때 |
 
 flags: bit0 키프레임(IDR NAL 이 있음, 중계기가 본다), bit1 설정 패킷(SPS·PPS), bit2 다시 보낸 것(NACK 응답).

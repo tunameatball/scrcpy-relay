@@ -222,7 +222,7 @@ const joinWait = 12 * time.Second
 // runAttach 는 Hub 에 붙어(필요하면 서버를 띄운다) attach OK 를 보내고, 조작 길과 미디어 길(대기열 → 보내기)을 돌린다.
 func (ss *session) runAttach() {
 	h := ss.hello
-	info, err := ss.srv.hub.Join(ss.viewer, h.Params(), h.Apply, joinWait)
+	info, err := ss.srv.hub.Join(ss.viewer, h.Params(ss.srv.cfg.BitRateKbps), h.Apply, joinWait)
 	if err != nil {
 		if !ss.isClosed() {
 			ss.fail(err.Error())
@@ -241,14 +241,17 @@ func (ss *session) runAttach() {
 		ok := proto.AttachOK{OK: proto.OK{Session: ss.id, Token: ss.token, UDPPort: port, Name: info.Name, VideoCodec: info.VideoCodec},
 			MaxFps: uint8(info.Params.MaxFps), AudioCodec: info.AudioCodec, MaxSize: uint16(info.Params.MaxSize),
 			Viewers: uint8(info.Viewers), Features: ss.okFeatures()}
+		if h.Settings != nil {
+			ok.Settings = &info.Settings
+		}
 		okErr = ss.sendCtrl(proto.TypeOK, ok.Encode())
 	}
 	if err := okErr; err != nil {
 		ss.Close("send_ok: " + err.Error())
 		return
 	}
-	ss.logf("ready name=%q codec=%08x attach=1 %s audio=%s viewers=%d gop_ms=%d", info.Name, info.VideoCodec, info.Params,
-		proto.AudioCodecName(info.AudioCodec), info.Viewers, ss.viewer.GopMs())
+	ss.logf("ready name=%q codec=%08x attach=1 fps=%d max_size=%d audio=%s viewers=%d gop_ms=%d bitrate_kbps=%d codec_pref=%s", info.Name, info.VideoCodec, info.Params.MaxFps, info.Params.MaxSize,
+		proto.AudioCodecName(info.AudioCodec), info.Viewers, ss.viewer.GopMs(), info.Settings.BitRateKbps, proto.CodecPrefName(info.Settings.CodecPref))
 	ss.imeReadyNow()
 
 	ss.guard("ctrl_in", ss.ctrlIn)

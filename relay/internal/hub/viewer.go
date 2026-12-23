@@ -14,6 +14,7 @@ type Viewer struct {
 	confPending bool   // 붙을 때 코덱을 몰라 부호기 설정을 미뤘다(hub.mu, announceCodecLocked 가 코덱 뒤에 넣는다)
 	name        string // 로그용(session id)
 	prefix      uint16
+	web, own    bool // 웹인지(접두는 앱·웹을 따로 센다), 실은 설정을 혼자일 때만 적용할지. Join 전에 SetOwn
 	audio       bool // 소리를 받을지(HELLO bit0)
 	vq, aq      *pktQueue
 	done        <-chan struct{}  // 시청자가 끝나면 닫힌다
@@ -80,6 +81,11 @@ func NewViewer(name string, prefix uint16, audio bool, wantAudio uint8, done <-c
 	return v
 }
 
+// SetOwn 은 이 시청자의 종류와 "혼자면 적용"(HELLO caps bit4, W_HELLO ownIfAlone). Join 전에 한 번 부른다.
+func (v *Viewer) SetOwn(web, own bool) { v.web, v.own = web, own }
+
+func (v *Viewer) sameDevice(o *Viewer) bool { return v.web == o.web && v.prefix == o.prefix }
+
 // SetResync 는 다시 맞추기 설정: [auto] 면(HELLO bit6) 영상 대기열이 넘칠 때 다음 키까지 건너뛰기 전에 다시 맞추기를 해 본다.
 // [pace] 는 이 시청자 영상 길의 보내기 속도 상한(bps)을 돌려준다(UDP·WT 는 PACE_MBPS, TCP·WS 는 0, nil 이면 0). hub.mu 안에서
 // 부르니 잠금을 잡지 않는 것이어야 한다. Join 전에 한 번 부른다.
@@ -130,4 +136,5 @@ type JoinInfo struct {
 	Params     proto.ServerParams
 	AudioCodec uint8 // 이 시청자가 실제로 받는 소리 꼴
 	Viewers    int
+	Settings   proto.OKSettings // HELLO bit7 시청자에게만 보낸다
 }

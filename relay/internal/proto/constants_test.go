@@ -47,6 +47,12 @@ func TestConstantsMatchProtocol(t *testing.T) {
 	check("resync", map[string]int64{"T_RESYNC": TypeResync, "HELLO_FLAG": helloFlagResync, "OK_FEATURE": OKFeatureResync,
 		"WHY_OTHER": ResyncWhyOther, "WHY_UDP_LOSS": ResyncWhyUDPLoss, "WHY_DECODER": ResyncWhyDecoder, "WHY_REATTACH": ResyncWhyReattach})
 
+	check("settings", map[string]int64{"HELLO_FLAG": helloFlagSettings, "HELLO_ATTACH_SETTINGS": int64(len(Hello{Attach: true, Settings: &HelloSettings{}}.Encode())),
+		"CAP_OWN_IF_ALONE": capOwnIfAlone, "OK_BITRATE": OKFeatureBitRate, "OK_CODEC": OKFeatureCodec, "OK_PICK": OKFeaturePick,
+		"DEFAULT_KBPS": DefaultBitRateKbps, "MIN_KBPS": MinBitRateKbps, "MAX_KBPS": MaxBitRateKbps, "CODEC_H264": CodecBitH264, "CODEC_H265": CodecBitH265,
+		"PREF_AUTO": CodecPrefAuto, "PREF_H264": CodecPrefH264, "PREF_H265": CodecPrefH265, "WHY_AUTO": CodecWhyAuto, "WHY_USER": CodecWhyUser, "WHY_FALLBACK": CodecWhyFallback,
+		"PICK_OWN": PickOwn, "PICK_FOLLOW": PickFollow, "PICK_RECENT_CHANGE": PickRecentChange, "PICK_APPLY": PickApply})
+
 	// 허용 목록: 목록 안은 받고 밖은 거절.
 	var sh struct {
 		Fps  []int `json:"MAX_FPS"`
@@ -55,12 +61,12 @@ func TestConstantsMatchProtocol(t *testing.T) {
 	_ = json.Unmarshal(c["shared"], &sh)
 	for _, f := range sh.Fps {
 		for _, s := range sh.Size {
-			if (ServerParams{f, s}).Validate() != nil {
+			if (ServerParams{MaxFps: f, MaxSize: s}).Validate() != nil {
 				t.Errorf("allow %d/%d", f, s)
 			}
 		}
 	}
-	for _, bad := range []ServerParams{{45, 0}, {60, 720}} {
+	for _, bad := range []ServerParams{{MaxFps: 45}, {MaxFps: 60, MaxSize: 720}, {MaxFps: 60, BitRateKbps: MinBitRateKbps - 1}, {MaxFps: 60, BitRateKbps: MaxBitRateKbps + 1}, {MaxFps: 60, CodecPref: 3}} {
 		if bad.Validate() == nil {
 			t.Errorf("should reject %v", bad)
 		}

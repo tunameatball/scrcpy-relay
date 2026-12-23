@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tunameatball/scrcpy-relay/relay/internal/adb"
+	"github.com/tunameatball/scrcpy-relay/relay/internal/proto"
 )
 
 const (
@@ -22,11 +23,11 @@ const (
 	listCommand = "CLASSPATH=" + scrcpyJarPath + " app_process / com.genymobile.scrcpy.Server " + scrcpyVersion + " list_encoders=true cleanup=false"
 	listTimeout = 8 * time.Second // 느린 기기에서는 묻는 데만 3초가 넘는다
 
-	// defaultKeyInterval(초): scrcpy 의 기본은 10초다. 8Mbps 로 10초면 10MB 라 중계기의 GOP 기억(8MB)을 넘고, 늦게 붙은 사람은 다음 키까지 기다려야 한다.
+	// defaultKeyInterval(초): scrcpy 의 기본은 10초다. 그러면 비트레이트 약 10Mbps 부터 중계기의 GOP 기억(12MB)을 넘고, 늦게 붙은 사람은 다음 키까지 기다려야 한다.
 	// 2.5초는 Redroid 의 키 간격(60fps 에 150 프레임)과 같다.
 	defaultKeyInterval = 2.5
 	minKeyInterval     = 0.5
-	maxKeyInterval     = 8 // 8Mbps × 8초 = GOP 기억의 상한
+	maxKeyInterval     = 8 // 기본 비트레이트(8Mbps)로 8MB: GOP 기억 안이다. 25Mbps 면 약 4초부터 넘는다(README)
 )
 
 var (
@@ -80,6 +81,17 @@ func (e Encoder) Label() string {
 		return "default"
 	}
 	return e.Name
+}
+
+// CapSupported 는 이 인코더가 video_bit_rate 를 지키는 것으로 보는지. Redroid 의 인코더는 무시한다. 다른 것은 지킨다고 본다(재 보지는 않는다).
+func (e Encoder) CapSupported() bool { return e.Name != redroidEncoder }
+
+// BitRateKbps 는 명령에 넣는 비트레이트. 지키지 않는 인코더에는 늘 기본값(명령이 0.2.1 과 바이트까지 같다).
+func (e Encoder) BitRateKbps(p proto.ServerParams) int {
+	if p.BitRateKbps == 0 || !e.CapSupported() {
+		return proto.DefaultBitRateKbps
+	}
+	return p.BitRateKbps
 }
 
 // nameArg·optionsArg 는 명령에 넣을 칸(끝에 빈칸, 넣지 않으면 빈 글).

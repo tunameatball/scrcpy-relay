@@ -78,18 +78,50 @@ object RelayProtocol {
     const val FLAG_REMOTE_IME = 32
     /** 따라잡기 그리기 규칙을 지킨다(중계기가 대기열 넘침 때 스스로 다시 맞춰도 된다). 연결(RelayLink)은 늘 세운다. */
     const val FLAG_RESYNC = 64
+    /** 16바이트 뒤에 설정 꼬리 8바이트([Settings])가 있다. 이것을 보낸 앱에게만 중계기가 OK 에 답 꼬리([Applied])를 붙인다. */
+    const val FLAG_SETTINGS = 128
+    const val CAP_OWN_IF_ALONE = 16
+    const val OK_FEATURE_BITRATE = 2
+    const val OK_FEATURE_CODEC = 8
+    const val OK_FEATURE_PICK = 32
+    const val CODEC_BIT_H264 = 1
+    const val CODEC_BIT_H265 = 2
+    const val PREF_AUTO = 0
+    const val PREF_H264 = 1
+    const val PREF_H265 = 2
+    const val WHY_AUTO = 0
+    const val WHY_USER = 1
+    const val WHY_FALLBACK = 2
+    const val PICK_OWN = 0
+    const val PICK_FOLLOW = 1
+    const val PICK_RECENT_CHANGE = 2
+    const val PICK_APPLY = 3
+
+    /** HELLO 설정 꼬리: [bitrateKbps] 0 은 중계기 기본값, [codecs] 는 받을 수 있는 코덱(H.264 는 꼭), [ownIfAlone] 은 혼자일 때만 적용. */
+    data class Settings(val bitrateKbps: Int = 0, val codecs: Int = CODEC_BIT_H264, val codecPref: Int = PREF_AUTO, val ownIfAlone: Boolean = false)
+
+    /**
+     * attach OK 의 답 꼬리: 떠 있는 서버의 값. [capSupported] 가 거짓이면 그 인코더는 비트레이트를 무시한다. [encoder] 가 비면 기기의 기본.
+     * [codecAvail] 은 중계기가 낼 수 있는 코덱. 예약 비트의 꼬리는 길이를 모르므로 그 뒤는 읽지 않는다(읽지 못한 칸은 기본값, [pick] 은 null).
+     */
+    data class Applied(val bitrateKbps: Int, val capSupported: Boolean, val encoder: String, val codecPref: Int = PREF_AUTO,
+                       val codecAvail: Int = CODEC_BIT_H264, val codecWhy: Int = WHY_AUTO, val pick: Int? = null)
 
     /**
      * attach HELLO: 서버를 띄우지 않고 중계기의 공유 서버에 붙는다. [want] 는 서버가 없을 때 띄울 값,
      * [apply] 면 서버가 있어도 값이 다르면 그 값으로 다시 띄운다(다른 시청자는 다시 붙는다).
      */
     fun helloAttach(prefix: Int, audio: Boolean, udp: Boolean, want: Shared, apply: Boolean, ime: Boolean = true, remoteIme: Boolean = ime,
-                    resync: Boolean = false): ByteArray =
-        ByteBuffer.allocate(16).apply {
+                    resync: Boolean = false, settings: Settings? = null): ByteArray =
+        ByteBuffer.allocate(if (settings != null) 24 else 16).apply {
             put("SRLY".toByteArray()); put(VERSION.toByte()); putInt(0); putShort(prefix.toShort())
             put(((if (audio) FLAG_AUDIO else 0) or (if (udp) FLAG_UDP else 0) or FLAG_ATTACH or (if (apply) FLAG_APPLY else 0) or
-                (if (ime) FLAG_IME else 0) or (if (remoteIme) FLAG_REMOTE_IME else 0) or (if (resync) FLAG_RESYNC else 0)).toByte())
+                (if (ime) FLAG_IME else 0) or (if (remoteIme) FLAG_REMOTE_IME else 0) or (if (resync) FLAG_RESYNC else 0) or (if (settings != null) FLAG_SETTINGS else 0)).toByte())
             put(want.maxFps.toByte()); put(audioCodecByte(want.audioCodec).toByte()); putShort(want.maxSize.toShort())
+            if (settings != null) {
+                putInt(settings.bitrateKbps); put(0); put(settings.codecs.toByte()); put(settings.codecPref.toByte())
+                put((if (settings.ownIfAlone) CAP_OWN_IF_ALONE else 0).toByte())
+            }
         }.array()
 
     fun hello(scid: Int, prefix: Int, audio: Boolean, udp: Boolean): ByteArray =
@@ -100,7 +132,7 @@ object RelayProtocol {
 
     /** [shared]·[viewers] 는 attach OK에만, [features] 는 RESYNC 를 아는 중계기의 attach OK 에만(없으면 0). */
     class Ok(val session: Int, val token: Int, val udpPort: Int, val name: String, val videoCodec: Int,
-             val shared: Shared? = null, val viewers: Int = 0, val features: Int = 0) {
+             val shared: Shared? = null, val viewers: Int = 0, val features: Int = 0, val applied: Applied? = null) {
         /** 중계기가 RESYNC 를 받는다. */
         val resync: Boolean get() = features and OK_FEATURE_RESYNC != 0
     }
@@ -119,7 +151,20 @@ object RelayProtocol {
         val size = b.short.toInt() and 0xffff
         val viewers = b.get().toInt() and 0xff
         val features = if (b.hasRemaining()) b.get().toInt() and 0xff else 0
-        return Ok(session, token, port, name, codec, Shared(fps, ac, size), viewers, features)
+        return Ok(session, token, port, name, codec, Shared(fps, ac, size), viewers, features, decodeApplied(b, features))
+    }
+
+    private fun decodeApplied(b: ByteBuffer, features: Int): Applied? {
+        fun has(bit: Int, n: Int) = features and bit != 0 && b.remaining() >= n
+        fun u8() = b.get().toInt() and 0xff
+        if (!has(OK_FEATURE_BITRATE, 6)) return null
+        val kbps = b.int; val cap = u8() != 0; val n = u8()
+        if (b.remaining() < n) return null
+        var a = Applied(kbps, cap, String(ByteArray(n).also { b.get(it) }, Charsets.UTF_8))
+        if (features and 4 != 0 || !has(OK_FEATURE_CODEC, 3)) return a
+        a = a.copy(codecPref = u8(), codecAvail = u8(), codecWhy = u8())
+        if (features and 16 != 0 || !has(OK_FEATURE_PICK, 1)) return a
+        return a.copy(pick = u8().let { if (it <= PICK_APPLY) it else PICK_FOLLOW })
     }
 
     fun attach(session: Int, token: Int, stream: Int): ByteArray =

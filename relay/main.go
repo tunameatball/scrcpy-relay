@@ -86,6 +86,13 @@ func loadConfig() (relay.Config, error) {
 	if err := scrcpy.SetKeyInterval(os.Getenv("VIDEO_KEY_INTERVAL_S")); err != nil {
 		return cfg, fmt.Errorf("VIDEO_KEY_INTERVAL_S: %w", err)
 	}
+	if v := os.Getenv("VIDEO_BIT_RATE_KBPS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < proto.MinBitRateKbps || n > proto.MaxBitRateKbps {
+			return cfg, fmt.Errorf("VIDEO_BIT_RATE_KBPS: bad bit rate %q (%d to %d)", v, proto.MinBitRateKbps, proto.MaxBitRateKbps)
+		}
+		cfg.BitRateKbps = n
+	}
 	if err := scrcpy.SetDevVideoCodecOptions(os.Getenv("DEV_VIDEO_CODEC_OPTIONS")); err != nil {
 		return cfg, err
 	}

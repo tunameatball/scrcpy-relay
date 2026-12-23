@@ -85,13 +85,13 @@ HELLO flags **bit2 = attach** is required: the viewer attaches to the Hub (a HEL
 
 | offset | field | meaning |
 |---|---|---|
-| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | the current layout. flags: bit0 receive audio, bit1 udp, **bit2 attach**, **bit3 apply settings**, **bit4 receive IME_STATE** (see "On-screen keyboard" below), **bit5 remote input method path** (see "Remote input method" below), **bit6 follows the catch-up drawing rule** (see "Resync" below) |
+| 0 | `"SRLY"` · ver u8(=1) · scid u32(=0) · prefix u16 · flags u8 | the current layout. flags: bit0 receive audio, bit1 udp, **bit2 attach**, **bit3 apply settings**, **bit4 receive IME_STATE** (see "On-screen keyboard" below), **bit5 remote input method path** (see "Remote input method" below), **bit6 follows the catch-up drawing rule** (see "Resync" below), **bit7 the 8-byte settings tail follows** (see "Settings tail" below) |
 | 12 | maxFps u8 | 30 or 60 (server setting) |
 | 13 | audioCodec u8 | **the audio format this viewer will receive** (not a server setting): 1 raw, 2 flac, 3 opus. 0 is treated as raw. 4 or higher is ERR `bad_settings` |
 | 14 | maxSize u16 | 0 = original size (for web; the app: 0) · 1280 · 960 (server setting) |
 
-- The server settings are the two values maxFps and maxSize. If there is no server, it is started with these values (outside the allowlist: ERR `bad_settings`).
-- If a server exists, they are ignored. But if **bit3** is set and maxFps or maxSize differ, the server is restarted with those values. Other viewers then have their connections closed (ERR `settings_changed`) and reattach by themselves.
+- The server settings are maxFps and maxSize, plus the bit rate and codec preference of the settings tail. If there is no server, it is started with these values (outside the allowlist: ERR `bad_settings`).
+- If a server exists, they are ignored. But if **bit3** is set and a value differs, the server is restarted with the new values (a viewer with `own_if_alone` can also do this without bit3, see "Whose settings are used"). Other viewers then have their connections closed (ERR `settings_changed`) and reattach by themselves.
   This is the path the app's quality change uses. Other viewers are not shown a notification; only a log line is written. **The audio format never restarts the server, regardless of bit3.**
 - Audio: the shared server always captures audio as **raw** (`audio_codec=raw`, no audio_bit_rate, 48kHz stereo s16le, 1024 samples per packet = 21.33ms
   = 4096B). Each viewer picks the format it receives with audioCodec. The relay either passes raw on as is, or converts it with one encoder (per format) shared by all viewers that picked that format
@@ -100,8 +100,53 @@ HELLO flags **bit2 = attach** is required: the viewer attaches to the Hub (a HEL
   udp is as in the UDP section below (raw as AUDIO_PIECE, flac and opus as AUDIO or AUDIO_PIECE depending on the frame size).
 
 attach OK appends **maxFps u8 · audioCodec u8 · maxSize u16 · viewers u8** to the end of the current OK layout (session · token · udpPort · name[64] · videoCodec),
-followed by **features u8** when it is not 0 (bit0: RESYNC is accepted, see "Resync" below; old apps read only up to viewers).
+followed by **features u8** when it is not 0 (bit0: RESYNC is accepted, see "Resync" below; old apps read only up to viewers; the other bits are only for viewers that sent the settings tail).
 maxFps and maxSize are the current server values, audioCodec is the format this viewer actually receives (if the encoder cannot be created — not in this build, or init failure — 1 raw instead of the requested format), viewers is the count including itself. The app aligns its settings display with these values.
+
+### Settings tail (0.3.0~)
+
+Constants are `settings` in `constants.json`, example bytes `settings` in `vectors.json` and `w_hello_settings`/`w_ok_settings` in `web_vectors.json`. Everything here is optional:
+a viewer that does not send the tail gets exactly the bytes of 0.2.1, and an older relay ignores the tail (its OK has no bit1, so the viewer knows). **Reserved fields and bits are
+sent as 0 and ignored by the receiver.**
+
+HELLO attach with flags **bit7** (`HELLO_FLAG` = 128) is 24 bytes (`HELLO_ATTACH_SETTINGS`): the 16 bytes above, then
+
+| offset | field | meaning |
+|---|---|---|
+| 16 | bitrate_kbps u32 | wanted video bit rate; 0 = the relay's default (`VIDEO_BIT_RATE_KBPS`, 8000). Outside 2000~25000 it is **moved to the nearest limit**, not refused; OK tells the value used, and that value is the one compared with the running one. Relay log: `bitrate clamp id=… prefix=… want_kbps=N used_kbps=N` |
+| 20 | reserved u8 | 0 |
+| 21 | codecs u8 | codecs the viewer can decode: bit0 H.264 (required, otherwise ERR `bad_settings`), bit1 H.265 |
+| 22 | codec_pref u8 | 0 automatic, 1 H.264, 2 H.265; unknown = automatic |
+| 23 | caps u8 | bit4 (`CAP_OWN_IF_ALONE` = 16): use my settings only when I am alone (below) |
+
+With bit7 set and fewer than 24 bytes, ERR `short attach hello`. Bytes after the 24th are ignored.
+
+attach OK to such a viewer continues after features u8, in bit order:
+
+| features bit | bytes | meaning |
+|---|---|---|
+| bit1 (`OK_BITRATE`) | bitrate_kbps u32 · cap_supported u8 · n u8 · encoder name (n bytes) | the bit rate in the running server's command (never 0). cap_supported 0 = this encoder ignores the bit rate. n = 0 = the device's default encoder |
+| bit3 (`OK_CODEC`) | codec_pref u8 · avail u8 · why u8 | the current preference; codecs this relay can produce (same bits as codecs); why the current codec was chosen: 0 automatic, 1 the user's choice, 2 fallback (what was wanted cannot be used). Unknown why = 0 |
+| bit5 (`OK_PICK`) | pick u8 | only for viewers with caps bit4: 0 own, 1 follow, 2 recent_change, 3 apply; unknown = follow |
+
+bit1 and bit3 always come together. bits 2, 4, 6 and 7 are reserved and not sent. A receiver that meets an unknown bit cannot know the length of its bytes, so it stops reading there;
+fields that are cut off or were not reached count as absent. The relay currently produces H.264 only (avail is always 1).
+
+**Whose settings are used.** The first rule that applies:
+
+| situation | pick | result |
+|---|---|---|
+| bit3 (the user changed a setting) | apply | the viewer's values |
+| no server is running | own | the viewer's values |
+| no caps bit4, or another device is watching | follow | the running values |
+| alone, but within 15 seconds (`CHANGE_GUARD_MS`) of a change that closed another device | recent_change | the running values |
+| alone | own | the viewer's values |
+
+- "Another device" does not include older sessions of the same device (same prefix and both apps or both browsers), which are about to be closed.
+- The 15 seconds keep two devices from restarting the server in turn: a device closed by the change reattaches soon, and may briefly be alone.
+- If the viewer's values are used and differ, the server is restarted and the others are closed with `settings_changed`. Not restarted: when only the bit rate differs and the
+  encoder ignores it, or when only the codec preference differs and the codec stays the same. The new value is remembered for the next start.
+- Viewers without the tail say only fps and size. When they change those, the running bit rate and codec preference stay; when they start the server, the defaults are used.
 
 ### Audio encoders (relay/internal/audioenc)
 
@@ -137,7 +182,7 @@ then one packet per frame (header 12B: pts µs · size). Late-joining viewers al
 |---|---|
 | Server ownership | Started when the first attach arrives (jar sha256 check and push if needed, fixed command: `startTemplate` in `relay/internal/scrcpy/scrcpy.go`). When the last viewer leaves, it is killed after **60 seconds (`SharedIdle`)** (if someone reattaches in between, it keeps being used). scid is `0x7fff<<16 | random` (viewer prefixes are 0~0x7ffe, so they never match it) |
 | Server output | Every line is logged. On `Video capture reset`, `DisplayMonitor: A -> B`(A≠B) or server exit, the server is restarted. Viewer connections are kept, and the packets of the new server (new session meta, config, key frame) are sent on in the same stream |
-| Late-joining viewers | Sent first: the last session meta, the last config packet (SPS/PPS), **everything from the last key frame until now (GOP, cap 8MB — about twice 8~11.5Mbps × key interval 2.5 s)**. For audio only the codec and (if that format has one) the config packet are sent first |
+| Late-joining viewers | Sent first: the last session meta, the last config packet (SPS/PPS), **everything from the last key frame until now (GOP, cap 12MB — 25Mbps × key interval 2.5 s is 7.8MB, with room for scenes above the average)**. For audio only the codec and (if that format has one) the config packet are sent first |
 | Per-viewer queues | Each viewer is sent to separately (transport, pace, NACK, FEC). When a queue's live packets exceed **2 seconds or 4MB** (the GOP put in first on attach is not counted), only that viewer skips video until the next key frame (`skip_to_key_n`; a bit6 viewer may get the GOP again instead, see "Resync"), and for audio the overflow is dropped. Other viewers are not blocked |
 | Control | CTRL from all viewers is put in turn into the one control socket (the next frame only after a frame has gone in completely). Device→app messages are discarded (the clipboard is not used) |
 | Limit | 3 viewers (based on bandwidth). Beyond that, ERR `too_many_viewers` |
@@ -146,7 +191,7 @@ then one packet per frame (header 12B: pts µs · size). Late-joining viewers al
 Relay implementation details (relay/internal/hub):
 
 - Cache (GOP): when a session meta arrives, the GOP and the video config are cleared (new video). Consecutive config packets are grouped and the last group is kept. When a key frame (scrcpy key bit
-  or IDR NAL 5 — Redroid does not set the key bit) arrives, the GOP starts over from it; if it exceeds 8MB, no GOP is kept until the next key frame (`gop_overflow_n` +1).
+  or IDR NAL 5 — Redroid does not set the key bit) arrives, the GOP starts over from it; if it exceeds 12MB, no GOP is kept until the next key frame (`gop_overflow_n` +1).
   For audio only the codec u32 and the last config packet per audio track (none for raw; for flac and opus the encoder header) are kept. When the server is restarted, the whole cache is cleared.
 - On attach: session meta → video config → GOP are put in first. If there is no GOP, that viewer receives no P frames until the next key frame (they cannot be decoded; not counted as skips).
   For audio: codec u32 → config packet. The first 4 bytes of a tcp-relay audio connection are always the codec. If a restarted server sends the same codec again, it is skipped;
@@ -163,8 +208,9 @@ Relay implementation details (relay/internal/hub):
   `OMX.redroid.h264.encoder` in the list the command has `video_encoder=OMX.redroid.h264.encoder` and no `video_codec_options`. Otherwise it has no `video_encoder` and has
   `video_codec_options=i-frame-interval:float=2.5`. `VIDEO_ENCODER` and `VIDEO_KEY_INTERVAL_S` override this. If the list cannot be read, Redroid's name is used and the relay asks again at the next start; it also
   asks again after a failed start. Log line: `encoder pick name=<name>|default source=list|unread ms=… h264="<name>:<hw|sw|hybrid> …"`.
-- Log lines (added): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|capture_reset|exit encoder=<name>|default`,
-  `shared restart why=capture_reset|exit scid=<old scid> viewers=N line="…"|code=N|err="…"`, `shared restart why=settings from="fps=60 max_size=0" to="fps=30 max_size=0" kicked=N`,
+- Log lines (added): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|own|capture_reset|exit encoder=<name>|default bitrate_kbps=N cap=true|false`,
+  `shared restart why=capture_reset|exit scid=<old scid> viewers=N line="…"|code=N|err="…"`, `shared restart why=settings|own from="fps=60 max_size=0 bitrate_kbps=8000 codec_pref=auto" to="…" kicked=N` (own: a viewer that was alone brought its own settings),
+  `hub join_pick viewer=<session id> prefix=… web=true|false why=own|follow|recent_change|apply others=N mine="…" used="…" restart=true|false` (each attach),
   `shared stop why=idle idle_s=60|shutdown|restart_loop`, `shared server_kill scid=… result=ok|none|fail n=… ms=… err=…` (ok: killed; none: no matching process; fail: adb error, timeout or unexpected output; n = count before the kill),
   `shared out scid=… stream=stdout|stderr line="…"` (for every server output line), `shared exit scid=… code=N`, `shared start_fail why=… fps=… err="…"`,
   `hub reject viewer=<session id> prefix=… reason=too_many_viewers viewers=N`.
@@ -227,8 +273,9 @@ Relay implementation details (relay/internal/logup):
   Remote input method fields at the very end of the line: ` ime_link=up|down ime_ver=N ime_up_n=N ime_down_n=N ime_reject_n=N ime_edits_n=N` (the last four count since the previous line: attached, detached, rejected by the nonce handshake, edits passed on).
   While audio encoders are running, ` enc_<flac|opus>_cpu_pct=N.NN enc_<flac|opus>_viewers=N` is appended per format (time spent encoding / the last 1 minute, in % of one core. If there is none, the field is absent too).
 - Shared server log lines: `shared start scid=… fps=… audio_codec=… ms=…`, `shared restart why=capture_reset|settings|exit`, `shared stop why=idle idle_s=60`.
-- Session lines (every session is attach): start `session start id=… prefix=… scid=00000000 mode=udp|tcp audio=… from=… attach=1 fps=60 max_size=0 audio_want=raw|flac|opus apply=true|false`,
-  ready `session id=… ready name="…" codec=… attach=1 fps=60 max_size=0 audio=raw viewers=N gop_ms=N`,
+- Session lines (every session is attach): start `session start id=… prefix=… scid=00000000 mode=udp|tcp audio=… from=… attach=1 fps=60 max_size=0 audio_want=raw|flac|opus apply=true|false`
+  (with a settings tail also ` want_bitrate_kbps=N want_codecs=N want_codec_pref=N own=true|false`; the web adds ` web=1 client="…"` last),
+  ready `session id=… ready name="…" codec=… attach=1 fps=60 max_size=0 audio=raw viewers=N gop_ms=N bitrate_kbps=N codec_pref=auto|h264|h265`,
   and ` attach=1 skip_to_key_n=N drop_n=N gop_ms=N` is appended to the end line.
   `relay_drop_n` in STATS is the number of packets actually dropped for that viewer (video skips + audio overflow).
   If the attach settings are outside the allowlist, no session is created and `reject hello from=… prefix=… reason=bad_settings …`; a HELLO without the attach flag logs `reject hello from=… prefix=… reason=attach_required`.
@@ -394,9 +441,9 @@ and the TypeScript web client run the same table).
   waits for the key frame; an overflow skips to the next key frame). While the resent GOP has not been fully sent, or within 300 ms of the previous resync, it waits with `busy`.
 - **Decision (send or wait).** Send only if the catch-up finishes before the next key frame.
   ```
-  no_gop      : there is no GOP cache (right after a new video, or the GOP grew over 8MB and was dropped)
+  no_gop      : there is no GOP cache (right after a new video, or the GOP grew over 12MB and was dropped)
   busy        : see above
-  too_big     : not a still screen and gop_bytes > MAX_BYTES (4MB = the viewer queue limit)
+  too_big     : not a still screen and gop_bytes > MAX_BYTES (12MB = the GOP cap, so in practice no_gop comes first)
   remain      = key_interval_ms − gop_age_ms   (key_interval_ms: the observed key frame interval, 2500 if unknown)
   still       : the screen is still → send (est_ms = gop_bytes·8000 / cap_bps)
   key_late    : not an overflow and gop_age_ms > max(key_interval_ms, 2500) + MARGIN_MS → the time left is unknown: check only no_headroom, then send
@@ -502,6 +549,8 @@ W_HELLO:
 - `want`: `"ws"` or `"wt"` (if the browser has WebTransport). If wt, and the relay has the WT entry enabled, W_OK gets a `wt` field.
   `maxDatagram` is not used (0). The relay adjusts the datagram size by itself on the WT connection (see "WebTransport media path" below).
 - `resync` (optional): `true` = this client follows the catch-up drawing rule (same as HELLO attach bit6, see "Resync" above).
+- `bitrateKbps`, `codecs`, `codecPref`, `ownIfAlone` (optional): the settings tail, with the same meaning as the app's (0 = the relay's default bit rate, codec bits, 0~2, true/false).
+  `bitrateKbps` must be there for the relay to look at the other three; they default to H.264 only, automatic and false. Wrong types: ERR `bad_settings`.
 - Unknown fields are ignored (so that fields can be added later). If a field is missing or has the wrong type, ERR `bad_settings`.
 
 W_OK:
@@ -514,7 +563,9 @@ W_OK:
 - `maxFps`, `maxSize`: the current server values. `audio`: the audio actually received (`"raw"|"flac"|"opus"`; `"raw"` if the encoder could not be created; `"off"` if audio is off). `viewers`: the count including itself. `shardSize`: 0 (not used).
 - `wt` (only when want is `"wt"` and the WT entry is on): `{"url":"https://relay.example.com:27201/wt", "hash":"<base64 SHA-256>", "token":"<32 hex>"}`.
   The host name of `url` is the host name of the `/ws` Origin, the port is the WT entry's. `hash` is the SHA-256 of the WT certificate DER (browser `serverCertificateHashes`). `token` is for this session, single use, within 10 seconds.
-- `features`: bit0 = RESYNC is accepted (0 when the relay runs with `RESYNC=off`). Old relays do not send it (absent = 0).
+- `features`: bit0 = RESYNC is accepted (0 when the relay runs with `RESYNC=off`). Old relays do not send it (absent = 0). The other bits are those of attach OK.
+- Only for a W_HELLO with `bitrateKbps`: `"bitrateKbps":8000, "capSupported":false, "encoder":"OMX.redroid.h264.encoder", "codecPref":0, "codecAvail":1, "codecWhy":0` (`encoder` is `""` for the
+  device's default), and with `ownIfAlone` also `"pick":"own"|"follow"|"recent_change"|"apply"`.
 
 ### Media path (`/ws/media`)
 
@@ -607,7 +658,7 @@ Common 8-byte header: `ver u8(=1) | type u8 | flags u16 | session u32`. What fol
 | 0x21 | VIDEO | relay→app | below |
 | 0x22 | AUDIO | relay→app | below |
 | 0x23 | NACK | app→relay | frame u32 · block u8 · n u8 · shard u16 × n (n=0 means all data shards of that block) |
-| 0x24 | U_PING | app→relay | t u64. Every second (for NAT and detecting silence). The relay returns it as is with U_PONG (0x25) |
+| 0x24 | U_PING | app→relay | t u64. Every second (for NAT and detecting silence). The relay returns it as is with U_PONG (0x25), including anything appended. A longer form is defined for reporting the round trip: rtt_t u64 · rtt_ms u16 (26 bytes in all; the t of the PONG that was measured, and the time it took). The app does not send it yet and the relay does not read it |
 | 0x27 | AUDIO_PIECE | relay→app | below. When the audio codec is raw, and when a flac or opus frame exceeds 1100B |
 
 flags: bit0 key frame (contains an IDR NAL; the relay checks), bit1 config packet (SPS, PPS), bit2 resent (NACK response).

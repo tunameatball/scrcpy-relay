@@ -111,7 +111,7 @@ func TestHubLateJoinGetsGOPFirst(t *testing.T) {
 	h := newTestHub(t, f.Addr(), 0)
 	a := newTViewer("a", 1, true)
 	info := join(t, h, a, defParams, false)
-	if info.Name != "redroid14_x86_64" || info.VideoCodec != 0x68323634 || info.Viewers != 1 || info.Params != defParams {
+	if info.Name != "redroid14_x86_64" || info.VideoCodec != 0x68323634 || info.Viewers != 1 || info.Params != (proto.ServerParams{MaxFps: 60, BitRateKbps: proto.DefaultBitRateKbps}) {
 		t.Fatalf("%+v", info)
 	}
 	a.drain()
@@ -388,6 +388,7 @@ func TestHubApplySettings(t *testing.T) {
 	want := proto.ServerParams{MaxFps: 30, MaxSize: 1280}
 	b := newTViewer("b", 2, false)
 	info := join(t, h, b, want, true)
+	want.BitRateKbps = proto.DefaultBitRateKbps // 0.2.x 시청자가 말하지 않은 값은 Hub 가 채운다
 	if info.Params != want || info.Viewers != 1 {
 		t.Fatalf("%+v", info)
 	}
