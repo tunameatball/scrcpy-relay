@@ -3,7 +3,7 @@
 // 미디어 길이 끊기면 10초 안에서 다시 ATTACH 한다(중계기가 기다린다). 그래도 안 되면 media_failed → 메인이 세션을 새로 연다.
 
 import { attachFrame, parseMedia, errReason, T, RESYNC } from "./proto";
-import { ResyncGate } from "./resync";
+import { ResyncGate, resyncTarget } from "./resync";
 import { codecString, hasType, NAL_IDR } from "./avc";
 import { GopCatchup, HeldOutput } from "./catchup";
 import type { FromWorker, ToWorker, WtStatsSnap } from "./msgs";
@@ -87,14 +87,17 @@ let resync: { why: string; at: number } | null = null;
 let resyncPending: string | null = null; // 다시 붙은 미디어 길이 첫 세션 머리를 줄 때 보낸다(중계기가 새 길에 붙인 뒤)
 let mediaRepeat = false; // 다시 붙은 길의 세션 머리는 같은 영상의 되풀이(새 영상 아님)
 let resyncN = 0;
+let resyncAt = -Infinity; // 마지막으로 청한(또는 목표를 세운) 때
 let oldRun = 0;
 /** 따라잡기 목표를 세우고(그리지 않기 시작), send 면 중계기에 RESYNC 를 보낸다. 미디어 길 다시 붙기는 중계기가 스스로 다시 맞추므로
  *  (media_ws.use → Hub.Resync "request:reattach") 목표만 세운다 — 두 번 보내면 중계기가 busy 로 한 번 더 판단할 뿐이다. */
-function requestResync(whyCode: number, why: string, send = true): void {
-  if (!resyncOK || maxRecvPts < 0 || !attached) return;
+function requestResync(whyCode: number, why: string, send = true, latestPts = -1): void {
   const now = performance.now();
-  gate.catchup(maxRecvPts, now);
+  const target = resyncTarget(resyncOK && attached, maxRecvPts, latestPts, whyCode === RESYNC.WHY_UDP_LOSS, now - resyncAt);
+  if (target < 0) return;
+  gate.catchup(target, now);
   resync = { why, at: now };
+  resyncAt = now;
   if (!send) return;
   resyncN++;
   post({ t: "resync", why: whyCode });
@@ -253,6 +256,7 @@ function openWT(info: WtInfo): void {
   wt = t; tr = "wt"; wtGot = false; frozenHist = [];
   audSeen = { lost: 0, rec: 0, whole: 0, part: 0 };
   frames = new FrameAssembler((f, b, s) => wtSend(nackDgram(session, f, b, s)), onMessage);
+  frames.onLoss = (pts) => requestResync(RESYNC.WHY_UDP_LOSS, "udp_loss", true, pts);
   sound = new AudioAssembler(onMessage);
   clearTimeout(wtTimer);
   wtTimer = setTimeout(() => { if (wt === t) fallbackWS("wt_timeout"); }, WT_READY_MS);

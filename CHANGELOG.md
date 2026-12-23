@@ -13,6 +13,8 @@ and the whole repository shares one version number ([Semantic Versioning](https:
   media path reattached) could stay on the old picture until something moved, because the relay waited for a key frame
   that never came. It now sends the cached GOP at once (PROTOCOL "Resync"). New values in the relay's `resync` log
   line: `reason=still` and `reason=key_late`.
+- **Web, packet loss**: over WebTransport the web client froze until the next key frame after losing a frame. It now
+  asks the relay for the GOP right away, as the app already did (`Video resync why=udp_loss`).
 
 ## [0.2.1] - 2026-12-22
 

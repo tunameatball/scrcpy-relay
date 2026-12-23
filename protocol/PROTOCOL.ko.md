@@ -411,10 +411,12 @@ Redroid 인코더(`OMX.redroid.h264.encoder`)는 키프레임 요청을 무시�
   10초에 몇 줄로 묶음, n=), 세션 끝·1분 줄 `resync_n= resync_wait_n= resync_kb=`. 앱 `Video resync why= ms= catchup_n= old_n= result=done|timeout`,
   Stats `resync_n=`. 앱의 멈춤이 UDP 손실로 얼었다 키로 풀린 것이면 `src` 가 아니라 `Stall kind=loss` 로 세고, 끝 줄에 `stall_loss_n= stall_loss_ms=`.
 - **웹.** W_HELLO 에 `"resync": true`(앱 HELLO bit6 과 같은 뜻 — 옛 중계기는 모르는 칸을 버린다), W_OK 에 `"features": <u8>`(bit0 이면 RESYNC 를 받는다,
-  없으면 0). 웹은 RESYNC 를 조작 길(`/ws`)의 TCP 틀(0x1F)로 보낸다: 디코더 오류·decode 예외 뒤 why=2 `decoder`. 미디어 길을 다시 붙이면(끊김·WT→WS)
+  없으면 0). 웹은 RESYNC 를 조작 길(`/ws`)의 TCP 틀(0x1F)로 보낸다: 디코더 오류·decode 예외 뒤 why=2 `decoder`, WT 에서 다 받지 못한 프레임을 버려
+  얼기 시작하면 why=1 `udp_loss`(앱처럼 멈춤 하나에 한 번, 까닭이 무엇이든 앞 요청 뒤 500ms 안이면 보내지 않는다). 목표는 조립기가 머리를 본 가장 늦은
+  pts(언 동안 버린 것 포함)이고, 세션 머리가 오면 비운다(새 영상은 pts 가 처음부터 다시 갈 수 있다). 미디어 길을 다시 붙이면(끊김·WT→WS)
   중계기가 스스로 다시 맞추므로(`request:reattach`, `resync: true` 를 보낸 웹에게만) 웹은 새 길의 첫 세션 머리가 올 때 목표만 세운다.
   그 세션 머리는 같은 영상의 되풀이로 보고(크기가 같으면) 그리기 규칙을 비우지 않는다.
-  받침: `old` 가 90 프레임(1.5초) 넘게 이어지면 새 영상으로 보고 비운다(`Video resync_old_reset n=`). 로그 `Video resync why=reattach|decoder ms=
+  받침: `old` 가 90 프레임(1.5초) 넘게 이어지면 새 영상으로 보고 비운다(`Video resync_old_reset n=`). 로그 `Video resync why=reattach|decoder|udp_loss ms=
   catchup_n= old_n= result=done|timeout|new_video`, 키 기다림 `Video key_wait why= ms= key_ms= dropped=`, Stats `resync_n=`.
 - **끄기.** 중계기 `RESYNC=off`: features bit0 을 알리지 않고 RESYNC 틀을 버리며, bit6 시청자도 옛 시청자처럼 넘침 때 다음 키까지 건너뛴다.
   시작할 때 listen 줄에 `resync=on|off`.
@@ -667,5 +669,5 @@ AUDIO 에 직전 프레임까지 실으면 7.7KB 라 WireGuard(MTU 1420)에서 I
   (시험에서 30ms 시계로 NACK 하니 손실 0 인데 NACK 155·다시 보냄 271). 아직 모자라면 60ms 뒤 한 번 더(다시 보낸 것도 잃을 수 있다 — 손실 5% 에서 한 프레임이 그래서 1.5초 얼었다),
   첫 NACK 뒤 150ms 안에 못 채우면 버리고, 증거가 없어도 처음 본 뒤 1초면 버린다.
   NACK 로 온 샤드로 완성되면 nack_recovered. 한 샤드도 안 온 프레임은 번호 빈틈으로 알아 통째로 NACK.
-- 프레임을 버린 뒤에는 다음 키프레임까지 비-키프레임을 디코더에 넣지 않는다(마지막 정상 화면 유지, frozen_ms 에 원인과 함께 센다). 중계기가 RESYNC 를 받으면 앱은 처음 버릴 때 GOP 를 다시 달라고 한다(why=1 `udp_loss`, 500ms 에 한 번까지, "다시 맞추기"). 오류 은닉은 쓰지 않는다.
+- 프레임을 버린 뒤에는 다음 키프레임까지 비-키프레임을 디코더에 넣지 않는다(마지막 정상 화면 유지, frozen_ms 에 원인과 함께 센다). 중계기가 RESYNC 를 받으면 받는 쪽은 처음 버릴 때 GOP 를 다시 달라고 한다(why=1 `udp_loss`, 500ms 에 한 번까지, "다시 맞추기"). 오류 은닉은 쓰지 않는다.
 - 소리는 seq 로 중복을 버리고, 빠진 직전 프레임은 다음 패킷의 prev 로 채운다. 늦은 소리는 기존 지터 버퍼 규칙대로.

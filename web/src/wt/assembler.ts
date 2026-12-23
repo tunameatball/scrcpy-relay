@@ -14,7 +14,7 @@ export { Counts, udpLine } from "./counts";
 export const VIDEO_HEADER = 32, AUDIO_HEADER = 36, PIECE_HEADER = 32;
 export const FLAG_KEY = 1, FLAG_CONFIG = 2, FLAG_RESENT = 4;
 export const U = { HELLO: 0x20, VIDEO: 0x21, AUDIO: 0x22, NACK: 0x23, PING: 0x24, PONG: 0x25, HELLO_ACK: 0x26, PIECE: 0x27 } as const;
-const SESSION_BIT = 1n << 63n, CONFIG_BIT = 1n << 62n;
+const SESSION_BIT = 1n << 63n, CONFIG_BIT = 1n << 62n, PTS_BITS = (1n << 61n) - 1n;
 
 /** 브라우저 → 중계기 데이터그램(머리 8: ver·type·flags·session). */
 export function dgram(type: number, session: number, rest: Uint8Array = new Uint8Array(0)): Uint8Array {
@@ -78,6 +78,9 @@ export class FrameAssembler {
   private next = 1;
   private maxSeen = 0;
   private frozenSinceMs = -1;
+  private latestPts = -1; // 머리를 본 가장 늦은 영상 pts(내보내지 못한 것 포함)
+  /** 프레임을 처음 버려 키를 기다리기 시작했다(멈춤 하나에 한 번, 앱 FrameAssembler 와 같다). 그때까지 머리를 본 가장 늦은 pts — 다시 맞추기 목표. */
+  onLoss: (latestPtsUs: number) => void = () => {};
   private lastPacketMs = -1;
   private win = new Counts();
   private readonly total = new Counts();
@@ -115,6 +118,8 @@ export class FrameAssembler {
     if (!p) { p = newPending(frame, nowMs); this.pending.set(frame, p); }
     if (!p.known) {
       p.known = true;
+      if (head & SESSION_BIT) this.latestPts = -1; // 새 영상은 pts 가 처음부터 다시 갈 수 있다: 옛 값이 목표가 되면 5초(CATCHUP_TIMEOUT_MS)를 그리지 않는다
+      else if (!(head & CONFIG_BIT)) this.latestPts = Math.max(this.latestPts, Number(head & PTS_BITS));
       p.head = head; p.frameLen = frameLen; p.flags = flags & ~FLAG_RESENT;
       p.blocks = new Array<Block | null>(Math.max(1, blocks)).fill(null);
     }
@@ -208,7 +213,7 @@ export class FrameAssembler {
         this.win.dropIncomplete++;
         this.dropped.add(p.frame);
         if (this.dropped.size > 64) this.dropped.delete(this.dropped.values().next().value!);
-        if (this.frozenSinceMs < 0) this.frozenSinceMs = nowMs;
+        if (this.frozenSinceMs < 0) { this.frozenSinceMs = nowMs; this.onLoss(this.latestPts); }
         continue;
       }
       return;

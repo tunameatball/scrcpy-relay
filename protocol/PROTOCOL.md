@@ -413,10 +413,12 @@ and the TypeScript web client run the same table).
   per 10 seconds, n=), and `resync_n= resync_wait_n= resync_kb=` on the session end line and the 1-minute line. App `Video resync why= ms= catchup_n= old_n= result=done|timeout`,
   Stats `resync_n=`. When an app freeze was caused by UDP loss and ended with a key frame, it is counted as `Stall kind=loss` (not `src`), with `stall_loss_n= stall_loss_ms=` on the end line.
 - **Web.** W_HELLO has `"resync": true` (same meaning as app HELLO bit6 — an old relay ignores the unknown field), W_OK has `"features": <u8>` (bit0: RESYNC is accepted,
-  0 if absent). The web sends RESYNC as a TCP frame (0x1F) on the control path (`/ws`): after a decoder error or decode exception why=2 `decoder`. After the media path is reattached
+  0 if absent). The web sends RESYNC as a TCP frame (0x1F) on the control path (`/ws`): after a decoder error or decode exception why=2 `decoder`, and when it drops a
+  frame it could not complete over WT and freezes, why=1 `udp_loss`: once per freeze like the app, and not within 500 ms of the previous request of any kind. The target is the latest pts
+  whose header the assembler has seen, including frames dropped while frozen; session meta clears it (a new video may start its pts over). After the media path is reattached
   (disconnect, WT→WS) the relay resyncs by itself (`request:reattach`, only for a web client that sent `resync: true`), so the web only sets the target when the first session header
   of the new path arrives. That session header is treated as a repeat of the same video (if the size is the same) and does not clear the drawing rule.
-  Fallback: if `old` lasts more than 90 frames (1.5 seconds), it is treated as a new video and cleared (`Video resync_old_reset n=`). Logs `Video resync why=reattach|decoder ms=
+  Fallback: if `old` lasts more than 90 frames (1.5 seconds), it is treated as a new video and cleared (`Video resync_old_reset n=`). Logs `Video resync why=reattach|decoder|udp_loss ms=
   catchup_n= old_n= result=done|timeout|new_video`, key frame wait `Video key_wait why= ms= key_ms= dropped=`, Stats `resync_n=`.
 - **Off switch.** Relay `RESYNC=off`: features bit0 is not announced, RESYNC frames are dropped, and bit6 viewers skip to the next key frame on overflow like old viewers.
   The listen line at start shows `resync=on|off`.
@@ -669,5 +671,5 @@ Carrying the previous frame in AUDIO as well would make 7.7KB, which over WireGu
   (in a test, NACKing on a 30ms timer gave 0 loss but 155 NACKs and 271 resends). If it is still short, once more 60ms later (resends can be lost too — at 5% loss one frame froze for 1.5 seconds because of this);
   if it is not filled within 150ms after the first NACK it is dropped, and even without evidence it is dropped 1 second after it was first seen.
   If it is completed with shards that came through NACK, nack_recovered. A frame of which not a single shard arrived is detected by the gap in numbers and NACKed as a whole.
-- After a frame is dropped, non-key frames are not fed to the decoder until the next key frame (the last good picture is kept; counted in frozen_ms together with the cause). If the relay accepts RESYNC, the app asks for the GOP again at the first drop (why=1 `udp_loss`, at most once per 500ms; see "Resync"). Error concealment is not used.
+- After a frame is dropped, non-key frames are not fed to the decoder until the next key frame (the last good picture is kept; counted in frozen_ms together with the cause). If the relay accepts RESYNC, the client asks for the GOP again at the first drop (why=1 `udp_loss`, at most once per 500ms; see "Resync"). Error concealment is not used.
 - Audio drops duplicates by seq, and a missing previous frame is filled in from the prev of the next packet. Late audio follows the existing jitter buffer rules.

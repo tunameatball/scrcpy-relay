@@ -83,8 +83,10 @@ test("NACK 데이터그램이 중계기와 같다", () => {
 function rig() {
   const out: ReturnType<typeof parseMedia>[] = [];
   const nacks: [number, number, number[]][] = [];
+  const losses: number[] = [];
   const a = new FrameAssembler((f, b, s) => nacks.push([f, b, s]), (m) => out.push(parseMedia(m)));
-  return { a, out, nacks };
+  a.onLoss = (pts) => losses.push(pts);
+  return { a, out, nacks, losses };
 }
 
 const IDR = (n: number) => { const d = pattern(n); d.set([0, 0, 0, 1, 0x65], 0); return d; };
@@ -143,6 +145,31 @@ test("조립: 지연 급등(증거 없음)에는 NACK 하지 않고, 150ms 못 �
   assert.equal(out.length, 2);
   assert.deepEqual(out[1]!.data, IDR(6000));
   assert.match(udpLine(a.window(1000)), /frame_drop_incomplete_n=1 frozen_loss_ms=\d+/);
+});
+
+// 앱 FrameAssemblerTest.lossCallbackOncePerFreezeWithLatestPts 와 같은 차례에, 1초 창이 바뀌는 것과 설정·세션 머리를 더함
+test("조립: 처음 버린 때 한 번 onLoss(머리를 본 가장 늦은 pts), 언 동안은 다시 부르지 않고 키로 풀린 뒤 또 잃으면 한 번 더", () => {
+  const { a, out, losses } = rig();
+  const put = (n: number, d: Uint8Array, flags: number, t: number, head = BigInt(n) * 16667n) => { for (const b of shardFrame(7, n, head, d.length, d, flags)) a.onPacket(b, t); };
+  put(1, IDR(1000), FLAG_KEY, 0);
+  put(3, P(300), 0, 10); put(4, P(300), 0, 20); // 2 는 사라짐
+  a.tick(30); a.tick(100);
+  assert.deepEqual(losses, [], "NACK 으로 채울 때까지 기다린다");
+  a.tick(250);
+  assert.deepEqual(losses, [4 * 16667]);
+  put(6, P(300), 0, 300); a.tick(400); a.window(1000); a.tick(1500); // 5 도 사라짐, 그 사이 1초 창이 바뀜
+  assert.equal(losses.length, 1);
+  assert.equal(out.length, 1, "언 동안 키 아닌 것은 내지 않는다(그래서 워커의 maxRecvPts 만으로 목표를 세우면 이르다)");
+  put(7, IDR(800), FLAG_KEY, 1600);
+  put(9, P(300), 0, 1610); a.tick(1620); a.tick(1900);
+  assert.deepEqual(losses, [4 * 16667, 9 * 16667]);
+  // 다시 온 옛 GOP(이른 pts)는 목표를 낮추지 않고, 설정(CONFIG 비트)은 세지 않는다. 새 영상(세션 머리)이면 처음부터
+  put(10, P(20), 0, 1910, 1n << 62n); put(11, IDR(800), FLAG_KEY, 1920, 7n * 16667n);
+  put(13, P(300), 0, 1930, 8n * 16667n); a.tick(1940); a.tick(2200);
+  assert.equal(losses[2], 9 * 16667);
+  put(14, new Uint8Array(0), 0, 2210, (1n << 63n) | 1536n); put(15, IDR(800), FLAG_KEY, 2220, 0n);
+  put(17, P(300), 0, 2230, 33334n); a.tick(2240); a.tick(2500);
+  assert.deepEqual(losses.slice(3), [33334]);
 });
 
 test("조립: 한 샤드도 안 온 프레임은 통째로 NACK(블록 0, 빈 목록), 세션 메타는 머리만", () => {

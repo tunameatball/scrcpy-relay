@@ -5,6 +5,14 @@
 //   3. 그 밖 그린다(render). 목표가 있었으면 여기서 따라잡기 끝(render_done).
 // 목표는 RESYNC 를 보낼 때 그때까지 받은 가장 늦은 pts. 세션 메타(새 영상)면 둘 다 비운다. 목표에 timeoutMs 안에 닿지 못하면 버린다.
 
+/** 손실로 얼 때(why=1) 앞 요청 뒤 두는 최소 간격(앱과 같다). 중계기는 앞 다시 맞추기 뒤 300ms(BUSY_MS) 안의 요청을 기다리기로 답한다. */
+const LOSS_GAP_MS = 500;
+/** 다시 맞추기를 청할 때의 목표 pts, 청하지 않으면 -1. [ok] 붙어 있고 중계기가 RESYNC 를 받나, [maxRecv] 디코더 쪽으로 간 가장 늦은 pts,
+ *  [latest] 조립기가 머리를 본 가장 늦은 pts(언 동안 버린 것 포함 — 목표가 이르면 다시 온 GOP 의 끝이 빨리감기로 보인다), [sinceMs] 앞 요청 뒤 지난 시간. */
+export function resyncTarget(ok: boolean, maxRecv: number, latest: number, loss: boolean, sinceMs: number): number {
+  return !ok || (loss && sinceMs < LOSS_GAP_MS) ? -1 : Math.max(maxRecv, latest);
+}
+
 export type RenderVerdict = "catchup" | "old" | "render" | "render_done";
 
 export class ResyncGate {
