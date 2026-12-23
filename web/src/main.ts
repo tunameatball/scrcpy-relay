@@ -2,7 +2,7 @@
 // 프레임마다 도는 코드는 없다. DOM 은 상태가 바뀔 때와 지표(1초 1번)에만 고친다.
 
 import { TouchHold, type TouchEv } from "./input/touchhold";
-import { T, RESYNC, SETTINGS, resyncFrame, wHelloFrame, parseWOk, parseEvent, parseImeState, parseImeInfo, errReason, pingFrame, encodeFrame, FrameReader, type ImeInfo, type ImeState, type WOk } from "./proto";
+import { CODEC, T, RESYNC, SETTINGS, resyncFrame, wHelloFrame, parseWOk, parseEvent, parseImeState, parseImeInfo, errReason, pingFrame, encodeFrame, FrameReader, type ImeInfo, type ImeState, type WOk } from "./proto";
 import { Counts, udpLine } from "./wt/counts";
 import { touchMessage, keyMessage, backMessage, scrollMessage, mapToVideo, ACTION_DOWN, ACTION_UP, ACTION_MOVE, POINTER_MOUSE, BUTTON_PRIMARY } from "./coords";
 import type { FromWorker, ToWorker, WorkerTick, WtStatsSnap } from "./msgs";
@@ -327,6 +327,14 @@ function onWorker(m: FromWorker): void {
       log("Media", "failed");
       lost("net");
       break;
+    case "h265_fail":
+      // 된다고 했는데 못 풀었다: 이 탭은 닫을 때까지 H.264 만 받는다
+      if (!h265OK) break;
+      log("Video", `h265_fail why=${m.why}`);
+      h265OK = false;
+      try { sessionStorage.setItem(H265_FAIL_KEY, "1"); } catch { /* 막힘 */ }
+      reconnectNow("h265_fail", false, "");
+      break;
     case "fatal":
       showError("browser", m.why);
       break;
@@ -382,7 +390,7 @@ async function startMedia(w: Worker, s: WOk): Promise<void> {
   }
   audioNote = on ? "" : s.audio === "off" ? "off" : "disabled";
   if (sess !== s) return; // 그사이 끊겼다
-  w.postMessage({ t: "attach", session: s.session, token: s.token, wt: s.wt, resync: ((s.features ?? 0) & RESYNC.FEATURE) !== 0 } satisfies ToWorker);
+  w.postMessage({ t: "attach", session: s.session, token: s.token, wt: s.wt, resync: ((s.features ?? 0) & RESYNC.FEATURE) !== 0, h265: s.codec === CODEC.H265 } satisfies ToWorker);
   log("Session", `media want=${s.wt ? "wt" : "ws"}${s.wt ? "" : ` why=${wtWhyNot()}`}`);
 }
 
@@ -426,16 +434,18 @@ function connect(): void {
   const reader = new FrameReader();
   clearTimeout(helloTimer);
   helloTimer = setTimeout(() => { if (ctrl === s && !sess) { log("Session", "hello_timeout"); lost("net"); } }, HELLO_TIMEOUT_MS);
-  s.onopen = () => {
+  s.onopen = async () => {
+    await h265Probe; // 보통 페이지를 열 때 이미 끝났다
+    if (ctrl !== s) return;
     const want = toSend(own, memVals());
     sentVals = want;
     const audio = audioWant();
     const apply = applyNext;
     applyNext = false;
     s.send(wHelloFrame({ ver: 1, prefix: prefix(), maxFps: want.fps, maxSize: 0, audio, apply, want: wtWant() ? "wt" : "ws", maxDatagram: 0, client: clientName(), resync: true,
-      bitrateKbps: want.kbps, codecs: SETTINGS.CODEC_H264, codecPref: SETTINGS.PREF_AUTO, ownIfAlone: true }));
+      bitrateKbps: want.kbps, codecs: SETTINGS.CODEC_H264 | (h265OK ? SETTINGS.CODEC_H265 : 0), codecPref: want.codec, ownIfAlone: true }));
     setStep(2);
-    log("Session", `hello prefix=${prefix().toString(16).padStart(4, "0")} fps=${want.fps} audio=${audio} apply=${apply} mode=${mode} client="${clientName()}" bitrate_kbps=${want.kbps} live=${own.live ? 1 : 0}`);
+    log("Session", `hello prefix=${prefix().toString(16).padStart(4, "0")} fps=${want.fps} audio=${audio} apply=${apply} mode=${mode} client="${clientName()}" bitrate_kbps=${want.kbps} h265=${h265OK ? 1 : 0} codec_pref=${want.codec} live=${own.live ? 1 : 0}`);
   };
   s.onmessage = (ev) => {
     if (ctrl !== s) return;
@@ -466,7 +476,7 @@ function onCtrl(type: number, p: Uint8Array, w: Worker): void {
       announceTake();
       inflight = null; // 앞 세션에서 끊기 직전에 보낸 묶음: 중계기가 닫으면서 마저 올린다(답은 못 받는다)
       log("Session", `ok session=${sess.session.toString(16).padStart(8, "0")} name=${sess.name} fps=${sess.maxFps} max_size=${sess.maxSize} audio=${sess.audio} viewers=${sess.viewers} ms=${Math.round(performance.now() - connectAt)}` +
-        (sess.bitrateKbps === undefined ? "" : ` bitrate_kbps=${sess.bitrateKbps} cap=${sess.capSupported ? 1 : 0} encoder=${sess.encoder || "default"} pick=${sess.pick ?? "-"}`));
+        (sess.bitrateKbps === undefined ? "" : ` bitrate_kbps=${sess.bitrateKbps} cap=${sess.capSupported ? 1 : 0} encoder=${sess.encoder || "default"} pick=${sess.pick ?? "-"} vcodec=${sess.codec === CODEC.H265 ? "h265" : "h264"} avail=${sess.codecAvail ?? "-"} why=${sess.codecWhy ?? "-"}`));
       own = onOk(memVals(), sentVals, sess);
       renderOwn();
       sessBegin(sess.session);
@@ -818,13 +828,25 @@ function renderInfo(): void {
 // ── 설정 패널: 비모달. PC 는 오른쪽 360(영상이 남은 폭으로 줄어 가리지 않는다), 폰 세로는 아래 시트 ──
 const sheet = $("sheet");
 // 프레임 수·비트레이트(own.ts): 기억은 store, 지금 걸린 값은 own.live. 사용자가 연 연결은 own 을 비우고 시작한다.
-const memVals = (): Vals => ({ fps: store.get("fps") === "30" ? 30 : 60, kbps: rateOf(store.get("rate")) });
+const memVals = (): Vals => ({ fps: store.get("fps") === "30" ? 30 : 60, kbps: rateOf(store.get("rate")), codec: store.get("vcodec") === "1" ? 1 : 0 });
 let own: Own = NONE;
 let sentVals: Vals = memVals();
-function setVal(k: "fps" | "rate", v: string): void {
+// H.265 를 하드웨어로 풀 수 있는지 브라우저에 한 번 묻는다. 된다고 하고 못 풀 때가 있어, 한 번 실패한 탭은 다시 묻지 않는다.
+const H265_FAIL_KEY = "rv.h265_fail";
+let h265OK = false;
+const h265Probe = (async () => {
+  let failed = false;
+  try { failed = sessionStorage.getItem(H265_FAIL_KEY) === "1"; } catch { /* 막힘 */ }
+  try {
+    h265OK = !failed && !!(await VideoDecoder.isConfigSupported({ codec: "hev1.1.6.L153.B0", hardwareAcceleration: "prefer-hardware" })).supported;
+  } catch { /* 모르는 코덱 */ }
+  log("Video", `h265 hw=${h265OK ? 1 : 0} failed_tab=${failed ? 1 : 0}`);
+  renderOwn();
+})();
+function setVal(k: "fps" | "rate" | "vcodec", v: string): void {
   store.set(k, v);
-  log("Config", `${k === "fps" ? "fps" : "bitrate_kbps"}=${v} from=sheet`);
-  own = changed(own, k === "fps" ? { fps: v === "30" ? 30 : 60 } : { kbps: rateOf(v) });
+  log("Config", `${k === "fps" ? "fps" : k === "rate" ? "bitrate_kbps" : "codec_pref"}=${v} from=sheet`);
+  own = changed(own, k === "fps" ? { fps: v === "30" ? 30 : 60 } : k === "rate" ? { kbps: rateOf(v) } : { codec: Number(v) });
   reconnectNow(k, true);
 }
 function renderOwn(): void {
@@ -833,6 +855,10 @@ function renderOwn(): void {
   for (const el of sheet.querySelectorAll<HTMLInputElement>('input[name="rate"]')) { el.checked = el.value === String(v.kbps); el.disabled = own.rate !== "ok"; }
   const now = own.nowKbps && (!v.kbps || !RATES.includes(v.kbps)) ? ` ${t("rate.now", mbps(own.nowKbps))}` : "";
   $("rate-note").textContent = own.rate === "ok" ? t("rate.note") + now : t(own.rate === "old" ? "rate.old" : "rate.ignored");
+  radio("vcodec", String(v.codec));
+  const why = own.rate === "old" ? "rate.old" : !own.avail ? "vcodec.noEncoder" : !h265OK ? "vcodec.noDecoder" : null;
+  for (const el of sheet.querySelectorAll<HTMLInputElement>('input[name="vcodec"]')) el.disabled = why !== null;
+  $("vcodec-note").textContent = why ? t(why) : own.fell ? t("vcodec.fell") : t("vcodec.note", own.h265 ? "H.265" : "H.264");
   $("own-note").textContent = t(own.rate === "old" ? "own.old" : follows(own, memVals()) ? "own.follow" : "own.note");
 }
 const soundOn = () => store.get("sound") !== "0";
@@ -889,7 +915,7 @@ $("sheet-close").addEventListener("click", closeSheet);
 sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeSheet(); } });
 // 다른 기기를 따르는 중에 지금 값과 같은 것을 누르면(change 가 없다) 다시 잇지 않고 기억만 한다.
 sheet.addEventListener("click", (e) => {
-  const el = e.target as HTMLInputElement, k = el.name === "fps" ? "fps" : el.name === "rate" ? "kbps" : null;
+  const el = e.target as HTMLInputElement, k = el.name === "fps" ? "fps" : el.name === "rate" ? "kbps" : el.name === "vcodec" ? "codec" : null;
   if (!k || !follows(own, memVals()) || String(shown(own, memVals())[k]) !== el.value || String(memVals()[k]) === el.value) return;
   store.set(el.name, el.value);
   log("Config", `${el.name}_remember=${el.value} from=sheet`);
@@ -898,7 +924,7 @@ sheet.addEventListener("click", (e) => {
 sheet.addEventListener("change", (e) => {
   const t = e.target as HTMLInputElement;
   switch (t.name || t.id) {
-    case "fps": case "rate": setVal(t.name as "fps" | "rate", t.value); break;
+    case "fps": case "rate": case "vcodec": setVal(t.name as "fps" | "rate" | "vcodec", t.value); break;
     case "codec": store.set("audio", t.value); log("Config", `audio=${t.value} from=sheet`); reconnectNow("codec", false); break;
     case "snd": setSound(t.checked); break;
     case "info": store.set("info", t.value); log("Config", `info=${t.value} from=sheet`); setInfoVisibility(); renderInfo(); break;
@@ -977,7 +1003,7 @@ function setSound(on: boolean): void {
   renderInfo();
 }
 /** 설정을 바꿔 다시 잇는다(화질은 apply 로 공유 서버 설정까지). 보는 중이 아니면 다음 연결에 쓴다. */
-function reconnectNow(why: string, apply: boolean): void {
+function reconnectNow(why: string, apply: boolean, note = t("note.mySettings")): void {
   if (!sess && screen !== "view" && screen !== "reconnect") { applyNext = applyNext || apply; return; }
   applyNext = apply;
   log("Session", `reconnect why=setting_${why} apply=${apply}`);
@@ -987,7 +1013,7 @@ function reconnectNow(why: string, apply: boolean): void {
   worker?.postMessage({ t: "detach" });
   audioEngine.stopSession();
   sess = null;
-  reasonNote = t("note.mySettings");
+  reasonNote = note;
   setScreen("reconnect");
   connect();
 }
@@ -1110,7 +1136,7 @@ function logConfig(why: string): void {
   const failAt = Number(store.get("wt_fail_at") ?? 0);
   const q = location.search.replace(/^\?/, "").replace(/[^\w=&.-]/g, "").slice(0, 80);
   log("Config", `why=${why} fps=${memVals().fps} audio=${audioWant()} sound=${soundOn() ? 1 : 0} audio_gain=${volumePct} info=${infoLevel()} mode_pref=${modePref()}` +
-    ` mode=${mode} hq=${hqPref() ? "on" : "off"} ime_compose=${store.get("ime_compose") !== "0" ? 1 : 0} triple_menu=${tripleMenu ? "on" : "off"} wt_fail_age_s=${failAt ? Math.round((Date.now() - failAt) / 1000) : "-"} bitrate_kbps=${memVals().kbps} query="${q}"`);
+    ` mode=${mode} hq=${hqPref() ? "on" : "off"} ime_compose=${store.get("ime_compose") !== "0" ? 1 : 0} triple_menu=${tripleMenu ? "on" : "off"} wt_fail_age_s=${failAt ? Math.round((Date.now() - failAt) / 1000) : "-"} bitrate_kbps=${memVals().kbps} codec_pref=${memVals().codec} query="${q}"`);
 }
 
 // 주 스레드 늦음: 250ms 마다 돌아야 할 것이 얼마나 늦었나

@@ -9,7 +9,7 @@ export interface UdpTick { v: Counts; audLost: number; audRec: number; audLostWh
 
 export type ToWorker =
   | { t: "init"; canvas: OffscreenCanvas; url: string; drawNow: boolean; hw: HardwareAcceleration; lowLatency: boolean; /** 선명하게 키우기 캔버스(WebGL2) */ hq?: OffscreenCanvas; /** 시험: n 초마다 디코더를 버린다 */ testDecResetS?: number }
-  | { t: "attach"; session: number; token: number; wt?: WtInfo; /** 중계기가 RESYNC 를 받는다(W_OK features bit0). */ resync?: boolean }
+  | { t: "attach"; session: number; token: number; wt?: WtInfo; /** 중계기가 RESYNC 를 받는다(W_OK features bit0). */ resync?: boolean; /** 이 영상은 H.265(W_OK codec) */ h265?: boolean }
   | { t: "audio"; shared: AudioShared; netType: string | undefined }
   | { t: "audio_flush" }
   | { t: "audio_device"; why: string }
@@ -54,6 +54,7 @@ export type FromWorker =
   | { t: "media"; up: boolean }
   | { t: "media_failed" }
   | { t: "fatal"; why: string }
+  | { t: "h265_fail"; why: string } // 이 탭은 H.264 로 되붙는다
   | { t: "tick"; s: WorkerTick }
   | { t: "log"; tag: string; msg: string }
   | { t: "snapshot"; blob: Blob | null }

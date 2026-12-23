@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { encodeFrame, FrameReader, parseHeader, T } from "../src/proto";
+import { hevcCodecString, hevcIsKey } from "../src/hevc";
 import { codecString, hasType, NAL_IDR, NAL_SPS, nalTypes } from "../src/avc";
 import { fit, toVideo, touchMessage, keyMessage, backMessage, ACTION_DOWN } from "../src/coords";
 
@@ -63,4 +64,13 @@ test("mode: 입력 장치로 판정, 수동·주소가 이긴다", () => {
   assert.deepEqual(decideMode({ ...b, coarse: true, shortSide: 400 }), { mode: "phone", why: "coarse+hover+small" });
   assert.deepEqual(decideMode({ ...b, pref: "phone" }), { mode: "phone", why: "manual" });
   assert.deepEqual(decideMode({ ...b, pref: "phone", query: "pc" }), { mode: "pc", why: "query" });
+});
+
+test("H.265: 키(IRAP)와 코덱 글 — ffmpeg 시험 무늬(testsrc2)를 libx265 로 만든 첫 패킷의 머리", () => {
+  const hex = (h: string) => Uint8Array.from(h.match(/../g)!, (x) => parseInt(x, 16));
+  const head = "0000000140010c01ffff016000000300900000030000030078ba024000000001420101016000000300900000030000030078a00280802d165ba4a4c2f0168080000003008000001e0400000001" + "4401c073c189";
+  assert.equal(hevcCodecString(hex(head)), "hev1.1.6.L120.90");
+  assert.equal(hevcCodecString(hex(head.slice(0, 60))), null);
+  assert.equal(hevcIsKey(hex(head)), false);
+  for (const [nal, key] of [["2601", true], ["2801", true], ["2a01", true], ["0201", false], ["4e01", false]] as const) assert.equal(hevcIsKey(hex(head + "00000001" + nal + "05")), key, nal);
 });

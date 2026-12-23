@@ -5,6 +5,7 @@
 import { attachFrame, parseMedia, errReason, T, RESYNC } from "./proto";
 import { ResyncGate, resyncTarget } from "./resync";
 import { codecString, hasType, NAL_IDR } from "./avc";
+import { hevcCodecString, hevcIsKey } from "./hevc";
 import { GopCatchup, HeldOutput } from "./catchup";
 import type { FromWorker, ToWorker, WtStatsSnap } from "./msgs";
 import { AudioChunk, AudioGate } from "./audio/gate";
@@ -74,6 +75,7 @@ let frozenHist: number[] = []; // 1초 창마다 frozen_loss_ms
 
 let decoder: VideoDecoder | null = null;
 let curCodec = "";
+let h265 = false;
 let hwPref: HardwareAcceleration = "prefer-hardware";
 // ?lat=off: optimizeForLatency 끔(디코드 지연 A/B). Chrome 안드로이드는 이 값을 MediaCodec 에 넘기지 않는다(소스 확인).
 let lowLatency = true;
@@ -174,7 +176,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       }
       break;
     case "attach":
-      session = m.session; token = m.token; attached = true; attachAt = performance.now(); gotFirst = false; lostAt = 0;
+      session = m.session; token = m.token; h265 = m.h265 === true; attached = true; attachAt = performance.now(); gotFirst = false; lostAt = 0;
       keyWait = null; wantKey("attach"); restartCatchup();
       resyncOK = m.resync === true; gate.session(); maxRecvPts = -1; resync = null; resyncPending = null; mediaRepeat = false;
       if (m.wt && typeof WebTransport === "function" && "datagrams" in WebTransport.prototype) openWT(m.wt);
@@ -417,10 +419,10 @@ function onMessage(m: Uint8Array): void {
   }
   lastPts = pts; lastArrive = now;
   if (pts > maxRecvPts) maxRecvPts = pts;
-  const key = p.keyFrame || hasType(d, NAL_IDR);
+  const key = p.keyFrame || (h265 ? hevcIsKey(d) : hasType(d, NAL_IDR));
   if (needKey && !key) { dropN++; if (keyWait) keyWait.dropped++; return; }
   if (key) {
-    const c = codecString(d);
+    const c = h265 ? hevcCodecString(d) : codecString(d);
     if (!decoder || decoder.state === "closed" || (c && c !== curCodec)) {
       if (!c) { dropN++; return; } // SPS 없는 키프레임으로는 시작할 수 없다
       configure(c);
@@ -446,12 +448,13 @@ function onMessage(m: Uint8Array): void {
 function configure(codec: string): void {
   resetDecoder(null); // 키프레임을 받아 새로 여는 것: 기다림이 아니다
   curCodec = codec;
-  const pref = hwPref;
+  const pref = h265 ? "prefer-hardware" : hwPref; // H.265 는 하드웨어로 될 때만 받겠다고 했다
   const dec = new VideoDecoder({
     output: onFrame,
     error: (e) => {
       log("Decoder", `error ${e.name} ${e.message} hw=${pref}`);
       if (decoder === dec) { decoder = null; held.drop(); }
+      if (codec.startsWith("hev1")) { post({ t: "h265_fail", why: e.name }); return; }
       wantKey("decoder_error");
       requestResync(RESYNC.WHY_DECODER, "decoder");
       if (pref !== "no-preference") {
@@ -466,7 +469,7 @@ function configure(codec: string): void {
     dec.configure({ codec, hardwareAcceleration: pref, optimizeForLatency: lowLatency });
   } catch (err) {
     log("Decoder", `configure throw ${String(err)}`);
-    post({ t: "fatal", why: "decoder" });
+    post(h265 ? { t: "h265_fail", why: "configure" } : { t: "fatal", why: "decoder" });
     return;
   }
   decoder = dec;
