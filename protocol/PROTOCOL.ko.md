@@ -90,18 +90,18 @@ HELLO flags **bit2 = attach** 가 꼭 있어야 한다: 시청자는 Hub 에 붙
 | 13 | audioCodec u8 | **이 시청자가 받을 소리 꼴**(서버 설정 아님): 1 raw, 2 flac, 3 opus. 0 은 raw 로 본다. 4 이상은 ERR `bad_settings` |
 | 14 | maxSize u16 | 0 = 원래 크기(웹용, 앱은 0) · 1280 · 960 (서버 설정) |
 
-- 서버 설정은 maxFps·maxSize 와, 설정 꼬리의 비트레이트·코덱 바람이다. 서버가 없으면 이 값으로 띄운다(허용 목록 밖이면 ERR `bad_settings`).
+- 서버 설정은 maxFps·maxSize 와, 설정 꼬리의 비트레이트·코덱 선호다. 서버가 없으면 이 값으로 띄운다(허용 목록 밖이면 ERR `bad_settings`).
 - 서버가 있으면 무시한다. 단 **bit3** 이 서 있고 값이 다르면 서버를 새 값으로 다시 띄운다(`own_if_alone` 시청자는 bit3 없이도 그럴 수 있다, "누구의 설정을 쓰나"). 이때 다른 시청자는 연결이 닫히고(ERR `settings_changed`) 스스로 다시 붙는다.
   앱의 화질 바꾸기가 이 길이다. 다른 시청자에게는 알림을 띄우지 않고 로그만 남긴다. **소리 꼴은 bit3 과 상관없이 서버를 다시 띄우지 않는다.**
 - 소리: 공유 서버는 소리를 늘 **raw**(`audio_codec=raw`, audio_bit_rate 없음, 48kHz 스테레오 s16le, 패킷마다 1024 샘플 = 21.33ms
-  = 4096B)로 잡는다. 시청자마다 audioCodec 으로 받을 꼴을 고른다. 중계기는 raw 를 그대로 주거나, 그 꼴을 고른 시청자 모두가 나눠 쓰는 부호기 하나(꼴마다)로
-  바꿔 준다(아래 "소리 부호기"). 소리 꼴 때문에 서버를 다시 띄우지 않는다.
-  bit0 은 "이 시청자에게 소리를 보낼지" 다(끄면 부호기를 만들지 않는다). tcp-relay 소리 연결은 코덱 u32(`raw`·`fLaC`·`opus`) 뒤 패킷 그대로(scrcpy 꼴),
+  = 4096B)로 잡는다. 시청자마다 audioCodec 으로 받을 꼴을 고른다. 중계기는 raw 를 그대로 주거나, 그 꼴을 고른 시청자 모두가 나눠 쓰는 인코더 하나(꼴마다)로
+  바꿔 준다(아래 "소리 인코더"). 소리 꼴 때문에 서버를 다시 띄우지 않는다.
+  bit0 은 "이 시청자에게 소리를 보낼지" 다(끄면 인코더를 만들지 않는다). tcp-relay 소리 연결은 코덱 u32(`raw`·`fLaC`·`opus`) 뒤 패킷 그대로(scrcpy 꼴),
   udp 는 아래 UDP 절(raw 는 AUDIO_PIECE, flac·opus 는 프레임 크기로 AUDIO·AUDIO_PIECE).
 
 attach OK 는 지금 OK 꼴(session·token·udpPort·name[64]·videoCodec) 끝에 **maxFps u8 · audioCodec u8 · maxSize u16 · viewers u8** 을 더하고,
 0 이 아니면 그 뒤에 **features u8** 을 붙인다(bit0: RESYNC 를 받는다, 아래 "다시 맞추기". 옛 앱은 viewers 까지만 읽는다. 나머지 비트는 설정 꼬리를 보낸 시청자에게만).
-maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로 받는 꼴(부호기를 못 만들면 — 이 빌드에 없음·초기화 실패 — 바란 꼴 대신 1 raw), viewers 는 자기를 넣은 수. 앱은 이 값으로 자기 설정 표시를 맞춘다.
+maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로 받는 꼴(인코더를 못 만들면 — 이 빌드에 없음·초기화 실패 — 바란 꼴 대신 1 raw), viewers 는 자기를 넣은 수. 앱은 이 값으로 자기 설정 표시를 맞춘다.
 
 ### 설정 꼬리 (0.3.0~)
 
@@ -125,7 +125,7 @@ bit7 이 섰는데 24바이트보다 짧으면 ERR `short attach hello`. 24바�
 | features 비트 | 바이트 | 뜻 |
 |---|---|---|
 | bit1(`OK_BITRATE`) | bitrate_kbps u32 · cap_supported u8 · n u8 · 인코더 이름(n 바이트) | 떠 있는 서버의 명령에 든 비트레이트(0 은 없다). cap_supported 0 은 이 인코더가 비트레이트를 무시한다는 뜻. n = 0 은 기기의 기본 인코더 |
-| bit3(`OK_CODEC`) | codec_pref u8 · avail u8 · why u8 | 지금 바람. 이 중계기가 낼 수 있는 코덱(codecs 와 같은 비트). 지금 코덱을 고른 까닭: 0 자동, 1 사용자가 고름, 2 대신 고름(바란 것을 쓸 수 없다). 모르는 why 는 0 |
+| bit3(`OK_CODEC`) | codec_pref u8 · avail u8 · why u8 | 지금 코덱 선호. 이 중계기가 낼 수 있는 코덱(codecs 와 같은 비트). 지금 코덱을 고른 까닭: 0 자동, 1 사용자가 고름, 2 대신 고름(바란 것을 쓸 수 없다). 모르는 why 는 0 |
 | bit5(`OK_PICK`) | pick u8 | caps bit4 를 보낸 시청자에게만: 0 own, 1 follow, 2 recent_change, 3 apply. 모르는 값은 follow |
 
 bit1 과 bit3 은 늘 함께 온다. bit2·4·6·7 은 예약이고 보내지 않는다. 받는 쪽은 모르는 비트의 길이를 알 수 없으므로 거기서 읽기를 그친다. 잘렸거나 읽지 못한 칸은 없는 것으로 본다.
@@ -158,16 +158,16 @@ H.265 서버가 5초(인코더 목록을 읽는 데 오래 걸렸으면 그만�
 
 - "다른 기기" 에는 같은 기기의 옛 세션(접두가 같고 둘 다 앱이거나 둘 다 웹)을 넣지 않는다. 곧 닫힐 것이다.
 - 15초는 두 기기가 번갈아 서버를 다시 띄우지 않게 한다: 바꾸기로 닫힌 기기는 곧 되붙는데, 그때 잠깐 혼자일 수 있다.
-- 시청자의 값을 쓰는데 지금과 다르면 서버를 다시 띄우고 나머지는 `settings_changed` 로 닫는다. 다시 띄우지 않는 때: 비트레이트만 다른데 인코더가 그것을 무시할 때, 코덱 바람만 다르고
+- 시청자의 값을 쓰는데 지금과 다르면 서버를 다시 띄우고 나머지는 `settings_changed` 로 닫는다. 다시 띄우지 않는 때: 비트레이트만 다른데 인코더가 그것을 무시할 때, 코덱 선호만 다르고
   코덱은 그대로일 때. 새 값은 적어 두고 다음에 띄울 때 쓴다.
-- 꼬리가 없는 시청자는 fps 와 크기만 말한다. 그것을 바꾸면 지금 비트레이트와 코덱 바람은 그대로 두고, 서버를 띄우면 기본값을 쓴다.
+- 꼬리가 없는 시청자는 fps 와 크기만 말한다. 그것을 바꾸면 지금 비트레이트와 코덱 선호는 그대로 두고, 서버를 띄우면 기본값을 쓴다.
 - 시청자 쪽(웹·앱, 공용 표 `own_vectors.json`): 사용자가 고른 값은 기기에 기억하고, 사용자가 고를 때만 바꾼다. 사용자가 연 연결은 기억한 값을, 저절로 되붙기는 마지막 OK 의 값을 보낸다.
-  그래서 따르던 시청자가 연결이 끊겼다는 까닭만으로 서버를 다시 띄우지 않는다. bitrate_kbps 0 과 codec_pref 0("자동")은 바람이 없다는 뜻이다: 비트레이트나 코덱만 다른 것은 다른 기기를 따르는 것으로
+  그래서 따르던 시청자가 연결이 끊겼다는 까닭만으로 서버를 다시 띄우지 않는다. bitrate_kbps 0 과 codec_pref 0("자동")은 선호가 없다는 뜻이다: 비트레이트나 코덱만 다른 것은 다른 기기를 따르는 것으로
   보이지 않는다. 화면에는 "자동" 과 "H.264" 만 둔다. "자동" 이 될 때마다 이미 H.265 를 쓰기 때문이다.
 
-### 소리 부호기 (relay/internal/audioenc)
+### 소리 인코더 (relay/internal/audioenc)
 
-쓰는 꼴마다 부호기 하나를 두고 그 꼴을 고른 시청자 모두에게 같은 패킷을 나눈다. 그 꼴의 마지막 시청자가 나가면 부호기를 멈춘다(다시 붙으면 새로 만든다).
+쓰는 꼴마다 인코더 하나를 두고 그 꼴을 고른 시청자 모두에게 같은 패킷을 나눈다. 그 꼴의 마지막 시청자가 나가면 인코더를 멈춘다(다시 붙으면 새로 만든다).
 나오는 패킷은 scrcpy 서버가 그 코덱으로 내는 꼴과 같다: 소리 스트림의 첫 u32 = 코덱 id, 다음 **설정 패킷 하나**(scrcpy 머리 config 비트, pts 0),
 그 뒤 프레임마다 패킷 하나(머리 12B: pts µs · 크기). 늦게 붙는 시청자도 코덱 → 설정 패킷을 먼저 받는다(Hub 기억).
 
@@ -179,19 +179,19 @@ H.265 서버가 5초(인코더 목록을 읽는 데 오래 걸렸으면 그만�
 - FLAC 설정 패킷은 MediaCodec `csd-0`·WebCodecs `description` 에 그대로 넣는 꼴이다. **scrcpy 서버 자신은 다르다**: scrcpy 5.0.1 jar 의
   `Streamer.fixFlacConfigPacket` 은 `fLaC`·블록 머리를 떼고 STREAMINFO 34B 만 보낸다(FFmpeg 의 extradata 꼴, jar 바이트코드로 확인).
   중계기는 그 34B 앞에 `fLaC 80 00 00 22` 를 붙인 42B 를 보낸다. 받는 쪽은 42B 를 그대로 쓰면 된다(34B 가 오면 앞에 8B 를 붙이면 같다).
-- Opus 설정 패킷은 scrcpy 와 같다(`fixOpusConfigPacket` 이 Android 부호기 출력 `AOPUSHDR`·길이를 떼고 남기는 OpusHead). 앱은 10~11번 바이트(pre-skip 120)로
+- Opus 설정 패킷은 scrcpy 와 같다(`fixOpusConfigPacket` 이 Android 인코더 출력 `AOPUSHDR`·길이를 떼고 남기는 OpusHead). 앱은 10~11번 바이트(pre-skip 120)로
   csd-1(코덱 지연 2.5ms)을, 80ms 로 csd-2 를 만든다. 풀면 처음 120 샘플을 버려야 입력과 줄이 맞는다(시험으로 확인: 가장 잘 맞는 늦음 120, SNR 33dB).
-- pts: 부호기는 raw 패킷의 pts 에서 **샘플 수로 이어 센다**(10ms 프레임은 정확히 10000µs 씩). raw pts 가 그렇게 센 값과 50ms 넘게 어긋나면(소리 끊김·서버를
-  다시 띄움) 그 raw pts 로 다시 센다. Opus 는 그때 10ms 가 못 된 남은 샘플을 버린다. 서버를 다시 띄워도 부호기·설정 패킷은 그대로라 받는 쪽 디코더는 이어 푼다
+- pts: 인코더는 raw 패킷의 pts 에서 **샘플 수로 이어 센다**(10ms 프레임은 정확히 10000µs 씩). raw pts 가 그렇게 센 값과 50ms 넘게 어긋나면(소리 끊김·서버를
+  다시 띄움) 그 raw pts 로 다시 센다. Opus 는 그때 10ms 가 못 된 남은 샘플을 버린다. 서버를 다시 띄워도 인코더·설정 패킷은 그대로라 받는 쪽 디코더는 이어 푼다
   (코덱 u32 만 한 번 더 온다 — tcp-relay 는 같은 코덱이면 넘긴다).
 - FLAC 늦음: libFLAC 은 블록 + 1 샘플이 모여야 그 블록을 내놓는다(스트림 끝을 알아보려는 OVERREAD). 그대로면 프레임마다 21.33ms 늦어, 처음에 0 샘플 하나를
   먼저 넣는다. 그래서 raw 패킷 하나가 오면 곧바로 프레임 하나(앞 패킷의 마지막 샘플 + 이번 패킷의 1023 샘플)가 나오고, 첫 프레임은 0 샘플로 시작하며,
   프레임 pts 는 그 첫 샘플의 것(raw pts − 20µs)이다. 받는 쪽에서 달라지는 것은 없다(한 샘플 늦음).
 - Opus 늦음: raw 21.33ms 를 10ms 로 다시 자르며 남는 샘플(0~470)을 기다리는 늦음(평균 약 5ms) + 프레임 10ms + lookahead 2.5ms.
-- 부호기는 Hub 의 소리 읽기를 막지 않는다: raw 패킷을 부호기 고루틴 앞 64칸(1.4초)에 넣고, 넘치면 그 raw 패킷을 버린다(로그 `<꼴>_enc drop first=1`).
+- 인코더는 Hub 의 소리 읽기를 막지 않는다: raw 패킷을 인코더 고루틴 앞 64칸(1.4초)에 넣고, 넘치면 그 raw 패킷을 버린다(로그 `<꼴>_enc drop first=1`).
 - 로그: 만들 때 `flac_enc block=1024 level=0 lib="libFLAC 1.4.3"`, `opus_enc kbps=128 frame_ms=10 app=restricted_lowdelay pre_skip=120 lib="libopus 1.6.1"`,
   멈출 때 `<꼴>_enc stop blocks=N enc_ms=N out_bytes=N drop_n=N`, 못 만들면 `<꼴>_enc start_fail err="…" (viewer gets raw)`.
-- 빌드: cgo 가 꺼졌거나 `noaudioenc` 태그면 부호기가 없다(flac·opus 를 바란 시청자는 raw, OK 의 audioCodec 1). 맥에서 중계기를 띄울 때 C 라이브러리 없이 쓰는 길이다.
+- 빌드: cgo 가 꺼졌거나 `noaudioenc` 태그면 인코더가 없다(flac·opus 를 바란 시청자는 raw, OK 의 audioCodec 1). 맥에서 중계기를 띄울 때 C 라이브러리 없이 쓰는 길이다.
 
 ### Hub (중계기가 갖는 것)
 
@@ -209,7 +209,7 @@ H.265 서버가 5초(인코더 목록을 읽는 데 오래 걸렸으면 그만�
 
 - 기억(GOP): 세션 메타가 오면 GOP·영상 설정을 비운다(새 영상). 설정 패킷은 이어 온 것끼리 묶어 마지막 묶음을 둔다. 키프레임(scrcpy key 비트
   또는 IDR NAL 5 — Redroid 는 key 비트를 세우지 않는다)이 오면 GOP 를 그것부터 다시 시작하고, 12MB 를 넘으면 다음 키프레임까지 GOP 를 두지 않는다(`gop_overflow_n` +1).
-  소리는 코덱 u32 와 소리 트랙마다 마지막 설정 패킷(raw 엔 없다, flac·opus 는 부호기 헤더)만 둔다. 서버를 다시 띄우면 기억을 모두 비운다.
+  소리는 코덱 u32 와 소리 트랙마다 마지막 설정 패킷(raw 엔 없다, flac·opus 는 인코더 헤더)만 둔다. 서버를 다시 띄우면 기억을 모두 비운다.
 - 붙을 때: 세션 메타 → 영상 설정 → GOP 를 먼저 넣는다. GOP 가 없으면 그 시청자는 다음 키프레임까지 P 프레임을 받지 않는다(풀 수 없다, 건너뛰기 횟수에는 넣지 않는다).
   소리는 코덱 u32 → 설정 패킷. tcp-relay 소리 연결의 첫 4바이트는 늘 코덱이다. 다시 띄운 서버가 같은 코덱을 다시 보내면 넘기고,
   다른 코덱이면 그 tcp 시청자를 닫는다(ERR `audio_codec_changed`).
@@ -283,13 +283,13 @@ H.265 서버가 5초(인코더 목록을 읽는 데 오래 걸렸으면 그만�
 - STATS(시청자마다 5초)에 `viewers=N skip_to_key_n=N gop_ms=N gop_bytes=N gop_overflow_n=N` 을 더한다. gop_ms 는 이 시청자가 붙을 때 먼저 보낸 GOP 길이,
   gop_bytes 는 지금 기억한 GOP 크기, gop_overflow_n 은 공유 서버가 GOP 를 상한에 걸려 버린 누적 횟수다.
 - STATS 끝에 소리 칸: `aud_codec=raw|flac|opus|off aud_enc_us_avg=N aud_enc_us_max=N aud_enc_kbps=N`. 이 시청자가 받는 꼴(소리를 끄면 off),
-  지난 STATS 뒤로 raw 블록(21.33ms)마다 부호화에 걸린 시간의 평균·최대(µs, 부호기 하나를 나눠 쓰는 시청자는 같은 값, raw 는 0),
+  지난 STATS 뒤로 raw 블록(21.33ms)마다 부호화에 걸린 시간의 평균·최대(µs, 인코더 하나를 나눠 쓰는 시청자는 같은 값, raw 는 0),
   받은 소리 데이터(scrcpy 머리·UDP 머리 제외)의 kbps(raw 는 1536 안팎).
 - STATS 끝에 원격 입력기 칸: `ime_link=up|down ime_ver=N ime_edit_n=N ime_edit_drop_n=N`. 입력기 길, 붙은(마지막으로 본) 입력기 versionCode(모르면 0),
   이 세션이 보낸 IME_EDIT 수와 넘기지 못한 수(누적, 세션 끝 줄의 같은 이름 칸과 같다).
 - 중계기의 1분 `stats` 로그 줄에 `viewers=N shared=up|down gop_overflow_n=N` 을 더한다.
   줄 맨 끝에 원격 입력기 칸: ` ime_link=up|down ime_ver=N ime_up_n=N ime_down_n=N ime_reject_n=N ime_edits_n=N`(뒤 넷은 지난 줄 뒤로 센 수: 붙음·끊김·nonce 확인 거절·넘긴 편집).
-  소리 부호기가 돌면 꼴마다 ` enc_<flac|opus>_cpu_pct=N.NN enc_<flac|opus>_viewers=N` 을 더 붙인다(부호화에 쓴 시간 / 지난 1분, 코어 하나 기준 %. 없으면 칸도 없다).
+  소리 인코더가 돌면 꼴마다 ` enc_<flac|opus>_cpu_pct=N.NN enc_<flac|opus>_viewers=N` 을 더 붙인다(부호화에 쓴 시간 / 지난 1분, 코어 하나 기준 %. 없으면 칸도 없다).
 - 공유 서버 로그 줄: `shared start scid=… fps=… audio_codec=… ms=…`, `shared restart why=capture_reset|settings|own|codec|exit`, `shared stop why=idle idle_s=60`.
 - 세션 줄(세션은 모두 attach): 시작 `session start id=… prefix=… scid=00000000 mode=udp|tcp audio=… from=… attach=1 fps=60 max_size=0 audio_want=raw|flac|opus apply=true|false`
   (설정 꼬리가 있으면 ` want_bitrate_kbps=N want_codecs=N want_codec_pref=N own=true|false` 도, 웹은 맨 뒤에 ` web=1 client="…"`),
@@ -308,7 +308,7 @@ H.265 서버가 5초(인코더 목록을 읽는 데 오래 걸렸으면 그만�
   — `docker compose logs relay` 로 본다.
 - 1분 `stats` 줄 끝(지난 1분 창): ` src_fps=… src_kbps=… src_gap_n=… src_gap_max_ms=… src_arr_max_ms=… src_big_n=… key_n=… key_int_max_ms=… udp_in_unknown_n=… udp_in_bad_n=… ctrl_drop_n=…`.
   `src_*` 는 공유 서버 영상 원천: `src_gap_n` = pts 틈 100ms 초과 수(웹 Stats `src_gap_n` 과 같은 정의 — 화면이 그대로면 scrcpy 가 100ms 마다 앞 프레임을 다시 낸다),
-  `src_gap_max_ms` = pts 틈 최대, `src_arr_max_ms` = 중계기가 adb 에서 읽은 도착 틈 최대(pts 틈은 작은데 이것만 크면 부호기가 아니라 adb·중계기 앞이 늦었다),
+  `src_gap_max_ms` = pts 틈 최대, `src_arr_max_ms` = 중계기가 adb 에서 읽은 도착 틈 최대(pts 틈은 작은데 이것만 크면 인코더가 아니라 adb·중계기 앞이 늦었다),
   `src_big_n` = 둘 중 하나가 500ms 넘은 수, `key_int_max_ms` = 키프레임 도착 간격 최대. 세션 메타(새 영상·새 서버) 뒤 첫 패킷은 틈으로 세지 않는다.
   `udp_in_unknown_n` = 모르는 세션 id 의 앱 UDP(끝난 세션의 늦은 NACK·PING), `udp_in_bad_n` = 꼴·버전·출발 대역이 틀린 UDP, `ctrl_drop_n` = 공유 서버를 다시 띄우는 중이라 버린 CTRL 틀.
 - 1분 `proc` 줄(stats 다음 줄): `proc rss_mb= heap_mb= heap_sys_mb= go_sys_mb= gc_n= gc_pause_ms_max= goroutines= threads= fds= cpu_pct= maj_flt= host_udp_in_err= host_udp_rcvbuf_err= host_udp_sndbuf_err=`.
@@ -327,7 +327,7 @@ H.265 서버가 5초(인코더 목록을 읽는 데 오래 걸렸으면 그만�
   `udp hello_reject from=… reason=token|short n=…`(토큰 값은 남기지 않는다), `udp stray from=… cur=… type=… n=…`(기억한 주소가 아닌 곳의 U_PING·NACK — U_HELLO 없이 주소가 바뀜),
   `udp read_err err="…" n=…`(세션 밖). `nack_miss_n` = NACK 한 프레임이 다시 보내기 기억(1초·256 프레임)에서 이미 빠졌다.
 - 시청자 대기열 넘침: `session id=… viewer_overflow kind=video|audio q_kb=… q_age_ms=… n=… drop_n=… skip_to_key_n=…`(시청자·대기열마다 첫 번과 10초에 한 줄,
-  q_kb·q_age_ms 는 넘친 그때의 실시간 바이트·가장 오래된 패킷 나이, drop_n·skip_to_key_n 은 누적). 부호기 앞 넘침은 첫 줄(`<c>_enc drop first=1 queue=64`) 뒤로 `<c>_enc drop n=<누적> in_10s=… queue=64`.
+  q_kb·q_age_ms 는 넘친 그때의 실시간 바이트·가장 오래된 패킷 나이, drop_n·skip_to_key_n 은 누적). 인코더 앞 넘침은 첫 줄(`<c>_enc drop first=1 queue=64`) 뒤로 `<c>_enc drop n=<누적> in_10s=… queue=64`.
 - 공유 서버: `shared first_key scid=… ms=…`(띄우기 시작부터 첫 키프레임까지, 서버마다 한 번), `shared src_gap scid=… arr_ms=… pts_ms=… after=key|p key=true|false`
   (pts 또는 도착 틈 500ms 초과, 1분에 5줄까지 — 나머지는 stats `src_big_n`), `shared stop …`·`shared restart …` 끝에 ` up_s=… frames=… key_n=… src_gap_n=… src_gap_max_ms=… src_arr_max_ms=…`(그 서버 수명),
   소리 코덱 첫 4바이트를 못 읽으면 `shared audio scid=… err="…"`.
@@ -576,7 +576,7 @@ W_OK:
 ```
 
 - `session`·`token`: 미디어 길 ATTACH 에 쓴다(u32, 10진수). `codec`: 영상 코덱 id(`constants.json` `scrcpy_codec`, H264 또는 H265).
-- `maxFps`·`maxSize`: 지금 서버 값. `audio`: 실제로 받을 소리(`"raw"|"flac"|"opus"`, 부호기를 못 만들면 `"raw"`, 소리를 끄면 `"off"`). `viewers`: 자기를 넣은 수. `shardSize`: 0(쓰지 않음).
+- `maxFps`·`maxSize`: 지금 서버 값. `audio`: 실제로 받을 소리(`"raw"|"flac"|"opus"`, 인코더를 못 만들면 `"raw"`, 소리를 끄면 `"off"`). `viewers`: 자기를 넣은 수. `shardSize`: 0(쓰지 않음).
 - `wt`(want `"wt"` 이고 WT 입구가 켜졌을 때만): `{"url":"https://relay.example.com:27201/wt", "hash":"<base64 SHA-256>", "token":"<32 hex>"}`.
   `url` 의 이름은 `/ws` 의 Origin 이름, 포트는 WT 입구. `hash` 는 WT 인증서 DER 의 SHA-256(브라우저 `serverCertificateHashes`). `token` 은 이 세션에 한 번만, 10초 안에 쓴다.
 - `features`: bit0 = RESYNC 를 받는다(중계기가 `RESYNC=off` 면 0). 옛 중계기는 보내지 않는다(없음 = 0). 나머지 비트는 attach OK 와 같다.
@@ -718,7 +718,7 @@ flags: bit0 키프레임(IDR NAL, H.265 면 IRAP NAL 이 있음, 중계기가 �
 
 - 직전 프레임을 함께 실어 한 개짜리 손실은 다음 패킷이 메운다. 설정 패킷(flac·opus 설정 패킷)은 처음 3번(0·50·200ms, 같은 seq) 따로 보낸다.
 - AAC(코덱 0x00616163)는 지금 중계기가 만들지 않는다. `constants.json` 에는 시험 벡터 `audio` 를 위해 남겨 둔다.
-- flac·opus(attach, 중계기 부호기): 프레임(데이터)이 **1100B(`sizes.UDP_AUDIO_MAX`) 이하면 AUDIO**, 넘으면 AUDIO_PIECE(아래, raw 와 같은 조각·패리티 규칙)다.
+- flac·opus(attach, 중계기 인코더): 프레임(데이터)이 **1100B(`sizes.UDP_AUDIO_MAX`) 이하면 AUDIO**, 넘으면 AUDIO_PIECE(아래, raw 와 같은 조각·패리티 규칙)다.
   **두 꼴이 seq 하나를 함께 센다**(설정 패킷도 그 seq 하나를 쓴다): 받는 쪽은 AUDIO 와 AUDIO_PIECE 를 seq 차례로 섞어 한 스트림으로 푼다.
   AUDIO 의 prev 는 바로 앞 seq 프레임이 AUDIO 로 갔고, 둘을 실어도 패킷이 1232B(VIDEO 패킷 상한 32+1200)를 넘지 않을 때만 싣는다(넘으면 IP 조각이 난다).
   아니면 prevLen 0. Opus 128kbps 10ms 프레임은 160B 안팎이라 늘 AUDIO + prev, FLAC 은 소리가 있으면 2~4KB 라 AUDIO_PIECE, 무음·작은 소리면 AUDIO 다.
