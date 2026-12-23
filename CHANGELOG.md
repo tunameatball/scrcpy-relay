@@ -7,12 +7,21 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+**Updating from 0.2.1:** update the relay, the app and the web client in any order. 0.2.1 and 0.3.0 work together; new settings
+stay dimmed until the relay is updated. The input method did not change. From 0.2.0 or earlier, install the new input
+method first (see 0.2.1).
+
+**Not checked yet:** a real phone as the device (its hardware encoders and the "Allow USB debugging?" window), and H.265 on
+a real phone's decoder. What was checked is listed in README "Limitations".
+
 ### Added
 
 - **Relay, H.265**: when the device has a hardware H.265 encoder and every viewer can decode it in hardware, the relay uses
   H.265, which looks better at the same bit rate. Otherwise it stays on H.264, as it does with Redroid unless you set `VIDEO_ENCODER_H265`. A viewer that cannot
   play H.265 (for example a 0.2.x app) switches everyone to H.264, and if H.265 fails the relay goes back to H.264 by itself.
-  New variables `VIDEO_CODEC` and `VIDEO_ENCODER_H265` (PROTOCOL "Choosing the codec"). Not yet checked with a real phone.
+  New variables `VIDEO_CODEC` and `VIDEO_ENCODER_H265` (PROTOCOL "Choosing the codec").
 - **App, status notices**: a short note at the top of the video tells you when the video is late (and whether the network is the
   cause), when the app has reconnected, when another device changed the settings, and when the codec changed. You can turn
   them off in the view settings ("Show status notices").
@@ -22,20 +31,20 @@ and the whole repository shares one version number ([Semantic Versioning](https:
   "Video codec" (Auto or H.264).
 - **Web and app, bit rate setting**: choose Auto, 4, 8, 15 or 25 Mbps in the view settings. It is dimmed, with the reason, when
   the device's encoder ignores it (Redroid) or the relay is older than 0.3.0.
-- **Web and app, settings per device**: each device remembers its own frame rate and bit rate. They are used when it watches
+- **Web and app, settings per device**: each device remembers its own frame rate, bit rate and codec. They are used when it watches
   alone; when others are watching it follows the running settings and says so, without forgetting its own.
 - **Relay, video bit rate**: `VIDEO_BIT_RATE_KBPS` sets the bit rate (2000 to 25000, default 8000 as before). Redroid's encoder
-  ignores the bit rate, so its server command stays the same as in 0.2.1. For other encoders this was checked with a
-  simulated device only.
+  ignores the bit rate, so its server command stays the same as in 0.2.1. With the software
+  encoder of an Android 14 emulator the video followed the setting.
 - **Protocol, settings tail**: a viewer can now also ask for a bit rate, say which video codecs it can decode, and ask that its
   settings be used only while no other device is watching. The relay answers with the values in use. Older apps, browsers
-  and relays keep working: without the tail every byte is the same as in 0.2.1.
+  and relays keep working: without the tail every byte is the same as in 0.2.1
   (PROTOCOL "Settings tail").
 - **Relay, automatic video encoder**: devices other than Redroid no longer need an encoder name. The relay asks the device
   once which encoders it has. With Redroid's encoder the server command is exactly the same as in 0.2.1; without it the
   relay uses the device's default encoder and asks for a key frame every 2.5 seconds. New variables `VIDEO_ENCODER` and
   `VIDEO_KEY_INTERVAL_S` override this. `DEV_VIDEO_ENCODER` still works, and now also gets the 2.5-second interval unless
-  `DEV_VIDEO_CODEC_OPTIONS` is set. Checked with a simulated device only.
+  `DEV_VIDEO_CODEC_OPTIONS` is set. Checked with an Android 14 emulator.
 - **Relay, adb authentication**: the relay can now connect to devices that ask "Allow USB debugging?", not only to Redroid.
   It makes an RSA key in `STATE_DIR` the first time a device asks (mode 0600, never logged). `adb tcpip` is not encrypted:
   use it only on a trusted network or VPN (README "Using a regular Android device"). The web and the app now tell "the
@@ -65,8 +74,8 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 - Web: "Quality" (60 or 30) is now called "Frame rate", as in the app.
 - Relay: it now remembers up to 12 MB of video since the last key frame (was 8 MB), and may resend all of it (was 4 MB), to leave
   room for higher bit rates.
-- Web: the audio receiver is now a separate script that loads with low priority after the page, so the JS needed for
-  the first screen drops from 48.7 KB to 42.0 KB gzip. Audio that arrives before the script is queued. The 50 KB budget
+- Web: the audio receiver is now a separate script that loads with low priority after the page, so the first
+  screen still needs only 48 KB (gzip) of JS with the new features. Audio that arrives before the script is queued. The 50 KB budget
   covers the first-load scripts only; later scripts have their own budget of 16 KB.
 
 ## [0.2.1] - 2026-12-22
@@ -165,7 +174,8 @@ First public release. Reference code, provided as is; no binaries are published 
   same connection after 0.2, 0.5 and 1 s, then falls back to a software decoder.
 - App reconnects back off (2, 4, 8 s) when they keep failing for the same reason.
 
-[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tunameatball/scrcpy-relay/releases/tag/v0.1.0

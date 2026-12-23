@@ -25,7 +25,7 @@ Paths are relative to the repository root. `APP` below means
 - **android/ime** (RemoteIme) runs inside the device. The relay talks to it over adb
   (`relay/internal/relay/imelink.go`, `ime.go`) and forwards text from the clients.
 - **protocol/** documents the wire format ([`PROTOCOL.md`](../protocol/PROTOCOL.md) in English, [`PROTOCOL.ko.md`](../protocol/PROTOCOL.ko.md) in Korean) and holds test vectors
-  (`constants.json`, `vectors.json`, `web_vectors.json`, `ime_vectors.json`, `touch_hold_vectors.json`, `resync_vectors.json`, `phone_kbd_vectors.json`, `audio_pieces.bin`) that the Go,
+  (`constants.json`, `vectors.json`, `web_vectors.json`, `ime_vectors.json`, `touch_hold_vectors.json`, `resync_vectors.json`, `phone_kbd_vectors.json`, `own_vectors.json`, `audio_pieces.bin`) that the Go,
   TypeScript and Kotlin tests all read. If one side changes a constant, the other sides' tests fail.
 
 ## I want to … → where to look

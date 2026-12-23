@@ -66,6 +66,9 @@ an Android viewer app, a browser client, and a Korean-capable input method that 
    the first half of the GOP), and otherwise waits as before. In tests against a fake device server and an emulator,
    the average wait after a browser media reconnect fell from about 1.7 s to 0.6 s and after a decoder reset from
    about 1.0 s to 0.25 s. Details: PROTOCOL "Resync"; `RESYNC=off` turns it off.
+5. **Settings per device on one shared stream.** Frame rate, bit rate and codec are remembered per device and used while
+   it watches alone; with others watching it follows the running ones. H.265 is used only while the device has a hardware
+   encoder for it and every viewer can decode it.
 
 ## Quick start (Docker Compose)
 
@@ -286,13 +289,15 @@ and the `Origin` check only stops browsers, not other clients. It was designed t
 
 - Only scrcpy-server **5.0.1** is supported: the relay embeds exactly that jar (pinned by SHA-256 and checked again
   at runtime). Newer releases (5.1 and later) are untested; see [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) "Upgrade scrcpy-server".
-- Devices other than Redroid: adb over TCP only (`adb tcpip`), not the TLS port of "Wireless debugging". Tested with a
-  simulated device, not yet with a real phone. That includes the automatic encoder choice: a device's default encoder may
-  not work well with scrcpy or may ignore the key frame interval. Then set `VIDEO_ENCODER`.
+- Devices other than Redroid: adb over TCP only (`adb tcpip`), not the TLS port of "Wireless debugging". Tested with an
+  Android 14 emulator (software encoders only) and a simulated device, not yet with a real phone. The permission window
+  ("Allow USB debugging?") was tested only with the simulated device. A device's default encoder may not work well with
+  scrcpy or may ignore the key frame interval. Then set `VIDEO_ENCODER`.
 - H.265 is used only when the device has a hardware H.265 encoder and every viewer can decode it in hardware; the stock
   Redroid image has none, so Redroid stays on H.264 (unless `VIDEO_ENCODER_H265` names an encoder). A viewer that cannot play it, such as a 0.2.x app, switches everyone to
-  H.264, and the others briefly reconnect. If H.265 fails, the relay goes back to H.264. Checked with a simulated device
-  and a test pattern in Chrome on a Mac; not yet with a real phone's hardware encoder or decoder.
+  H.264, and the others briefly reconnect. If H.265 fails, the relay goes back to H.264. Checked with a test pattern in
+  Chrome on a Mac, and with an Android 14 emulator's software H.265 encoder and decoder (relay and app, a small screen, up
+  to 30 seconds); not yet with a real phone's hardware encoder or decoder, or over a longer time.
 - One device per relay. Never run two relays against one device: at startup a relay kills
   leftover shared scrcpy servers on the device, including the other relay's.
 - At most 3 viewers at once. Everyone sees the same video: each device keeps its own settings and uses them when it is
@@ -300,7 +305,7 @@ and the `Origin` check only stops browsers, not other clients. It was designed t
   server restarts and every other viewer briefly reconnects.
 - Video settings: fps 30 or 60, size 0 (original), 1280 or 960, and the bit rate (web and app settings; `VIDEO_BIT_RATE_KBPS`
   is what "Auto" uses). Redroid's encoder ignores the bit rate, so the setting is dimmed there. For other encoders the
-  relay assumes they follow it, but this was checked only with a simulated device. No clipboard sync.
+  relay assumes they follow it; this was checked only with an emulator's software encoder. No clipboard sync.
 - The UDP ports must be published with the same host and container numbers (`27200/udp`, `27201/udp`): the relay
   tells the clients its own port numbers.
 - The app takes the relay address as an IPv4 address or a host name (no IPv6 addresses).
