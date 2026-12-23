@@ -1,5 +1,7 @@
 package io.github.tunameatball.scrcpyrelay.session
 
+import io.github.tunameatball.scrcpyrelay.notice.AfterReconnect
+import io.github.tunameatball.scrcpyrelay.notice.Notice
 import android.app.Activity
 import android.os.SystemClock
 import android.util.Log
@@ -66,6 +68,8 @@ class SessionController(
         fun onTransportFallback(label: String)
         /** 중계기에 붙었다: 지금 걸린 설정([own])을 보인다. [rememberFps] 는 0.2.x 중계기의 fps 가 이 기기 설정과 다를 때만(저장까지 맞춘다). */
         fun onSharedSettings(rememberFps: Int?)
+        /** 상태 알림을 띄운다. [arg] 는 글에 넣을 말, [extra] 는 로그 칸. */
+        fun onNotice(n: io.github.tunameatball.scrcpyrelay.notice.Notice, arg: String = "", extra: String = "")
         /** 공유 설정 적용(HELLO bit3)이 받아들여졌다. */
         fun onSharedApplied()
         /** 짧은 세션이 이어져 다시 연결을 멈춘다: 연결 화면으로 돌아간다. */
@@ -91,6 +95,9 @@ class SessionController(
     /** 프레임 수·비트레이트의 걸린 값. 새 보기 화면은 비어 있어 이 기기의 기억으로 시작한다. */
     @Volatile var own = OwnSettings.State()
     private var stoppedAtMs = 0L
+    /** 지난번에 보던 것과 다시 붙는 까닭(연결 고리만): 첫 그림이 나오면 무엇을 알릴지 정한다. */
+    private var seen: AfterReconnect.Seen? = null
+    private var why = AfterReconnect.Why.OURS
     /** 소리 켜기(화면이 정하고 저장한다). */
     @Volatile var audioOn = true
     /** 이 기기가 받을 소리 압축(raw·flac·opus, 기본 opus). 화면이 정한다. */
@@ -165,6 +172,7 @@ class SessionController(
     /** 화면이 보이기 시작했다(onStart): 고리를 띄운다. */
     fun start() {
         running = true
+        why = AfterReconnect.Why.OURS
         if (stoppedAtMs > 0 && SystemClock.elapsedRealtime() - stoppedAtMs > OwnSettings.AWAY_MS) own = OwnSettings.State()
         controlExec = java.util.concurrent.ThreadPoolExecutor(1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.LinkedBlockingQueue())
         job = scope.launch(CoroutineName("scrcpy-connect")) {
@@ -279,6 +287,7 @@ class SessionController(
         var decoder: VideoDecoder? = null
         // 전송 개선 전후를 견줄 수치: 도착 지연, 키프레임·크기, 디코드→표시. 세션마다 새로.
         val m = io.github.tunameatball.scrcpyrelay.stats.StreamMeter()
+        val lag = io.github.tunameatball.scrcpyrelay.notice.LagDetector()
         val opts = if (encOptsFailed) latency.withoutEnc() else latency
         var headerOk = false // 서버가 떠서 헤더까지 왔다(옵션 탓 판단은 이 뒤의 실패만)
         var transportSwitched = false
@@ -465,6 +474,10 @@ class SessionController(
                         if (!p.config) {
                             frameStats.onPacket(p.ptsUs, arrivedNs, p.data.size, idr)
                             m.onPacket(p.ptsUs, arrivedNs, p.data.size, keyFrame, p.keyFrame)
+                            lag.onFrame(p.ptsUs, arrivedNs / 1_000_000)?.let { ms ->
+                                val v = (s.link as? io.github.tunameatball.scrcpyrelay.relay.RelayLink)?.lagCause()
+                                host.onNotice(if (v?.net == true) Notice.LAG_NET else Notice.LAG, extra = " lag_ms=${ms.toLong()} transport=${s.transport.label} ${v?.fields()}")
+                            }
                         }
                         dec.onFrame(p)
                         packets++; bytes += p.data.size
@@ -475,6 +488,10 @@ class SessionController(
                             LogSync.onConnected()
                             everConnected = true
                             host.onFirstFrame()
+                            val now = AfterReconnect.Seen(maxFps, own.nowKbps, own.h265)
+                            AfterReconnect.pick(why, seen, now)?.let { host.onNotice(it, arg = now.codec) }
+                            seen = now
+                            why = AfterReconnect.Why.OURS
                             AppLog.i("Session", "opts transport=${trail()} relay=${relayAddr().let { "${it.first}:${it.second}" }} enc_opts=${opts.encOptions.ifEmpty { "-" }} enc_fallback=$encOptsFailed " +
                                 "dec_opts=${dec.decOpts ?: "-"} render=${if (opts.renderLatest) "latest" else "immediate"} sps_patch=${dec.spsPatchState} " +
                                 "decoder=${dec.name} audio_codec=${if (s.audio != null) audioCodec else "-"}")
@@ -507,6 +524,7 @@ class SessionController(
             } else if (e is io.github.tunameatball.scrcpyrelay.relay.RelayUnavailable && e.relayDown) {
                 // 중계기가 안 받는다(재시작·배포 중일 수 있다): 쌓인 스택 없이 한 줄, 다시 붙기는 ReconnectPolicy.RelayDown.
                 relayDownSeen = true
+                why = AfterReconnect.Why.LOST
                 AppLog.w("Session", "relay_down reason=${AppLog.q(e.reason)} vpn_up=${if (io.github.tunameatball.scrcpyrelay.vpn.WireGuard.vpnUp(a)) 1 else 0}")
                 lastError = Errors.describe(a, e)
                 closeReason = "중계기 응답 없음(${e.reason})"
@@ -515,10 +533,12 @@ class SessionController(
                 io.github.tunameatball.scrcpyrelay.VideoCaps.h265Failed = true
                 AppLog.w("Video", "h265_failed next=h264 err=${AppLog.q(e.cause.toString().take(160))}")
                 closeReason = "H.265 디코더 실패"
+                why = AfterReconnect.Why.LOST
                 changingText = a.getString(R.string.session_reconnecting)
                 settingChanged = true
             } else {
                 errorSeen = true
+                why = if ((opened?.link as? io.github.tunameatball.scrcpyrelay.relay.RelayLink)?.settingsChanged == true) AfterReconnect.Why.SHARED else AfterReconnect.Why.LOST
                 // 조작 연결이 먼저 끊겨 길 전체가 닫혔으면 그 까닭을 붙인다: 영상 쪽 예외는 "udp closed" 같은 결과일 뿐이다.
                 val ctlBy = (opened?.link as? io.github.tunameatball.scrcpyrelay.relay.RelayLink)?.ctlClosedBy
                 AppLog.e("Session", "error", e, " relay_id=$relayId" + (ctlBy?.let { " cause=ctl_closed ctl_by=$it" } ?: ""))

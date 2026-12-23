@@ -316,11 +316,11 @@ H.265 서버가 5초(인코더 목록을 읽는 데 오래 걸렸으면 그만�
   `gc_n`·`gc_pause_ms_max`(히스토그램 칸 위 경계)·`cpu_pct`(코어 하나 기준)·`maj_flt`·`host_udp_*`(/proc/net/snmp Udp InErrors·RcvbufErrors·SndbufErrors — host 망이라 호스트 전체 값)는 지난 줄 뒤로. 없으면 -1.
 - 시작 줄 `udp rcvbuf_kb=… sndbuf_kb=… want_rcv_kb=1024 want_snd_kb=4096 set_err=-|"…"`(앱 UDP 27200 의 실제 소켓 버퍼, 호스트 rmem_max·wmem_max 로 깎인다).
 - 세션 1분 줄(세션마다, 5초 STATS 와 따로 돈다): `session id=… stats mode=tcp|udp|ws|wt secs=… kbps=… pkts=… nack_n=… resent_n=… nack_miss_n=… age_max_ms=… unsent_max=… pace_wait_ms=…
-  udp_send_err_n=… udp_stray_n=… ctrl_n=…`, attach 면 뒤에 ` drop_n=… skip_to_key_n=… q_v_max_kb=… q_a_max_kb=… viewers=… src_fps=… …(위 src_* 와 같은 칸, 이 시청자가 받는 동안)`.
+  udp_send_err_n=… udp_stray_n=… ctrl_n=… rtt_n=… rtt_min_ms=… rtt_avg_ms=… rtt_max_ms=…`(rtt_*: 앱이 UDP 로 알린 왕복. TCP·브라우저·0.2.x 앱은 `rtt_n=0` 과 `-`), attach 면 뒤에 ` drop_n=… skip_to_key_n=… q_v_max_kb=… q_a_max_kb=… viewers=… src_fps=… …(위 src_* 와 같은 칸, 이 시청자가 받는 동안)`.
   모두 지난 줄 뒤로의 델타·최대다(STATS 의 `relay_nack_n`·`relay_resent_n` 은 누적이니 헷갈리지 말 것). `q_*_max_kb` = 시청자 대기열(실시간 패킷)이 가장 컸을 때.
   `pace_wait_ms` = 앱 UDP 속도 맞추기(PACE_MBPS)로 잔 시간 합. `mode` 는 웹이면 지금 미디어 길(ws·wt).
 - 끝 줄: `age_max_ms`·`unsent_max` 는 **세션 전체 최대**다. UDP 길도 나이를 잰다(adb 에서 읽은 때부터 샤드를 다 보낸 때까지).
-  끝에 ` prefix=… ctrl_err=-|"…" idle_ms=… last_ctrl_ms=… last_udp_ms=… ctrl_n=… nack_miss_n=… nack_bad_n=… pace_wait_ms=… udp_send_err_n=… udp_stray_n=… udp_hello_bad_n=… udp_addr_change_n=… ime_edit_n=… ime_edit_drop_n=…`,
+  끝에 ` prefix=… ctrl_err=-|"…" idle_ms=… last_ctrl_ms=… last_udp_ms=… ctrl_n=… nack_miss_n=… nack_bad_n=… pace_wait_ms=… udp_send_err_n=… udp_stray_n=… udp_hello_bad_n=… udp_addr_change_n=… ime_edit_n=… ime_edit_drop_n=… rtt_n=… rtt_min_ms=… rtt_avg_ms=… rtt_max_ms=…`,
   attach 면 그 뒤에 ` src_fps=… …`(붙은 동안 전체). `reason=app_closed` 는 그대로이고 실제 까닭은 `ctrl_err`(조작 길 읽기 오류: `"EOF"`, `"…connection reset by peer"`,
   웹이면 WS close code 가 든 글). `idle_ms`·`last_ctrl_ms`·`last_udp_ms` = 끝날 때 마지막으로 무엇이든·조작 길 틀(PING 포함)·앱 UDP 를 받은 뒤 ms(-1 = 받은 적 없음). `ctrl_n` 은 CTRL 틀만 센다.
 - 앱 UDP 사건 줄: `session id=… udp send_err to=… err="…" n=… total=…`(WriteToUDP 오류), `udp addr_change from=… to=… gap_ms=… n=…`(새 주소의 U_HELLO — 망 바뀜, gap_ms = 옛 주소에서 마지막으로 받은 뒤),
@@ -674,10 +674,14 @@ wt 면 브라우저 getStats 칸 `wt_rtt_ms= wt_rtt_var_ms= wt_min_rtt_ms= wt_pk
 | 0x21 | VIDEO | 중계기→앱 | 아래 |
 | 0x22 | AUDIO | 중계기→앱 | 아래 |
 | 0x23 | NACK | 앱→중계기 | frame u32 · block u8 · n u8 · shard u16 × n (n=0 이면 그 블록의 데이터 샤드 모두) |
-| 0x24 | U_PING | 앱→중계기 | t u64. 1초마다(NAT·조용함 판단). 중계기는 뒤에 더 붙은 것까지 U_PONG(0x25) 으로 그대로 돌려준다. 왕복 시간을 알리는 긴 꼴을 정해 둔다: rtt_t u64 · rtt_ms u16(모두 26바이트. 잰 PONG 의 t 와 걸린 시간). 앱은 아직 보내지 않고 중계기도 읽지 않는다 |
+| 0x24 | U_PING | 앱→중계기 | t u64. 1초마다(NAT·조용함 판단). 중계기는 뒤에 더 붙은 것까지 U_PONG(0x25) 으로 그대로 돌려준다. 0.3.0 부터 앱은 마지막으로 잰 왕복을 뒤에 싣는다: rtt_t u64 · rtt_ms u16(모두 26바이트, 아래 "왕복 알리기") |
 | 0x27 | AUDIO_PIECE | 중계기→앱 | 아래. 소리 코덱이 raw 일 때, 그리고 flac·opus 프레임이 1100B 를 넘을 때 |
 
-flags: bit0 키프레임(IDR NAL 이 있음, 중계기가 본다), bit1 설정 패킷(SPS·PPS), bit2 다시 보낸 것(NACK 응답).
+**왕복 알리기.** rtt_t 는 돌아온 U_PING 의 t(0 은 아직 잰 것이 없음, 그때 rtt_ms 도 0), rtt_ms 는 그 U_PONG 이 올 때까지 걸린 시간이고 65535 에서 멈춘다. U_PONG 이 오지 않는 동안 앱은 마지막 값을 다시 싣고,
+중계기는 같은 rtt_t 를 한 번만 센다. 중계기는 로그에 적기만 하고(세션 줄의 `rtt_*`) 보내는 방법을 바꾸지 않는다. U_PING 에는 영상 대기열을 거치지 않고 바로 답하므로, 이 값은 중계기가 아니라 네트워크의
+지연을 보여 준다. 더 짧은 패킷(0.2.x 앱)은 전처럼 읽고, 옛 중계기는 긴 것도 그대로 돌려준다. 브라우저는 싣지 않는다(중계기가 QUIC 의 왕복을 안다). 시험 값: `vectors.json` `uping`.
+
+flags: bit0 키프레임(IDR NAL, H.265 면 IRAP NAL 이 있음, 중계기가 본다), bit1 설정 패킷(SPS·PPS), bit2 다시 보낸 것(NACK 응답).
 
 ### VIDEO (머리 32바이트 + 샤드)
 

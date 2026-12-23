@@ -132,6 +132,17 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
         g = section(list, R.string.sheet_section_info)
         infoSwitch = switch { listener.setInfoVisible(it) }
         g.addView(row(R.string.sheet_info_overlay, infoSwitch!!, toggles = infoSwitch))
+        val noticeSwitch = Switch(context).apply {
+            minimumHeight = dp(48)
+            isChecked = io.github.tunameatball.scrcpyrelay.notice.NoticePref.on(prefs)
+            setOnCheckedChangeListener { _, on ->
+                io.github.tunameatball.scrcpyrelay.notice.NoticePref.set(prefs, on)
+                io.github.tunameatball.scrcpyrelay.log.AppLog.i("Config", "status_notice_changed to=${if (on) "on" else "off"}")
+            }
+        }
+        g.addView(divider())
+        g.addView(row(R.string.notice_setting, noticeSwitch, toggles = noticeSwitch))
+        g.addView(rowNote().apply { setText(R.string.notice_setting_help) })
         // [로그 보내기]는 설정의 "진단 로그를 중계기로 보내기"가 켜져 있을 때만(기본 끔).
         if (io.github.tunameatball.scrcpyrelay.log.LogSync.isEnabled(context)) {
             g.addView(divider())

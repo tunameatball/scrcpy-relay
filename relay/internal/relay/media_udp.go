@@ -254,6 +254,9 @@ func (ss *session) onUDP(typ byte, b []byte, addr *net.UDPAddr) {
 			return
 		}
 		ss.touch()
+		if t, ms, ok := proto.UPingRTT(b); ok {
+			ss.rtt.add(t, ms)
+		}
 		b[1] = proto.UDPPong
 		ss.writeUDP(b, addr)
 	case proto.UDPNack:

@@ -73,7 +73,7 @@ interface MediaLink : Closeable {
     companion object {
         /** 모든 방식이 같은 칸을 낸다(없는 값은 `-`): UDP 받기 + 중계기 STATS. */
         val LINK_FIELDS = io.github.tunameatball.scrcpyrelay.relay.FrameAssembler.FIELDS + listOf("aud_udp_lost_n", "aud_udp_recovered_n", "aud_udp_lost_whole_n", "aud_udp_lost_partial_n",
-            "relay_age_max_ms", "relay_unsent_max", "relay_nack_n", "relay_resent_n", "relay_drop_n")
+            "udp_rtt_ms", "udp_rtt_max_ms", "udp_rtt_n", "relay_age_max_ms", "relay_unsent_max", "relay_nack_n", "relay_resent_n", "relay_drop_n")
         val EMPTY_STATS = LINK_FIELDS.joinToString(" ") { "$it=-" }
     }
 }

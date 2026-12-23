@@ -1,5 +1,7 @@
 package io.github.tunameatball.scrcpyrelay
 
+import io.github.tunameatball.scrcpyrelay.notice.Notice
+import io.github.tunameatball.scrcpyrelay.notice.NoticeGate
 import io.github.tunameatball.scrcpyrelay.connect.TransportChoiceView
 import android.animation.ValueAnimator
 import android.content.Context
@@ -61,6 +63,7 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
     private var audioNow = true
     private val infoChip: TextView
     private val hint: TextView
+    private val notice = StatusNotice(context)
     private val uploadWait: LinearLayout
     private val uploadWaitText: TextView
     private var onUploadSkip: (() -> Unit)? = null
@@ -120,6 +123,9 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
             topMargin = dp(10)
             marginStart = dp(12)
         })
+
+        // 상태 알림: 위쪽 가운데. 카메라 구멍을 피하고, 좁은 화면에서는 정보 칩 아래로 내린다.
+        addView(notice, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { marginStart = dp(16); marginEnd = dp(16) })
 
         // 안내: 아래 가운데, 3초 뒤 사라진다.
         hint = TextView(context).apply {
@@ -348,6 +354,17 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
     fun setInfoVisible(visible: Boolean) {
         infoChip.visibility = if (visible) VISIBLE else GONE
     }
+
+    /** 상태 알림을 띄운다. 띄웠으면(1분에 한 번 등을 지나) true. */
+    fun showNotice(n: Notice, arg: String): Boolean {
+        val hold = notice.holdMs()
+        if (!gate.allow(n, hold, android.os.SystemClock.elapsedRealtime())) return false
+        val cut = rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())?.top ?: 0
+        (notice.layoutParams as LayoutParams).topMargin = maxOf(cut, if (infoVisible && width < dp(600)) infoChip.bottom else 0) + dp(12)
+        notice.show(context.getString(n.text, arg), n.warn, hold)
+        return true
+    }
+    private val gate = NoticeGate()
 
     fun setInfo(text: String) {
         infoChip.text = text

@@ -31,4 +31,6 @@
     <!-- 보기 시트(늘 어두운 면 #2E3032): 켜짐 3.29·꺼짐 3.46, 엄지 켜짐 4.02·꺼짐 3.83 -->
     <color name="sheet_accent">#FF3D7BEA</color>
     <color name="sheet_switch_off">#FF7A8391</color>
+    <!-- 상태 알림의 밀림 점 -->
+    <color name="notice_warn">#F5B83D</color>
 </resources>

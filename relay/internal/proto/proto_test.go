@@ -283,7 +283,9 @@ type vectors struct {
 	OK     string            `json:"ok"`
 	Attach string            `json:"attach"`
 	Nack   string            `json:"nack"`
-	Audio  string            `json:"audio"`
+	// UPing: 앱 UDP U_PING. plain 은 0.2.x 의 16바이트, 나머지는 왕복 꼬리까지 26바이트.
+	UPing map[string]string `json:"uping"`
+	Audio string            `json:"audio"`
 	// raw PCM 20ms(3840B = patternData(3840)) 프레임 하나의 AUDIO_PIECE 패킷들: session 0x11223345, seq 7, codec raw, head 123456.
 	AudioRaw []string      `json:"audio_raw"`
 	Frames   []vectorFrame `json:"frames"`
@@ -298,6 +300,12 @@ type vectors struct {
 
 func buildVectors(t *testing.T) vectors {
 	v := vectors{Note: "relay/internal/proto 가 만든다(go test ./internal/proto -run Vectors -update). 앱 RelayProtocolTest 가 읽는다.", Hello: map[string]string{}}
+	v.UPing = map[string]string{
+		"plain":     hex.EncodeToString(uping(0x11223345, 1766473200000, false, 0, 0)),
+		"tail_none": hex.EncodeToString(uping(0x11223345, 1766473200000, true, 0, 0)),
+		"tail":      hex.EncodeToString(uping(0x11223345, 1766473200000, true, 1766473199000, 48)),
+		"tail_cap":  hex.EncodeToString(uping(0x11223345, 1766473200000, true, 1766473199000, 65535)),
+	}
 	v.Hello["tcp_audio"] = hex.EncodeToString(Hello{Scid: 0x254fb956, Prefix: 0x254f, Audio: true}.Encode())
 	v.Hello["udp_noaudio"] = hex.EncodeToString(Hello{Scid: 0x12340001, Prefix: 0x1234, UDP: true}.Encode())
 	v.OK = hex.EncodeToString(OK{Session: 0x11223345, Token: 0xdeadbeef, UDPPort: 27200, Name: "redroid14_x86_64", VideoCodec: 0x68323634}.Encode())
@@ -393,6 +401,35 @@ func u64(v uint64) []byte {
 		v >>= 8
 	}
 	return b
+}
+
+// uping 은 U_PING 의 바이트. [tail] 이면 꼬리까지.
+func uping(session uint32, t uint64, tail bool, rttT uint64, ms uint16) []byte {
+	b := binary.BigEndian.AppendUint64(binary.BigEndian.AppendUint32([]byte{Version, UDPPing, 0, 0}, session), t)
+	if tail {
+		b = binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint64(b, rttT), ms)
+	}
+	return b
+}
+
+func TestUPingRTT(t *testing.T) {
+	for _, c := range []struct {
+		b  []byte
+		t  uint64
+		ms uint16
+		ok bool
+	}{
+		{uping(1, 5000, false, 0, 0), 0, 0, false},
+		{uping(1, 5000, true, 0, 0), 0, 0, false},
+		{uping(1, 5000, true, 4000, 48), 4000, 48, true},
+		{uping(1, 5000, true, 4000, 0), 4000, 0, true},
+		{append(uping(1, 5000, true, 4000, 65535), 1, 2, 3), 4000, 65535, true},
+		{uping(1, 5000, true, 4000, 48)[:25], 0, 0, false},
+	} {
+		if rt, ms, ok := UPingRTT(c.b); rt != c.t || ms != c.ms || ok != c.ok {
+			t.Errorf("%x: %d %d %v", c.b, rt, ms, ok)
+		}
+	}
 }
 
 func TestVectors(t *testing.T) {

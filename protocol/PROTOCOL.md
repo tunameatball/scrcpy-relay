@@ -320,11 +320,11 @@ Fields are only appended at the end of existing lines; their order does not chan
   `gc_n`, `gc_pause_ms_max` (upper bound of the histogram bucket), `cpu_pct` (relative to one core), `maj_flt` and `host_udp_*` (/proc/net/snmp Udp InErrors, RcvbufErrors, SndbufErrors — host network, so host-wide values) are since the last line. -1 if unavailable.
 - Startup line `udp rcvbuf_kb=… sndbuf_kb=… want_rcv_kb=1024 want_snd_kb=4096 set_err=-|"…"` (the actual socket buffers of app UDP 27200, capped by the host's rmem_max and wmem_max).
 - Session 1-minute line (per session, runs separately from the 5-second STATS): `session id=… stats mode=tcp|udp|ws|wt secs=… kbps=… pkts=… nack_n=… resent_n=… nack_miss_n=… age_max_ms=… unsent_max=… pace_wait_ms=…
-  udp_send_err_n=… udp_stray_n=… ctrl_n=…`, for attach followed by ` drop_n=… skip_to_key_n=… q_v_max_kb=… q_a_max_kb=… viewers=… src_fps=… …(same fields as src_* above, while this viewer is receiving)`.
+  udp_send_err_n=… udp_stray_n=… ctrl_n=… rtt_n=… rtt_min_ms=… rtt_avg_ms=… rtt_max_ms=…` (rtt_*: reported by the app over UDP; `rtt_n=0` and `-` for TCP, browsers and 0.2.x apps), for attach followed by ` drop_n=… skip_to_key_n=… q_v_max_kb=… q_a_max_kb=… viewers=… src_fps=… …(same fields as src_* above, while this viewer is receiving)`.
   All are deltas or maxima since the last line (do not confuse them with `relay_nack_n` and `relay_resent_n` in STATS, which are cumulative). `q_*_max_kb` = the largest size of the viewer queue (live packets).
   `pace_wait_ms` = total time slept for app UDP pacing (PACE_MBPS). For web, `mode` is the current media path (ws or wt).
 - End line: `age_max_ms` and `unsent_max` are the **maximum over the whole session**. The UDP path also measures age (from reading from adb until all shards are sent).
-  At the end ` prefix=… ctrl_err=-|"…" idle_ms=… last_ctrl_ms=… last_udp_ms=… ctrl_n=… nack_miss_n=… nack_bad_n=… pace_wait_ms=… udp_send_err_n=… udp_stray_n=… udp_hello_bad_n=… udp_addr_change_n=… ime_edit_n=… ime_edit_drop_n=…`,
+  At the end ` prefix=… ctrl_err=-|"…" idle_ms=… last_ctrl_ms=… last_udp_ms=… ctrl_n=… nack_miss_n=… nack_bad_n=… pace_wait_ms=… udp_send_err_n=… udp_stray_n=… udp_hello_bad_n=… udp_addr_change_n=… ime_edit_n=… ime_edit_drop_n=… rtt_n=… rtt_min_ms=… rtt_avg_ms=… rtt_max_ms=…`,
   for attach followed by ` src_fps=… …` (over the whole time attached). `reason=app_closed` stays as is and the actual reason is `ctrl_err` (read error of the control path: `"EOF"`, `"…connection reset by peer"`,
   for web a text containing the WS close code). `idle_ms`, `last_ctrl_ms`, `last_udp_ms` = ms at the end since anything, a control path frame (including PING), or app UDP was last received (-1 = never received). `ctrl_n` counts only CTRL frames.
 - App UDP event lines: `session id=… udp send_err to=… err="…" n=… total=…` (WriteToUDP error), `udp addr_change from=… to=… gap_ms=… n=…` (U_HELLO from a new address — network change; gap_ms = time since the last packet from the old address),
@@ -680,10 +680,15 @@ Common 8-byte header: `ver u8(=1) | type u8 | flags u16 | session u32`. What fol
 | 0x21 | VIDEO | relay→app | below |
 | 0x22 | AUDIO | relay→app | below |
 | 0x23 | NACK | app→relay | frame u32 · block u8 · n u8 · shard u16 × n (n=0 means all data shards of that block) |
-| 0x24 | U_PING | app→relay | t u64. Every second (for NAT and detecting silence). The relay returns it as is with U_PONG (0x25), including anything appended. A longer form is defined for reporting the round trip: rtt_t u64 · rtt_ms u16 (26 bytes in all; the t of the PONG that was measured, and the time it took). The app does not send it yet and the relay does not read it |
+| 0x24 | U_PING | app→relay | t u64. Every second (for NAT and detecting silence). The relay returns it as is with U_PONG (0x25), including anything appended. Since 0.3.0 the app appends the last round trip it measured: rtt_t u64 · rtt_ms u16 (26 bytes in all; see "Reporting the round trip") |
 | 0x27 | AUDIO_PIECE | relay→app | below. When the audio codec is raw, and when a flac or opus frame exceeds 1100B |
 
-flags: bit0 key frame (contains an IDR NAL; the relay checks), bit1 config packet (SPS, PPS), bit2 resent (NACK response).
+**Reporting the round trip.** rtt_t is the t of the U_PING that came back (0 = nothing measured yet, rtt_ms is then 0), rtt_ms the time until its U_PONG arrived, at most 65535.
+The app repeats the last values while no PONG arrives; the relay counts each rtt_t once. It only writes them to its log (`rtt_*` in the session lines) and does not change how it sends. The relay answers
+U_PING at once, not through the video queue, so the value shows the network's delay and not the relay's. Shorter packets (0.2.x apps) are read as before, and older relays return
+the longer ones unchanged. Browsers do not send the tail, because the relay knows the round trip of QUIC. Test values: `vectors.json` `uping`.
+
+flags: bit0 key frame (contains an IDR NAL, for H.265 an IRAP NAL; the relay checks), bit1 config packet (SPS, PPS), bit2 resent (NACK response).
 
 ### VIDEO (32-byte header + shard)
 

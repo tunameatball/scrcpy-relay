@@ -15,7 +15,7 @@ import android.widget.TextView
 
 /**
  * 디버그 전용 화면 시안: `am start -n io.github.tunameatball.scrcpyrelay/.MockActivity --es screen <이름>`.
- * bar | bar_confirm | sheet(--es rate ok|follow|ignored|old, --es codec h265|fell|no_encoder|no_decoder, --ez port true 면 세로) | keyboard(--es compose 조합 글) | home_normal | home_relay | settings. 배선 없이 보기 상태만 채운다.
+ * bar | bar_confirm | sheet(--es rate ok|follow|ignored|old, --es codec h265|fell|no_encoder|no_decoder, --ez port true 면 세로) | notice(--es notice lag_net|lag|reconnected|settings|codec) | keyboard(--es compose 조합 글) | home_normal | home_relay | settings. 배선 없이 보기 상태만 채운다.
  * 보기 화면 시안의 배경은 앱 전용 바깥 폴더의 mock_bg.png(있으면, 저장소에 넣지 않는다).
  */
 class MockActivity : Activity() {
@@ -28,7 +28,7 @@ class MockActivity : Activity() {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         polished = intent.getStringExtra("look") == "polished"
         when (val screen = intent.getStringExtra("screen") ?: "home_normal") {
-            "bar", "bar_confirm", "sheet", "keyboard" -> viewer(screen)
+            "bar", "bar_confirm", "sheet", "keyboard", "notice" -> viewer(screen)
             "settings" -> settings()
             else -> home(screen)
         }
@@ -54,7 +54,14 @@ class MockActivity : Activity() {
             override fun back() {}; override fun home() {}; override fun recents() {}; override fun keyboard() {}
             override fun openSettings() {}; override fun disconnect() {}; override fun touched() {}
         }
-        if (screen == "sheet") {
+        if (screen == "notice") {
+            scrim.setBackgroundColor(0)
+            val n = io.github.tunameatball.scrcpyrelay.notice.Notice.entries.first { it.key == (intent.getStringExtra("notice") ?: "lag_net") }
+            val v = StatusNotice(this)
+            scrim.addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(16), dp(12), dp(16), 0) })
+            val seen = io.github.tunameatball.scrcpyrelay.notice.AfterReconnect.Seen(60, 0, h265 = false) // 실제 알림과 같은 이름 함수
+            v.show(getString(n.text, seen.codec), n.warn, 60_000)
+        } else if (screen == "sheet") {
             val sheet = ViewerSettingsSheet(this, grouped = polished, listener = object : ViewerSettingsSheet.Listener {
                 override fun back() {}; override fun setFps(fps: Int) {}; override fun setRate(kbps: Int) {}; override fun setCodec(pref: Int) {}; override fun setTransport(choice: String) {}
                 override fun setAudio(on: Boolean) {}; override fun setInfoVisible(on: Boolean) {}; override fun sendLog() {}

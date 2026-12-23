@@ -173,8 +173,10 @@ object RelayProtocol {
     fun udpHello(session: Int, token: Int): ByteArray =
         ByteBuffer.allocate(12).put(VERSION.toByte()).put(U_HELLO.toByte()).putShort(0).putInt(session).putInt(token).array()
 
-    fun udpPing(session: Int, t: Long): ByteArray =
-        ByteBuffer.allocate(16).put(VERSION.toByte()).put(U_PING.toByte()).putShort(0).putInt(session).putLong(t).array()
+    /** U_PING 과 왕복 꼬리: [rttT] 에 보낸 핑이 [rttMs] 만에 돌아왔다(아직 없으면 0). 옛 중계기도 받은 그대로 돌려준다. */
+    fun udpPing(session: Int, t: Long, rttT: Long, rttMs: Long): ByteArray =
+        ByteBuffer.allocate(26).put(VERSION.toByte()).put(U_PING.toByte()).putShort(0).putInt(session).putLong(t)
+            .putLong(rttT).putShort(rttMs.coerceIn(0, 65535).toInt().toShort()).array()
 
     fun nack(session: Int, frame: Long, block: Int, shards: IntArray): ByteArray =
         ByteBuffer.allocate(14 + 2 * shards.size).apply {

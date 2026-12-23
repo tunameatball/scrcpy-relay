@@ -264,6 +264,13 @@
     <!-- 앱 자체 소리 크기(웹과 같은 이름·눈금) -->
     <string name="sheet_volume">소리 크기</string>
     <string name="sheet_volume_pct">%1$d%%</string>
+    <string name="notice_lag_net">네트워크가 느려서 화면이 늦게 와요</string>
+    <string name="notice_lag">화면이 늦게 오고 있어요</string>
+    <string name="notice_reconnected">다시 연결했어요</string>
+    <string name="notice_settings">다른 기기에서 설정을 바꿨어요</string>
+    <string name="notice_codec">지금은 %1$s로 보고 있어요</string>
+    <string name="notice_setting">상태 알림 보이기</string>
+    <string name="notice_setting_help">화면이 늦게 오거나 다시 연결했을 때 위쪽에 잠깐 알려요.</string>
     <string name="sheet_info_overlay">화면 정보 표시</string>
     <string name="sheet_send_log">로그 보내기</string>
 

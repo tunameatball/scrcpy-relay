@@ -71,6 +71,13 @@ class RelayLink private constructor(
     /** 조작 연결이 우리 밖의 까닭으로 닫혔으면 그 까닭(read|ping_write|err), 아니면 null. */
     val ctlClosedBy: String? get() = ctl.closedBy?.takeIf { it != RelayControl.BY_LOCAL }
 
+    /** 중계기가 설정을 바꾸느라(다른 기기가 바꿨거나 코덱이 달라져서) 이 연결을 닫았다. */
+    val settingsChanged: Boolean get() = ctl.closeReason == "settings_changed"
+
+    /** 영상이 늦을 때 네트워크 탓인지(TCP 는 모른다). */
+    fun lagCause(): io.github.tunameatball.scrcpyrelay.notice.NetEvidence.Verdict =
+        udp?.net?.judge(android.os.SystemClock.elapsedRealtime()) ?: io.github.tunameatball.scrcpyrelay.notice.NetEvidence.Verdict(io.github.tunameatball.scrcpyrelay.notice.NetEvidence.UNKNOWN)
+
     /** 지난 1초에 받은 UDP 패킷 수(멈춤 감시가 1초마다 [watchTick] 으로 잰다, tcp-relay 는 -1). */
     @Volatile private var udp1s = -1L
 
@@ -90,7 +97,8 @@ class RelayLink private constructor(
     /** UDP 길에서 손실 멈춤이 막 풀렸는지(영상 읽기 고리가 패킷마다 거둔다). TCP 는 늘 false. */
     fun takeLossFreezeEnded(): Boolean = udp?.takeLossFreezeEnded() ?: false
 
-    private fun emptyUdp() = (io.github.tunameatball.scrcpyrelay.relay.FrameAssembler.FIELDS + listOf("aud_udp_lost_n", "aud_udp_recovered_n", "aud_udp_lost_whole_n", "aud_udp_lost_partial_n")).joinToString(" ") { "$it=-" }
+    private fun emptyUdp() = (io.github.tunameatball.scrcpyrelay.relay.FrameAssembler.FIELDS + listOf("aud_udp_lost_n", "aud_udp_recovered_n", "aud_udp_lost_whole_n", "aud_udp_lost_partial_n",
+        "udp_rtt_ms", "udp_rtt_max_ms", "udp_rtt_n")).joinToString(" ") { "$it=-" }
 
     override fun close() {
         udp?.close()
@@ -335,6 +343,11 @@ class UdpReceiver(private val relay: InetSocketAddress, private val session: Int
     /** 받은 UDP 패킷 수(받기 스레드만 늘린다). 멈춤 감시가 [packetsSinceLastAsk] 로 읽는다. */
     @Volatile private var pktTotal = 0L
     private var pktAsked = 0L
+    /** 마지막으로 잰 왕복(다음 핑에 싣는다, 받기 스레드만). */
+    private var rttT = 0L
+    private var rttMs = 0L
+    private val rtts = io.github.tunameatball.scrcpyrelay.stats.RttWindow()
+    val net = io.github.tunameatball.scrcpyrelay.notice.NetEvidence()
     private var wholeSeen = 0
     private var partSeen = 0
     private val thread = Thread({ loop() }, "udp-recv").apply { isDaemon = true; start() }
@@ -379,7 +392,11 @@ class UdpReceiver(private val relay: InetSocketAddress, private val session: Int
         while (!closed) {
             val now = android.os.SystemClock.elapsedRealtime()
             if (firstAt == 0L && now - lastHello >= 200) { lastHello = now; send(RelayProtocol.udpHello(session, token)) }
-            if (now - lastPing >= 1_000) { lastPing = now; send(RelayProtocol.udpPing(session, System.currentTimeMillis())) }
+            if (now - lastPing >= 1_000) {
+                lastPing = now
+                send(RelayProtocol.udpPing(session, System.currentTimeMillis(), rttT, rttMs))
+                net.onCount(frames.fecN(), frames.nackN(), pktTotal, now)
+            }
             try {
                 pkt.setLength(buf.size)
                 sock.receive(pkt)
@@ -389,6 +406,11 @@ class UdpReceiver(private val relay: InetSocketAddress, private val session: Int
                     if (firstAt == 0L) firstAt = now
                     when (buf[1].toInt() and 0xff) {
                         RelayProtocol.U_VIDEO -> frames.onPacket(buf, n, android.os.SystemClock.elapsedRealtime())
+                        RelayProtocol.U_PONG -> if (n >= 16) {
+                            val sent = java.nio.ByteBuffer.wrap(buf, 8, 8).long
+                            val rtt = System.currentTimeMillis() - sent
+                            if (rtt in 0..60_000) { rttT = sent; rttMs = rtt; rtts.add(rtt); net.onRtt(rtt, android.os.SystemClock.elapsedRealtime()) }
+                        }
                         RelayProtocol.U_AUDIO -> quietly { sound.onPacket(RelayProtocol.Audio(buf, n)) }
                         RelayProtocol.U_AUDIO_PIECE -> quietly { sound.onPiece(RelayProtocol.AudioPiece(buf, n)) }
                     }
@@ -406,7 +428,8 @@ class UdpReceiver(private val relay: InetSocketAddress, private val session: Int
         val lost = sound.lost; val rec = sound.recovered
         val whole = sound.lostWhole; val part = sound.lostPartial
         val s = frames.window(android.os.SystemClock.elapsedRealtime()) + " aud_udp_lost_n=${lost - lostSeen} aud_udp_recovered_n=${rec - recSeen}" +
-            " aud_udp_lost_whole_n=${whole - wholeSeen} aud_udp_lost_partial_n=${part - partSeen}"
+            " aud_udp_lost_whole_n=${whole - wholeSeen} aud_udp_lost_partial_n=${part - partSeen}" +
+            (rtts.drain()?.let { (mid, max, n) -> " udp_rtt_ms=$mid udp_rtt_max_ms=$max udp_rtt_n=$n" } ?: " udp_rtt_ms=- udp_rtt_max_ms=- udp_rtt_n=0")
         lostSeen = lost; recSeen = rec; wholeSeen = whole; partSeen = part
         return s
     }
@@ -417,7 +440,7 @@ class UdpReceiver(private val relay: InetSocketAddress, private val session: Int
     fun packetsSinceLastAsk(): Long { val t = pktTotal; val d = t - pktAsked; pktAsked = t; return d }
 
     fun totals(): String = frames.totals() + " aud_udp_lost_n=${sound.lost} aud_udp_recovered_n=${sound.recovered}" +
-        " aud_udp_lost_whole_n=${sound.lostWhole} aud_udp_lost_partial_n=${sound.lostPartial}"
+        " aud_udp_lost_whole_n=${sound.lostWhole} aud_udp_lost_partial_n=${sound.lostPartial} udp_rtt_ms=- udp_rtt_max_ms=- udp_rtt_n=-"
 
     fun close() {
         closed = true

@@ -267,6 +267,10 @@ class FrameAssembler(
         for (s in settling.values) { c.shards += s.got; c.expected += s.expected }
     })
 
+    /** 세션 누계: FEC 만으로 메운 프레임, 보낸 NACK. */
+    @Synchronized fun fecN(): Int = total.fec + win.fec
+    @Synchronized fun nackN(): Int = total.nackSent + win.nackSent
+
     /** [beforeMs] 이전에 끝난(또는 [keep] 개를 넘는 오래된) 프레임의 셈을 지금 창에 넣는다. */
     private fun settle(beforeMs: Long, keep: Int = Int.MAX_VALUE) {
         val it = settling.values.iterator()

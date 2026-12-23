@@ -20,6 +20,15 @@ class RelayProtocolTest {
     private fun pattern(n: Int) = ByteArray(n) { ((it * 131 + n) % 251).toByte() }
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 
+    @Test fun pingsMatchRelay() {
+        val u = v.getJSONObject("uping")
+        fun ping(rttT: Long, rttMs: Long) = RelayProtocol.udpPing(0x11223345, 1766473200000, rttT, rttMs)
+        assertArrayEquals(hex(u.getString("tail_none")), ping(0, 0))
+        assertArrayEquals(hex(u.getString("tail")), ping(1766473199000, 48))
+        assertArrayEquals(hex(u.getString("tail_cap")), ping(1766473199000, 70_000))
+        assertArrayEquals(hex(u.getString("plain")), ping(0, 0).copyOf(16)) // 0.2.x 의 꼴이 앞에 그대로 있다
+    }
+
     @Test fun controlMessagesMatchRelay() {
         assertArrayEquals(hex(v.getJSONObject("hello").getString("tcp_audio")), RelayProtocol.hello(0x254fb956, 0x254f, audio = true, udp = false))
         assertArrayEquals(hex(v.getJSONObject("hello").getString("udp_noaudio")), RelayProtocol.hello(0x12340001, 0x1234, audio = false, udp = true))

@@ -3,6 +3,7 @@ package relay
 // 로그 줄: 세션 1분 줄, 끝 줄 뒤 칸(실제 까닭·세션 최대·UDP 셈), UDP 사건 줄, ATTACH 거절 줄.
 
 import (
+	"bytes"
 	"encoding/binary"
 	"net"
 	"regexp"
@@ -51,17 +52,37 @@ func TestSessionLogLinesUDP(t *testing.T) {
 	_, _ = uc.WriteToUDP(proto.Nack{Session: ok.Session, Frame: 9999, Block: 0}.Encode(), raddr)
 	// 다른 주소에서 다시 U_HELLO(망 바뀜) → addr_change, 그 뒤 옛 주소의 PING → stray
 	uc2, _ := udpHello(t, ok)
-	_ = uc2
 	testutil.WaitFor(t, "addr_change", 2*time.Second, func() bool { return strings.Contains(logs.String(), "udp addr_change from=") })
 	ping := make([]byte, 16)
 	ping[0], ping[1] = proto.Version, proto.UDPPing
 	binary.BigEndian.PutUint32(ping[4:], ok.Session)
+	// 꼬리가 있는 핑: 왕복을 한 번 세고, 받은 바이트를 그대로 돌려준다. 꼬리가 없으면 세지 않는다.
+	tail := binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint64(bytes.Clone(ping), 1766473199000), 48)
+	for _, p := range [][]byte{ping, tail, tail} {
+		_, _ = uc2.WriteToUDP(p, raddr)
+		pong := bytes.Clone(p)
+		pong[1] = proto.UDPPong
+		buf := make([]byte, 2048)
+		_ = uc2.SetReadDeadline(time.Now().Add(2 * time.Second))
+		for {
+			n, _, err := uc2.ReadFromUDP(buf)
+			if err != nil {
+				t.Fatalf("no pong: %v", err)
+			}
+			if n > 1 && buf[1] == proto.UDPPong {
+				if !bytes.Equal(buf[:n], pong) {
+					t.Fatalf("pong %x want %x", buf[:n], pong)
+				}
+				break
+			}
+		}
+	}
 	_, _ = uc.WriteToUDP(ping, raddr)
 	testutil.WaitFor(t, "stray", 2*time.Second, func() bool { return strings.Contains(logs.String(), "udp stray from=") })
 
 	// 1분 줄(시험은 300ms)
 	testutil.WaitFor(t, "stats line", 3*time.Second, func() bool {
-		return regexp.MustCompile(`session id=[0-9a-f]{8} stats mode=udp secs=\d+ kbps=\d+ pkts=\d+ .* src_fps=`).MatchString(logs.String())
+		return regexp.MustCompile(`session id=[0-9a-f]{8} stats mode=udp secs=\d+ kbps=\d+ pkts=\d+ .* ctrl_n=\d+ rtt_n=\d+ rtt_min_ms=(-|\d+) rtt_avg_ms=(-|\d+) rtt_max_ms=(-|\d+) drop_n=.* src_fps=`).MatchString(logs.String())
 	})
 
 	// 끝난 세션의 ATTACH → reject attach reason=no_session
@@ -81,7 +102,7 @@ func TestSessionLogLinesUDP(t *testing.T) {
 		}
 	}
 	for _, want := range []string{" attach=1 skip_to_key_n=0 drop_n=0 gop_ms=", " prefix=0c03 ctrl_err=\"", " ctrl_n=0 nack_miss_n=1 nack_bad_n=0 pace_wait_ms=",
-		" udp_stray_n=1 udp_hello_bad_n=1 udp_addr_change_n=1 ime_edit_n=0 ime_edit_drop_n=0 src_fps=", " key_n=1 "} {
+		" udp_stray_n=1 udp_hello_bad_n=1 udp_addr_change_n=1 ime_edit_n=0 ime_edit_drop_n=0 rtt_n=1 rtt_min_ms=48 rtt_avg_ms=48 rtt_max_ms=48 src_fps=", " key_n=1 "} {
 		if !strings.Contains(end, want) {
 			t.Errorf("end line lacks %q:\n%s", want, end)
 		}

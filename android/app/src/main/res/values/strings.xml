@@ -264,6 +264,13 @@
     <!-- 앱 자체 소리 크기(웹과 같은 이름·눈금) -->
     <string name="sheet_volume">Volume</string>
     <string name="sheet_volume_pct">%1$d%%</string>
+    <string name="notice_lag_net">The network is slow, so the video is late</string>
+    <string name="notice_lag">The video is running late</string>
+    <string name="notice_reconnected">Reconnected</string>
+    <string name="notice_settings">Another device changed the settings</string>
+    <string name="notice_codec">Now playing in %1$s</string>
+    <string name="notice_setting">Show status notices</string>
+    <string name="notice_setting_help">Shows a short note at the top when the video is late or the app has reconnected.</string>
     <string name="sheet_info_overlay">Show stream info</string>
     <string name="sheet_send_log">Send logs</string>
 

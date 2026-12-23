@@ -84,6 +84,7 @@ type session struct {
 	udpStray                  obs.Counter            // 기억한 주소가 아닌 곳에서 온 U_PING·NACK
 	udpHelloBad               obs.Counter            // 토큰 틀린 U_HELLO
 	udpAddrChange             obs.Counter            // U_HELLO 로 주소가 바뀜
+	rtt                       rttStat                // 앱이 U_PING 꼬리로 알려 준 왕복
 }
 
 func (ss *session) touch() { ss.lastSeen.Store(time.Now().UnixMilli()) }
@@ -141,16 +142,16 @@ func sinceMs(at int64) int64 {
 
 // endTail 은 끝 줄 뒤에 더하는 칸: 실제 까닭과 마지막으로 들은 때, 세션 합계.
 // `prefix=… ctrl_err=-|"…" idle_ms=… last_ctrl_ms=… last_udp_ms=… ctrl_n=… nack_miss_n=… nack_bad_n=… pace_wait_ms=… udp_send_err_n=…
-// udp_stray_n=… udp_hello_bad_n=… udp_addr_change_n=… ime_edit_n=… ime_edit_drop_n=…` (-1 은 받은 적 없음).
+// udp_stray_n=… udp_hello_bad_n=… udp_addr_change_n=… ime_edit_n=… ime_edit_drop_n=… rtt_n=… rtt_min_ms=… rtt_avg_ms=… rtt_max_ms=…` (-1 은 받은 적 없음).
 func (ss *session) endTail() string {
 	ce := "-"
 	if p := ss.ctrlErr.Load(); p != nil {
 		ce = strconv.Quote(clip(*p, 200))
 	}
-	return fmt.Sprintf("prefix=%04x ctrl_err=%s idle_ms=%d last_ctrl_ms=%d last_udp_ms=%d ctrl_n=%d nack_miss_n=%d nack_bad_n=%d pace_wait_ms=%d udp_send_err_n=%d udp_stray_n=%d udp_hello_bad_n=%d udp_addr_change_n=%d ime_edit_n=%d ime_edit_drop_n=%d",
+	return fmt.Sprintf("prefix=%04x ctrl_err=%s idle_ms=%d last_ctrl_ms=%d last_udp_ms=%d ctrl_n=%d nack_miss_n=%d nack_bad_n=%d pace_wait_ms=%d udp_send_err_n=%d udp_stray_n=%d udp_hello_bad_n=%d udp_addr_change_n=%d ime_edit_n=%d ime_edit_drop_n=%d %s",
 		ss.hello.Prefix, ce, sinceMs(ss.lastSeen.Load()), sinceMs(ss.lastCtrl.Load()), sinceMs(ss.lastUDP.Load()), ss.ctrlN.Load(),
 		ss.nackMissN.Load(), ss.nackBadN.Load(), ss.paceWaitNs.Load()/1e6, ss.udpSendErr.Total.Load(), ss.udpStray.Total.Load(),
-		ss.udpHelloBad.Total.Load(), ss.udpAddrChange.Total.Load(), ss.imeEditN.Load(), ss.imeDropN.Load()+ss.imeEditNotReady.Load())
+		ss.udpHelloBad.Total.Load(), ss.udpAddrChange.Total.Load(), ss.imeEditN.Load(), ss.imeDropN.Load()+ss.imeEditNotReady.Load(), ss.rtt.total())
 }
 
 // okFeatures 는 attach OK 끝 features: 다시 맞추기를 켰으면 bit0.
@@ -375,7 +376,7 @@ func (ss *session) snap() logSnap {
 // statsLog: 세션마다 1분 한 줄을 중계기 로그에(5초 STATS 는 클라이언트로만 가 조작 길이 막히면 함께 잃는다).
 // statsLoop 와 따로 돈다(STATS 쓰기가 10초 막혀도 이 줄은 제때). 칸은 지난 줄 뒤로의 델타·최대:
 // `session id=… stats mode=… secs=… kbps=… pkts=… nack_n=… resent_n=… nack_miss_n=… age_max_ms=… unsent_max=… pace_wait_ms=…
-// udp_send_err_n=… udp_stray_n=… ctrl_n=…` + attach 면 ` drop_n=… skip_to_key_n=… q_v_max_kb=… q_a_max_kb=… viewers=… src_… resync_n=… resync_wait_n=… resync_kb=…`.
+// udp_send_err_n=… udp_stray_n=… ctrl_n=… rtt_n=… rtt_min_ms=… rtt_avg_ms=… rtt_max_ms=…` + attach 면 ` drop_n=… skip_to_key_n=… q_v_max_kb=… q_a_max_kb=… viewers=… src_… resync_n=… resync_wait_n=… resync_kb=…`.
 func (ss *session) statsLog() error {
 	every := ss.srv.cfg.StatsLogEvery
 	if every <= 0 {
@@ -400,9 +401,9 @@ func (ss *session) statsLog() error {
 			}
 			age := max(ss.ageMin.Swap(0), ss.ageMaxMs.Load())
 			unsent := max(ss.unsentMin.Swap(0), ss.unsentMax.Load())
-			line := fmt.Sprintf("stats mode=%s secs=%.0f kbps=%d pkts=%d nack_n=%d resent_n=%d nack_miss_n=%d age_max_ms=%d unsent_max=%d pace_wait_ms=%d udp_send_err_n=%d udp_stray_n=%d ctrl_n=%d",
+			line := fmt.Sprintf("stats mode=%s secs=%.0f kbps=%d pkts=%d nack_n=%d resent_n=%d nack_miss_n=%d age_max_ms=%d unsent_max=%d pace_wait_ms=%d udp_send_err_n=%d udp_stray_n=%d ctrl_n=%d %s",
 				mode, el.Seconds(), kbps, cur.pkts-prev.pkts, cur.nack-prev.nack, cur.resent-prev.resent, cur.nackMiss-prev.nackMiss, age, unsent,
-				cur.paceMs-prev.paceMs, cur.sendErr-prev.sendErr, cur.stray-prev.stray, cur.ctrl-prev.ctrl)
+				cur.paceMs-prev.paceMs, cur.sendErr-prev.sendErr, cur.stray-prev.stray, cur.ctrl-prev.ctrl, ss.rtt.takeWin())
 			if v := ss.viewer; v != nil {
 				qv, qa := v.QueuePeak()
 				vn, _ := ss.srv.hub.Status()

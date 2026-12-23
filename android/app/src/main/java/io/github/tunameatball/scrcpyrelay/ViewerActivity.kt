@@ -594,6 +594,11 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
 
     override fun onSharedApplied() {}
 
+    override fun onNotice(n: io.github.tunameatball.scrcpyrelay.notice.Notice, arg: String, extra: String) = runOnUiThread {
+        val shown = io.github.tunameatball.scrcpyrelay.notice.NoticePref.on(getSharedPreferences("main", MODE_PRIVATE)) && !ctrl.disconnectRequested && overlay.showNotice(n, arg)
+        AppLog.i("Notice", "key=${n.key} shown=${if (shown) 1 else 0}$extra")
+    }
+
     override fun onSharedSettings(rememberFps: Int?) {
         // 소리 코덱은 이 기기의 고른 값을 그대로 둔다(중계기가 아직 못 주면 raw 로 받을 뿐).
         rememberFps?.let { getSharedPreferences("main", MODE_PRIVATE).edit().putInt(OwnSettings.KEY_FPS, it).apply() }
