@@ -68,6 +68,16 @@
       <label><input type="radio" name="fps" value="30"><span data-i18n="sheet.fps30"></span></label>
     </div>
     <p class="note" data-i18n="sheet.fpsNote"></p>
+    <h3 id="g-rate" class="h-more" data-i18n="sheet.rate"></h3>
+    <div class="seg" role="radiogroup" aria-labelledby="g-rate" aria-describedby="rate-note">
+      <label><input type="radio" name="rate" value="0"><span data-i18n="mode.auto"></span></label>
+      <label><input type="radio" name="rate" value="4000"><span>4</span></label>
+      <label><input type="radio" name="rate" value="8000"><span>8</span></label>
+      <label><input type="radio" name="rate" value="15000"><span>15</span></label>
+      <label><input type="radio" name="rate" value="25000"><span>25</span></label>
+    </div>
+    <p id="rate-note" class="note"></p>
+    <p id="own-note" class="note" aria-live="polite"></p>
   </section>
   <section class="group">
     <h3 id="g-sound" data-i18n="sheet.sound"></h3>

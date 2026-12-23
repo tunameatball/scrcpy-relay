@@ -35,6 +35,8 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
         fun disconnect()
         /** 영상 fps 설정(60 = 부드럽게, 30 = 안정적으로). */
         fun setFps(fps: Int)
+        /** 비트레이트 설정(kbps, 0 = 자동). */
+        fun setRate(kbps: Int)
         /** 연결 방식(TCP/UDP). 값은 TransportChoiceView 가 prefs 에 이미 썼다. */
         fun setTransport(choice: String)
         /** "로그 보내기"(진단 로그 보내기가 켜져 있을 때만): 표시를 남기고 로그를 바로 올린다. */
@@ -52,8 +54,9 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
     private val barView: View
     private val sheet: ViewerSettingsSheet
     private val sheetView: View
-    /** 시트에 보일 지금 값(바깥에서 바뀌면 [setFpsSelected] 등이 맞춘다). */
-    private var fpsNow = 60
+    /** 시트에 보일 지금 값(바깥에서 바뀌면 [setPicture] 등이 맞춘다). */
+    private var ownNow = OwnSettings.State()
+    private var memNow = OwnSettings.Vals(60, 0)
     private var audioNow = true
     private val infoChip: TextView
     private val hint: TextView
@@ -178,6 +181,7 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
         sheet = ViewerSettingsSheet(context, grouped = true, listener = object : ViewerSettingsSheet.Listener {
             override fun back() = showBar()
             override fun setFps(fps: Int) { hideMenu(); actions.setFps(fps) }
+            override fun setRate(kbps: Int) { hideMenu(); actions.setRate(kbps) }
             override fun setTransport(choice: String) {
                 io.github.tunameatball.scrcpyrelay.connect.TransportPref.set(context, choice); hideMenu(); actions.setTransport(choice)
             }
@@ -301,7 +305,7 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
 
     private fun showSheet() {
         io.github.tunameatball.scrcpyrelay.log.AppLog.i("Menu", "open level=sheet")
-        sheet.show(fpsNow, io.github.tunameatball.scrcpyrelay.connect.TransportPref.get(context), audioNow, infoVisible)
+        sheet.show(ownNow, memNow, io.github.tunameatball.scrcpyrelay.connect.TransportPref.get(context), audioNow, infoVisible)
         sheet.showIme()
         io.github.tunameatball.scrcpyrelay.relay.ImeRemote.onChange = { post { sheet.showIme() } }
         val avail = (if (scrim.width > 0) scrim.width else resources.displayMetrics.widthPixels) - scrim.paddingLeft - scrim.paddingRight
@@ -331,11 +335,11 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
         scrim.animate().alpha(0f).setDuration(ANIM_MS).withEndAction { scrim.visibility = GONE; scrim.alpha = 1f }.start()
     }
 
-    // ── 영상 fps·소리(시트 값) ──
+    // ── 프레임 수·비트레이트·소리(시트 값) ──
 
-    fun setFpsSelected(fps: Int) { fpsNow = fps; if (sheetVisible) sheet.show(fpsNow, io.github.tunameatball.scrcpyrelay.connect.TransportPref.get(context), audioNow, infoVisible) }
+    fun setPicture(own: OwnSettings.State, mem: OwnSettings.Vals) { ownNow = own; memNow = mem; if (sheetVisible) sheet.show(ownNow, memNow, io.github.tunameatball.scrcpyrelay.connect.TransportPref.get(context), audioNow, infoVisible) }
 
-    fun setAudioSelected(on: Boolean) { audioNow = on; if (sheetVisible) sheet.show(fpsNow, io.github.tunameatball.scrcpyrelay.connect.TransportPref.get(context), audioNow, infoVisible) }
+    fun setAudioSelected(on: Boolean) { audioNow = on; if (sheetVisible) sheet.show(ownNow, memNow, io.github.tunameatball.scrcpyrelay.connect.TransportPref.get(context), audioNow, infoVisible) }
 
     // ── 정보 ──────────────────────────────────────────────
 

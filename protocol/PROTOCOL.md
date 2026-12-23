@@ -147,6 +147,9 @@ fields that are cut off or were not reached count as absent. The relay currently
 - If the viewer's values are used and differ, the server is restarted and the others are closed with `settings_changed`. Not restarted: when only the bit rate differs and the
   encoder ignores it, or when only the codec preference differs and the codec stays the same. The new value is remembered for the next start.
 - Viewers without the tail say only fps and size. When they change those, the running bit rate and codec preference stay; when they start the server, the defaults are used.
+- Viewer side (web and app; shared cases in `own_vectors.json`): what the user picked is remembered on the device and changes only when the user picks something. A connection the user
+  opens sends the remembered values; an automatic reconnect sends the values of the last OK, so a viewer that was following does not restart the server just because its connection
+  dropped. bitrate_kbps 0 ("Auto") means no preference: a different bit rate alone is not shown as following another device.
 
 ### Audio encoders (relay/internal/audioenc)
 

@@ -108,11 +108,12 @@ class RelayLink private constructor(
 
         /** 중계기에 붙어 공유 서버에 attach 한다. 중계기에 닿지 않으면 relayDown 인 [RelayUnavailable]. */
         fun open(host: String, port: Int, transport: Transport, prefix: Int, audio: Boolean, want: RelayProtocol.Shared, apply: Boolean,
+                 settings: RelayProtocol.Settings?,
                  steps: io.github.tunameatball.scrcpyrelay.scrcpy.StepLog, ms: () -> Long): RelayLink {
             val udpMode = transport == Transport.UDP
             val sock = RelayControl.dial(host, port)
             steps.step("중계기 연결 ${ms()}ms", "relay_dial")
-            val ctl = RelayControl.handshake(sock, RelayProtocol.helloAttach(prefix, audio, udpMode, want, apply, resync = true))
+            val ctl = RelayControl.handshake(sock, RelayProtocol.helloAttach(prefix, audio, udpMode, want, apply, resync = true, settings = settings))
             steps.step("중계기 OK transport=${transport.label} session=${"%08x".format(ctl.ok.session)} ${ms()}ms", "relay_hello")
             try {
                 if (!udpMode) {

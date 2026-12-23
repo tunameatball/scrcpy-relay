@@ -62,12 +62,13 @@ class ScrcpySession private constructor(val link: MediaLink) : Closeable {
             audio: Boolean,
             want: io.github.tunameatball.scrcpyrelay.relay.RelayProtocol.Shared,
             apply: Boolean = false,
+            settings: io.github.tunameatball.scrcpyrelay.relay.RelayProtocol.Settings? = null,
             log: (String) -> Unit = {},
         ): ScrcpySession {
             val t0 = System.nanoTime()
             fun ms() = (System.nanoTime() - t0) / 1_000_000
             val steps = StepLog(log, ::ms)
-            val link = io.github.tunameatball.scrcpyrelay.relay.RelayLink.open(relayHost, relayPort, transport, devicePrefix, audio, want, apply, steps, ::ms)
+            val link = io.github.tunameatball.scrcpyrelay.relay.RelayLink.open(relayHost, relayPort, transport, devicePrefix, audio, want, apply, settings, steps, ::ms)
             try {
                 checkCodec(link.ok.videoCodec)
                 steps.step("헤더: 기기=${link.deviceName} 코덱=h264 시청자=${link.ok.viewers} ${ms()}ms", "header")

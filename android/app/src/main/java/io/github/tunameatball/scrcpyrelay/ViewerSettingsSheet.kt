@@ -24,6 +24,7 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
     interface Listener {
         fun back()
         fun setFps(fps: Int)
+        fun setRate(kbps: Int)
         fun setTransport(choice: String)
         fun setAudio(on: Boolean)
         fun setInfoVisible(on: Boolean)
@@ -31,6 +32,9 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
     }
 
     private val fpsButtons = HashMap<Int, TextView>()
+    private val rateButtons = HashMap<Int, TextView>()
+    private var rateNote: TextView? = null
+    private var ownNote: TextView? = null
     private val transportButtons = HashMap<String, TextView>()
     private var audioSwitch: Switch? = null
     private var infoSwitch: Switch? = null
@@ -59,9 +63,18 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
 
         // 보기: 프레임 수·연결 방식·소리를 한 묶음에(줄마다 묶음 제목을 두면 같은 말이 되풀이됐다).
         var g = section(list, R.string.sheet_section_view)
-        g.addView(row(R.string.sheet_fps, segmented(listOf(60 to R.string.sheet_fps_60, 30 to R.string.sheet_fps_30), fpsButtons) { listener.setFps(it) }))
+        g.addView(row(R.string.sheet_fps, segmented(listOf(60 to "60", 30 to "30"), fpsButtons) { listener.setFps(it) }))
         g.addView(divider())
-        g.addView(row(R.string.sheet_transport, segmented(listOf("tcp" to R.string.transport_tcp, "udp" to R.string.transport_udp), transportButtons) { listener.setTransport(it) }))
+        // 비트레이트: 단추가 다섯이라 이름 아래 한 줄을 통째로 쓴다.
+        g.addView(TextView(context).apply { setText(R.string.sheet_rate); textSize = 16f; setTextColor(color(R.color.tile_text)); setPadding(0, dp(12), 0, dp(8)) })
+        g.addView(segmented(OwnSettings.RATES.map { it to if (it == 0) context.getString(R.string.sheet_rate_auto) else OwnSettings.mbps(it) }, rateButtons, fill = true) { listener.setRate(it) },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        rateNote = rowNote().apply { setPadding(0, dp(8), dp(8), dp(12)) }
+        g.addView(rateNote)
+        ownNote = rowNote()
+        g.addView(ownNote)
+        g.addView(divider())
+        g.addView(row(R.string.sheet_transport, segmented(listOf("tcp" to context.getString(R.string.transport_tcp), "udp" to context.getString(R.string.transport_udp)), transportButtons) { listener.setTransport(it) }))
         g.addView(divider())
         audioSwitch = switch { listener.setAudio(it) }
         g.addView(row(R.string.sheet_sound, audioSwitch!!, toggles = audioSwitch))
@@ -125,9 +138,23 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
     }
 
     /** 지금 값 표시(바깥에서 바뀌었을 때도). 리스너는 부르지 않는다. */
-    fun show(fps: Int, transport: String, audio: Boolean, info: Boolean) {
+    fun show(own: OwnSettings.State, mem: OwnSettings.Vals, transport: String, audio: Boolean, info: Boolean) {
         quiet = true
-        fpsButtons.forEach { (k, v) -> v.markSelected(k == fps) }
+        val v = own.shown(mem)
+        fpsButtons.forEach { (k, b) -> b.markSelected(k == v.fps) }
+        val on = own.rate == OwnSettings.Rate.OK
+        rateButtons.forEach { (k, b) -> b.markSelected(k == v.kbps); b.isEnabled = on; b.alpha = if (on) 1f else 0.45f }
+        rateNote?.text = when (own.rate) {
+            OwnSettings.Rate.OLD -> context.getString(R.string.sheet_rate_old)
+            OwnSettings.Rate.IGNORED -> context.getString(R.string.sheet_rate_ignored)
+            OwnSettings.Rate.OK -> context.getString(R.string.sheet_rate_note) +
+                if (own.nowKbps > 0 && (v.kbps == 0 || v.kbps !in OwnSettings.RATES)) " " + context.getString(R.string.sheet_rate_now, OwnSettings.mbps(own.nowKbps)) else ""
+        }
+        ownNote?.setText(when {
+            own.rate == OwnSettings.Rate.OLD -> R.string.sheet_own_old
+            own.follows(mem) -> R.string.sheet_own_follow
+            else -> R.string.sheet_own_note
+        })
         transportButtons.forEach { (k, v) -> v.markSelected(k == transport) }
         audioSwitch?.isChecked = audio
         infoSwitch?.isChecked = info
@@ -255,16 +282,16 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
         setOnCheckedChangeListener { _, on -> if (!quiet) onChange(on) }
     }
 
-    /** 작은 분할 단추(둘 중 하나). 고른 쪽은 강조색 채움, TalkBack "선택됨". */
-    private fun <T> segmented(items: List<Pair<T, Int>>, into: HashMap<T, TextView>, onPick: (T) -> Unit) = LinearLayout(context).apply {
+    /** 작은 분할 단추(여럿 중 하나, [fill] 이면 폭을 고르게 나눠 채운다). 고른 쪽은 강조색 채움, TalkBack "선택됨". */
+    private fun <T> segmented(items: List<Pair<T, String>>, into: HashMap<T, TextView>, fill: Boolean = false, onPick: (T) -> Unit) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         background = rounded(color(R.color.tile), dp(20).toFloat())
         setPadding(dp(4), dp(4), dp(4), dp(4))
         for ((key, label) in items) {
             val b = TextView(context).apply {
-                setText(label); textSize = 14f; gravity = Gravity.CENTER
-                minimumWidth = dp(64); minimumHeight = dp(40)
-                setPadding(dp(12), 0, dp(12), 0)
+                text = label; textSize = 14f; gravity = Gravity.CENTER; maxLines = 1
+                minimumWidth = if (fill) 0 else dp(64); minimumHeight = dp(40)
+                if (!fill) setPadding(dp(12), 0, dp(12), 0)
                 setTextColor(ColorStateList(arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
                     intArrayOf(0xFFFFFFFF.toInt(), color(R.color.tile_text))))
                 background = android.graphics.drawable.StateListDrawable().apply {
@@ -279,7 +306,7 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
                 }
             }
             into[key] = b
-            addView(b, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(b, if (fill) LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f) else LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
     }
 

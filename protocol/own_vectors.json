@@ -1,0 +1,27 @@
+{
+  "_comment": "시청자가 자기 설정을 다루는 규칙(PROTOCOL.md 'Whose settings are used'의 시청자 쪽). mem = 이 기기의 기억(kbps 0 = 자동), sent = 이번 HELLO 에 실은 값, ok = attach OK(kbps 없음 = 0.2.x 중계기). want.send = 저절로 되붙을 때 실을 값, want.shown = 설정 화면이 보일 값, want.follow = '다른 기기가 정한 설정을 따르고 있어요'. 웹 own.test.ts 와 앱 OwnSettingsTest 가 같은 표를 돌린다.",
+  "cases": [
+    {"name": "old_relay", "mem": {"fps": 60, "kbps": 15000}, "sent": {"fps": 60, "kbps": 15000}, "ok": {"fps": 60},
+      "want": {"send": {"fps": 60, "kbps": 15000}, "shown": {"fps": 60, "kbps": 15000}, "follow": false}},
+    {"name": "alone_auto_stays_auto", "mem": {"fps": 60, "kbps": 0}, "sent": {"fps": 60, "kbps": 0}, "ok": {"fps": 60, "kbps": 8000, "cap": true, "pick": "own"},
+      "want": {"send": {"fps": 60, "kbps": 0}, "shown": {"fps": 60, "kbps": 0}, "follow": false}},
+    {"name": "alone_own_value", "mem": {"fps": 30, "kbps": 15000}, "sent": {"fps": 30, "kbps": 15000}, "ok": {"fps": 30, "kbps": 15000, "cap": true, "pick": "own"},
+      "want": {"send": {"fps": 30, "kbps": 15000}, "shown": {"fps": 30, "kbps": 15000}, "follow": false}},
+    {"name": "follow_other_values", "mem": {"fps": 60, "kbps": 15000}, "sent": {"fps": 60, "kbps": 15000}, "ok": {"fps": 30, "kbps": 4000, "cap": true, "pick": "follow"},
+      "want": {"send": {"fps": 30, "kbps": 4000}, "shown": {"fps": 30, "kbps": 4000}, "follow": true}},
+    {"name": "follow_same_values", "mem": {"fps": 60, "kbps": 15000}, "sent": {"fps": 60, "kbps": 15000}, "ok": {"fps": 60, "kbps": 15000, "cap": true, "pick": "follow"},
+      "want": {"send": {"fps": 60, "kbps": 15000}, "shown": {"fps": 60, "kbps": 15000}, "follow": false}},
+    {"name": "follow_auto_has_no_opinion_on_the_bit_rate", "mem": {"fps": 60, "kbps": 0}, "sent": {"fps": 60, "kbps": 0}, "ok": {"fps": 60, "kbps": 20000, "cap": true, "pick": "follow"},
+      "want": {"send": {"fps": 60, "kbps": 20000}, "shown": {"fps": 60, "kbps": 0}, "follow": false}},
+    {"name": "follow_fps_with_auto", "mem": {"fps": 60, "kbps": 0}, "sent": {"fps": 60, "kbps": 0}, "ok": {"fps": 30, "kbps": 8000, "cap": true, "pick": "follow"},
+      "want": {"send": {"fps": 30, "kbps": 8000}, "shown": {"fps": 30, "kbps": 0}, "follow": true}},
+    {"name": "encoder_ignores_the_bit_rate", "mem": {"fps": 60, "kbps": 15000}, "sent": {"fps": 60, "kbps": 15000}, "ok": {"fps": 60, "kbps": 8000, "cap": false, "pick": "follow"},
+      "want": {"send": {"fps": 60, "kbps": 15000}, "shown": {"fps": 60, "kbps": 15000}, "follow": false}},
+    {"name": "recent_change_follows", "mem": {"fps": 60, "kbps": 15000}, "sent": {"fps": 60, "kbps": 15000}, "ok": {"fps": 30, "kbps": 4000, "cap": true, "pick": "recent_change"},
+      "want": {"send": {"fps": 30, "kbps": 4000}, "shown": {"fps": 30, "kbps": 4000}, "follow": true}},
+    {"name": "apply_one_value_while_following", "mem": {"fps": 30, "kbps": 15000}, "sent": {"fps": 30, "kbps": 4000}, "ok": {"fps": 30, "kbps": 4000, "cap": true, "pick": "apply"},
+      "want": {"send": {"fps": 30, "kbps": 4000}, "shown": {"fps": 30, "kbps": 4000}, "follow": false}},
+    {"name": "unknown_pick_is_follow", "mem": {"fps": 60, "kbps": 4000}, "sent": {"fps": 60, "kbps": 4000}, "ok": {"fps": 60, "kbps": 25000, "cap": true, "pick": "later"},
+      "want": {"send": {"fps": 60, "kbps": 25000}, "shown": {"fps": 60, "kbps": 25000}, "follow": true}}
+  ]
+}

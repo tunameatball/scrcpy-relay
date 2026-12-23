@@ -9,6 +9,7 @@ package relay
 // H.264 는 접근 단위마다 AUD(NAL 9)가 있어야 한다(ffmpeg -x264-params repeat-headers=1:aud=1, 1536x720 — 가짜 메타 크기).
 // 받은 조작 메시지는 `devweb ctrl …` 줄로 찍는다(입력 시험용).
 // DEV_WEB_ADB_AUTH=1 이면 기기가 이 중계기를 허용하지 않은 것처럼 한다.
+// DEV_WEB_PHONE_ENC=1 이면 비트레이트를 지키는 인코더의 기기(기본은 그것을 무시하는 Redroid).
 // DEV_WEB_STILL_AFTER_S 면 서버가 뜨고 그만큼 뒤에 영상을 그친다(멈춘 화면 시험).
 // DEV_WEB_AUDIO=1 이면 소리도 낸다: raw PCM 440Hz(1초마다 0.2초 쉼), 1024 프레임씩 21.33ms 마다. DEV_WEB_AUDIO_JITTER_MS 면
 // 그 안에서 고르게 흔들고, DEV_WEB_AUDIO_GAP_EVERY_S·DEV_WEB_AUDIO_GAP_MS 면 그 간격마다 그만큼 몰아 늦춘다(목표·hold 시험).
@@ -107,6 +108,9 @@ func TestDevWebServer(t *testing.T) {
 	f := fakeadb.NewRedroid(t)
 	if os.Getenv("DEV_WEB_ADB_AUTH") == "1" {
 		f.RequireAuth()
+	}
+	if os.Getenv("DEV_WEB_PHONE_ENC") == "1" {
+		f.SetEncoders(fakeadb.PhoneEncoders)
 	}
 	_, all, _ := net.ParseCIDR("127.0.0.0/8")
 	_, lan, _ := net.ParseCIDR("10.0.0.0/8")

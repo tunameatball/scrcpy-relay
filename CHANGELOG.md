@@ -9,6 +9,10 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ### Added
 
+- **Web and app, bit rate setting**: choose Auto, 4, 8, 15 or 25 Mbps in the view settings. It is dimmed, with the reason, when
+  the device's encoder ignores it (Redroid) or the relay is older than 0.3.0.
+- **Web and app, settings per device**: each device remembers its own frame rate and bit rate. They are used when it watches
+  alone; when others are watching it follows the running settings and says so, without forgetting its own.
 - **Relay, video bit rate**: `VIDEO_BIT_RATE_KBPS` sets the bit rate (2000 to 25000, default 8000 as before). Redroid's encoder
   ignores the bit rate, so its server command stays the same as in 0.2.1. For other encoders this was checked with a
   simulated device only.
@@ -47,6 +51,7 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ### Changed
 
+- Web: "Quality" (60 or 30) is now called "Frame rate", as in the app.
 - Relay: it now remembers up to 12 MB of video since the last key frame (was 8 MB), and may resend all of it (was 4 MB), to leave
   room for higher bit rates.
 - Web: the audio receiver is now a separate script that loads with low priority after the page, so the JS needed for

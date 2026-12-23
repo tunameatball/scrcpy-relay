@@ -78,14 +78,30 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
     }
 
     private fun setFps(fps: Int) {
-        if (fps == ctrl.maxFps) return
+        if (!pick(OwnSettings.KEY_FPS, fps, { it.fps }) { it.copy(fps = fps) }) return
         ctrl.maxFps = fps
-        getSharedPreferences("main", MODE_PRIVATE).edit().putInt(KEY_MAX_FPS, fps).apply()
-        overlay.setFpsSelected(fps)
         AppLog.i("Config", "fps_setting_changed to=$fps")
         // 서버 max_fps 는 실행 인자라, 바꾸려면 다시 연결한다. 공유 서버라 다른 시청자에게도 걸린다.
         ctrl.restartForSetting("프레임 수 설정 변경(max_fps=$fps)", getString(R.string.fps_changing), shared = true)
     }
+
+    private fun setRate(kbps: Int) {
+        if (!pick(OwnSettings.KEY_KBPS, kbps, { it.kbps }) { it.copy(kbps = kbps) }) return
+        AppLog.i("Config", "bitrate_setting_changed to=$kbps")
+        ctrl.restartForSetting("비트레이트 설정 변경(kbps=$kbps)", getString(R.string.fps_changing), shared = true)
+    }
+
+    /** 고른 값을 이 기기에 기억한다. 화면에 보이던 값과 같으면(다른 기기를 따르는 중일 수 있다) 다시 붙지 않는다(false). */
+    private fun pick(key: String, v: Int, of: (OwnSettings.Vals) -> Int, set: (OwnSettings.Vals) -> OwnSettings.Vals): Boolean {
+        val p = getSharedPreferences("main", MODE_PRIVATE)
+        val same = of(ctrl.own.shown(OwnSettings.mem(p))) == v
+        p.edit().putInt(key, v).apply()
+        if (!same) ctrl.own = ctrl.own.changed(set)
+        showPicture()
+        return !same
+    }
+
+    private fun showPicture() = overlay.setPicture(ctrl.own, OwnSettings.mem(getSharedPreferences("main", MODE_PRIVATE)))
 
     /** 메뉴 "로그 전송": 표시를 남기고(로그·서버 marks.log) 곧바로 올리기를 한 번 한다. */
     private fun markNow() {
@@ -191,7 +207,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         }
         frame.addView(surfaceView)
 
-        ctrl.maxFps = getSharedPreferences("main", MODE_PRIVATE).getInt(KEY_MAX_FPS, 60).let { if (it == 30) 30 else 60 }
+        ctrl.maxFps = OwnSettings.mem(getSharedPreferences("main", MODE_PRIVATE)).fps
         ctrl.audioOn = getSharedPreferences("main", MODE_PRIVATE).getBoolean(KEY_AUDIO, true)
         ctrl.audioCodec = audioCodecPref(getSharedPreferences("main", MODE_PRIVATE))
         overlay = ViewerOverlay(this, object : ViewerOverlay.Actions {
@@ -203,6 +219,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
             override fun toggleInfo() = this@ViewerActivity.toggleInfo()
             override fun disconnect() = requestDisconnect()
             override fun setFps(fps: Int) = this@ViewerActivity.setFps(fps)
+            override fun setRate(kbps: Int) = this@ViewerActivity.setRate(kbps)
             override fun markNow() = this@ViewerActivity.markNow()
             override fun setAudio(on: Boolean) = this@ViewerActivity.setAudio(on)
             override fun setTransport(choice: String) = this@ViewerActivity.setTransport(choice)
@@ -224,7 +241,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
             fitVideoToKeyboard()
             insets
         }
-        overlay.setFpsSelected(ctrl.maxFps)
+        showPicture()
         overlay.setAudioSelected(ctrl.audioOn)
         setContentView(root)
 
@@ -549,7 +566,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
             fps = ctrl.maxFps, transport = io.github.tunameatball.scrcpyrelay.connect.TransportPref.get(this), audioOn = ctrl.audioOn, codec = ctrl.audioCodec,
             gainPct = io.github.tunameatball.scrcpyrelay.audio.AppGain.current, compose = io.github.tunameatball.scrcpyrelay.input.ComposePref.on(p),
             imeOn = io.github.tunameatball.scrcpyrelay.relay.ImeRemote.lastKnown(), vpnAuto = io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.isOn(this),
-            info = overlay.infoVisible, logUpload = LogSync.isEnabled(this), tripleMenu = TripleMenuPref.on(p))))
+            info = overlay.infoVisible, logUpload = LogSync.isEnabled(this), tripleMenu = TripleMenuPref.on(p), bitrateKbps = OwnSettings.mem(p).kbps)))
     }
 
     // ── SessionController.Host ──
@@ -570,10 +587,10 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
 
     override fun onSharedApplied() {}
 
-    override fun onSharedSettings(maxFps: Int, audioCodec: String) {
-        // 공유 설정은 fps(·크기)뿐이다. 소리 코덱은 이 기기의 고른 값을 그대로 둔다(중계기가 아직 못 주면 raw 로 받을 뿐).
-        getSharedPreferences("main", MODE_PRIVATE).edit().putInt(KEY_MAX_FPS, maxFps).apply()
-        runOnUiThread { overlay.setFpsSelected(maxFps) }
+    override fun onSharedSettings(rememberFps: Int?) {
+        // 소리 코덱은 이 기기의 고른 값을 그대로 둔다(중계기가 아직 못 주면 raw 로 받을 뿐).
+        rememberFps?.let { getSharedPreferences("main", MODE_PRIVATE).edit().putInt(OwnSettings.KEY_FPS, it).apply() }
+        runOnUiThread { showPicture() }
     }
 
     override fun onTransportFallback(label: String) =
@@ -666,7 +683,6 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         const val MARK_REPEAT_MS = 10_000L
         /** 첫 화면 없이 닫힌 보기의 로그 올리기를 이만큼 미룬다: 연결 고리가 Session end·summary 를 마저 쓰게. */
         private const val CONNECT_FAIL_SYNC_DELAY_MS = 2_000L
-        private const val KEY_MAX_FPS = "max_fps"
         /** 키보드 첫 안내를 보였나(한 번만). */
         private const val KEY_KEYBOARD_HINT = "keyboard_hint_shown"
         private const val KEY_KEYBOARD_AUTO_HINT = "keyboard_auto_hint_shown"

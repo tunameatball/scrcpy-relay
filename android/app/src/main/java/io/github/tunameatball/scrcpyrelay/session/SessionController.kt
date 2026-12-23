@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import io.github.tunameatball.scrcpyrelay.OwnSettings
 import io.github.tunameatball.scrcpyrelay.Errors
 import io.github.tunameatball.scrcpyrelay.LatencyOpts
 import io.github.tunameatball.scrcpyrelay.R
@@ -63,8 +64,8 @@ class SessionController(
         fun onFirstFrame()
         /** 다음 전송 길로 내려갔다(토스트). */
         fun onTransportFallback(label: String)
-        /** 중계기가 알려 준 공유 서버 설정(fps·소리 압축)이 이 기기 설정과 다르다: 표시와 저장을 맞춘다. */
-        fun onSharedSettings(maxFps: Int, audioCodec: String)
+        /** 중계기에 붙었다: 지금 걸린 설정([own])을 보인다. [rememberFps] 는 0.2.x 중계기의 fps 가 이 기기 설정과 다를 때만(저장까지 맞춘다). */
+        fun onSharedSettings(rememberFps: Int?)
         /** 공유 설정 적용(HELLO bit3)이 받아들여졌다. */
         fun onSharedApplied()
         /** 짧은 세션이 이어져 다시 연결을 멈춘다: 연결 화면으로 돌아간다. */
@@ -85,8 +86,11 @@ class SessionController(
     /** 렉 구간 진단(src·net·out, 최근 5초). 정보 칩과 로그(logcat 태그 RV.RedroidStats)에 보인다. */
     val frameStats = FrameStats()
 
-    /** 영상 fps 설정(화면이 정하고 저장한다). */
+    /** 영상 fps: 붙기 전에는 이 기기의 설정, 붙으면 떠 있는 서버의 값. */
     @Volatile var maxFps: Int = 60
+    /** 프레임 수·비트레이트의 걸린 값. 새 보기 화면은 비어 있어 이 기기의 기억으로 시작한다. */
+    @Volatile var own = OwnSettings.State()
+    private var stoppedAtMs = 0L
     /** 소리 켜기(화면이 정하고 저장한다). */
     @Volatile var audioOn = true
     /** 이 기기가 받을 소리 압축(raw·flac·opus, 기본 opus). 화면이 정한다. */
@@ -161,6 +165,7 @@ class SessionController(
     /** 화면이 보이기 시작했다(onStart): 고리를 띄운다. */
     fun start() {
         running = true
+        if (stoppedAtMs > 0 && SystemClock.elapsedRealtime() - stoppedAtMs > OwnSettings.AWAY_MS) own = OwnSettings.State()
         controlExec = java.util.concurrent.ThreadPoolExecutor(1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.LinkedBlockingQueue())
         job = scope.launch(CoroutineName("scrcpy-connect")) {
             // 어디서 걸려도 프로세스가 죽지 않게 한 번 더 받는다.
@@ -172,6 +177,7 @@ class SessionController(
     /** 화면을 벗어났다(onStop): 세션을 닫고 고리를 끝낸다. 소켓이 닫히면 중계기가 이 시청자를 뗀다(공유 서버는 중계기가 관리). */
     fun stop(reason: String) {
         running = false
+        stoppedAtMs = SystemClock.elapsedRealtime()
         controlExec?.shutdownNow()
         controlExec = null
         close(reason)
@@ -322,6 +328,10 @@ class SessionController(
             val openT0 = SystemClock.elapsedRealtime()
             val (rHost, rPort) = relayAddr()
             val apply = applyShared
+            val mem = OwnSettings.mem(a.getSharedPreferences("main", android.content.Context.MODE_PRIVATE))
+            val send = own.toSend(mem)
+            maxFps = send.fps
+            AppLog.i("Config", "own_send fps=${send.fps} bitrate_kbps=${send.kbps} mem=${mem.fps}/${mem.kbps} live=${own.live != null} apply=$apply")
             val s = ScrcpySession.open(
                 relayHost = rHost,
                 relayPort = rPort,
@@ -330,6 +340,7 @@ class SessionController(
                 audio = audioOn,
                 want = io.github.tunameatball.scrcpyrelay.relay.RelayProtocol.Shared(maxFps, audioCodec),
                 apply = apply,
+                settings = io.github.tunameatball.scrcpyrelay.relay.RelayProtocol.Settings(bitrateKbps = send.kbps, ownIfAlone = true),
                 log = { msg ->
                     when {
                         msg.startsWith("server: ") -> AppLog.i("Server", "out stream=stdout line=${AppLog.q(msg.removePrefix("server: "))}")
@@ -347,10 +358,14 @@ class SessionController(
             // 공유 서버의 실제 설정(다른 시청자가 먼저 정했을 수 있다)에 표시를 맞춘다. 캡처 멈춤은 중계기가 서버를 다시 띄워 처리한다.
             s.shared?.let { sh ->
                 AppLog.i("Session", "shared fps=${sh.maxFps} audio_codec=${sh.audioCodec} viewers=${s.viewers} applied=$apply")
-                if (sh.maxFps != maxFps) {
-                    maxFps = sh.maxFps
-                    host.onSharedSettings(sh.maxFps, sh.audioCodec)
+                val used = (s.link as? io.github.tunameatball.scrcpyrelay.relay.RelayLink)?.ok?.applied
+                AppLog.i("Session", "own " + (used?.let { "bitrate_kbps=${it.bitrateKbps} cap=${it.capSupported} encoder=${it.encoder.ifEmpty { "default" }} pick=${it.pick ?: "-"}" } ?: "none"))
+                // 붙는 사이에 사용자가 바꿨으면(settingChanged) 곧 다시 붙는다: 그때 실을 값을 이 답으로 덮지 않는다.
+                if (!settingChanged) {
+                    own = OwnSettings.onOk(mem, send, sh.maxFps, used)
+                    host.onSharedSettings(sh.maxFps.takeIf { used == null && it != maxFps })
                 }
+                maxFps = sh.maxFps
                 if (sh.audioCodec != audioCodec) AppLog.i("Session", "audio_codec_fallback want=$audioCodec got=${sh.audioCodec}")
             }
             session = s

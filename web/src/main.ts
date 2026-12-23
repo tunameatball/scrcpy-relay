@@ -2,7 +2,7 @@
 // 프레임마다 도는 코드는 없다. DOM 은 상태가 바뀔 때와 지표(1초 1번)에만 고친다.
 
 import { TouchHold, type TouchEv } from "./input/touchhold";
-import { T, RESYNC, resyncFrame, wHelloFrame, parseWOk, parseEvent, parseImeState, parseImeInfo, errReason, pingFrame, encodeFrame, FrameReader, type ImeInfo, type ImeState, type WOk } from "./proto";
+import { T, RESYNC, SETTINGS, resyncFrame, wHelloFrame, parseWOk, parseEvent, parseImeState, parseImeInfo, errReason, pingFrame, encodeFrame, FrameReader, type ImeInfo, type ImeState, type WOk } from "./proto";
 import { Counts, udpLine } from "./wt/counts";
 import { touchMessage, keyMessage, backMessage, scrollMessage, mapToVideo, ACTION_DOWN, ACTION_UP, ACTION_MOVE, POINTER_MOUSE, BUTTON_PRIMARY } from "./coords";
 import type { FromWorker, ToWorker, WorkerTick, WtStatsSnap } from "./msgs";
@@ -15,6 +15,7 @@ import { Keyboard } from "./input/keyboard";
 import { aboveKeyboard, kbdShape, stripRatio } from "./input/phonekbd";
 import { SHORTCUT_LIST, type Shortcut } from "./input/keys";
 import { decideMode, readModeInput, watchMode, type Mode, type ModePref } from "./ui/mode";
+import { changed, follows, mbps, NONE, onOk, RATES, rateOf, shown, toSend, type Own, type Vals } from "./own";
 import { applyStatic, t, tNodes, TABLES, type Key } from "./i18n";
 
 applyStatic(document); // 첫 그림 전에 정적 글을 채운다(html.i18n-wait 이 그때까지 가린다)
@@ -426,13 +427,15 @@ function connect(): void {
   clearTimeout(helloTimer);
   helloTimer = setTimeout(() => { if (ctrl === s && !sess) { log("Session", "hello_timeout"); lost("net"); } }, HELLO_TIMEOUT_MS);
   s.onopen = () => {
-    const fps = fpsPref();
+    const want = toSend(own, memVals());
+    sentVals = want;
     const audio = audioWant();
     const apply = applyNext;
     applyNext = false;
-    s.send(wHelloFrame({ ver: 1, prefix: prefix(), maxFps: fps, maxSize: 0, audio, apply, want: wtWant() ? "wt" : "ws", maxDatagram: 0, client: clientName(), resync: true }));
+    s.send(wHelloFrame({ ver: 1, prefix: prefix(), maxFps: want.fps, maxSize: 0, audio, apply, want: wtWant() ? "wt" : "ws", maxDatagram: 0, client: clientName(), resync: true,
+      bitrateKbps: want.kbps, codecs: SETTINGS.CODEC_H264, codecPref: SETTINGS.PREF_AUTO, ownIfAlone: true }));
     setStep(2);
-    log("Session", `hello prefix=${prefix().toString(16).padStart(4, "0")} fps=${fps} audio=${audio} apply=${apply} mode=${mode} client="${clientName()}"`);
+    log("Session", `hello prefix=${prefix().toString(16).padStart(4, "0")} fps=${want.fps} audio=${audio} apply=${apply} mode=${mode} client="${clientName()}" bitrate_kbps=${want.kbps} live=${own.live ? 1 : 0}`);
   };
   s.onmessage = (ev) => {
     if (ctrl !== s) return;
@@ -462,7 +465,10 @@ function onCtrl(type: number, p: Uint8Array, w: Worker): void {
       onImeInfo(IME_NONE);
       announceTake();
       inflight = null; // 앞 세션에서 끊기 직전에 보낸 묶음: 중계기가 닫으면서 마저 올린다(답은 못 받는다)
-      log("Session", `ok session=${sess.session.toString(16).padStart(8, "0")} name=${sess.name} fps=${sess.maxFps} max_size=${sess.maxSize} audio=${sess.audio} viewers=${sess.viewers} ms=${Math.round(performance.now() - connectAt)}`);
+      log("Session", `ok session=${sess.session.toString(16).padStart(8, "0")} name=${sess.name} fps=${sess.maxFps} max_size=${sess.maxSize} audio=${sess.audio} viewers=${sess.viewers} ms=${Math.round(performance.now() - connectAt)}` +
+        (sess.bitrateKbps === undefined ? "" : ` bitrate_kbps=${sess.bitrateKbps} cap=${sess.capSupported ? 1 : 0} encoder=${sess.encoder || "default"} pick=${sess.pick ?? "-"}`));
+      own = onOk(memVals(), sentVals, sess);
+      renderOwn();
       sessBegin(sess.session);
       logConfig("connect");
       setStep(3);
@@ -811,7 +817,24 @@ function renderInfo(): void {
 
 // ── 설정 패널: 비모달. PC 는 오른쪽 360(영상이 남은 폭으로 줄어 가리지 않는다), 폰 세로는 아래 시트 ──
 const sheet = $("sheet");
-const fpsPref = (): 30 | 60 => (store.get("fps") === "30" ? 30 : 60);
+// 프레임 수·비트레이트(own.ts): 기억은 store, 지금 걸린 값은 own.live. 사용자가 연 연결은 own 을 비우고 시작한다.
+const memVals = (): Vals => ({ fps: store.get("fps") === "30" ? 30 : 60, kbps: rateOf(store.get("rate")) });
+let own: Own = NONE;
+let sentVals: Vals = memVals();
+function setVal(k: "fps" | "rate", v: string): void {
+  store.set(k, v);
+  log("Config", `${k === "fps" ? "fps" : "bitrate_kbps"}=${v} from=sheet`);
+  own = changed(own, k === "fps" ? { fps: v === "30" ? 30 : 60 } : { kbps: rateOf(v) });
+  reconnectNow(k, true);
+}
+function renderOwn(): void {
+  const v = shown(own, memVals());
+  radio("fps", String(v.fps));
+  for (const el of sheet.querySelectorAll<HTMLInputElement>('input[name="rate"]')) { el.checked = el.value === String(v.kbps); el.disabled = own.rate !== "ok"; }
+  const now = own.nowKbps && (!v.kbps || !RATES.includes(v.kbps)) ? ` ${t("rate.now", mbps(own.nowKbps))}` : "";
+  $("rate-note").textContent = own.rate === "ok" ? t("rate.note") + now : t(own.rate === "old" ? "rate.old" : "rate.ignored");
+  $("own-note").textContent = t(own.rate === "old" ? "own.old" : follows(own, memVals()) ? "own.follow" : "own.note");
+}
 const soundOn = () => store.get("sound") !== "0";
 let applyNext = false; // 다음 HELLO 에 설정 적용(화질을 바꿨다)
 let sheetReturn: HTMLElement | null = null;
@@ -820,7 +843,7 @@ function radio(name: string, value: string): void {
   if (el) el.checked = true;
 }
 function syncSheet(): void {
-  radio("fps", String(fpsPref()));
+  renderOwn();
   radio("codec", store.get("audio") ?? "opus");
   radio("info", infoLevel());
   radio("mode", modePref());
@@ -864,10 +887,18 @@ function closeSheet(): void {
 const toggleSheet = () => (sheet.hidden ? openSheet() : closeSheet());
 $("sheet-close").addEventListener("click", closeSheet);
 sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeSheet(); } });
+// 다른 기기를 따르는 중에 지금 값과 같은 것을 누르면(change 가 없다) 다시 잇지 않고 기억만 한다.
+sheet.addEventListener("click", (e) => {
+  const el = e.target as HTMLInputElement, k = el.name === "fps" ? "fps" : el.name === "rate" ? "kbps" : null;
+  if (!k || !follows(own, memVals()) || String(shown(own, memVals())[k]) !== el.value || String(memVals()[k]) === el.value) return;
+  store.set(el.name, el.value);
+  log("Config", `${el.name}_remember=${el.value} from=sheet`);
+  renderOwn();
+});
 sheet.addEventListener("change", (e) => {
   const t = e.target as HTMLInputElement;
   switch (t.name || t.id) {
-    case "fps": store.set("fps", t.value); log("Config", `fps=${t.value} from=sheet`); reconnectNow("fps", true); break;
+    case "fps": case "rate": setVal(t.name as "fps" | "rate", t.value); break;
     case "codec": store.set("audio", t.value); log("Config", `audio=${t.value} from=sheet`); reconnectNow("codec", false); break;
     case "snd": setSound(t.checked); break;
     case "info": store.set("info", t.value); log("Config", `info=${t.value} from=sheet`); setInfoVisibility(); renderInfo(); break;
@@ -1078,8 +1109,8 @@ function sessEnd(reason: string): void {
 function logConfig(why: string): void {
   const failAt = Number(store.get("wt_fail_at") ?? 0);
   const q = location.search.replace(/^\?/, "").replace(/[^\w=&.-]/g, "").slice(0, 80);
-  log("Config", `why=${why} fps=${fpsPref()} audio=${audioWant()} sound=${soundOn() ? 1 : 0} audio_gain=${volumePct} info=${infoLevel()} mode_pref=${modePref()}` +
-    ` mode=${mode} hq=${hqPref() ? "on" : "off"} ime_compose=${store.get("ime_compose") !== "0" ? 1 : 0} triple_menu=${tripleMenu ? "on" : "off"} wt_fail_age_s=${failAt ? Math.round((Date.now() - failAt) / 1000) : "-"} query="${q}"`);
+  log("Config", `why=${why} fps=${memVals().fps} audio=${audioWant()} sound=${soundOn() ? 1 : 0} audio_gain=${volumePct} info=${infoLevel()} mode_pref=${modePref()}` +
+    ` mode=${mode} hq=${hqPref() ? "on" : "off"} ime_compose=${store.get("ime_compose") !== "0" ? 1 : 0} triple_menu=${tripleMenu ? "on" : "off"} wt_fail_age_s=${failAt ? Math.round((Date.now() - failAt) / 1000) : "-"} bitrate_kbps=${memVals().kbps} query="${q}"`);
 }
 
 // 주 스레드 늦음: 250ms 마다 돌아야 할 것이 얼마나 늦었나
@@ -1676,13 +1707,13 @@ $("connect").addEventListener("click", () => {
   // 사용자 제스처: 폰은 전체 화면, 보는 동안 화면 켜짐 유지
   if (isPhone() && !document.fullscreenElement) enterFullscreen();
   void navigator.wakeLock?.request("screen").then((l) => { wakeLock = l; }, () => {});
-  everViewed = false; lostAt = 0; retryN = 0; reasonNote = "";
+  everViewed = false; lostAt = 0; retryN = 0; reasonNote = ""; own = NONE;
   connect();
 });
 $("err-act").addEventListener("click", () => {
   if ($("err-act").dataset.kind === "browser") { setScreen("start"); return; }
   if (audioWant() !== "off") audioEngine.unlock();
-  everViewed = false; lostAt = 0; retryN = 0; reasonNote = "";
+  everViewed = false; lostAt = 0; retryN = 0; reasonNote = ""; own = NONE;
   connect();
 });
 
@@ -1749,7 +1780,7 @@ function onVisible(): void {
   if (!hiddenClosed) return;
   hiddenClosed = false;
   log("Session", "hidden_resume");
-  userClosed = false; lostAt = 0; retryN = 0; reasonNote = "";
+  userClosed = false; lostAt = 0; retryN = 0; reasonNote = ""; own = NONE;
   connect();
 }
 

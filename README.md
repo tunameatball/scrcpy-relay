@@ -288,11 +288,12 @@ and the `Origin` check only stops browsers, not other clients. It was designed t
   not work well with scrcpy or may ignore the key frame interval. Then set `VIDEO_ENCODER`.
 - One device per relay. H.264 video only. Never run two relays against one device: at startup a relay kills
   leftover shared scrcpy servers on the device, including the other relay's.
-- At most 3 viewers at once. When a viewer changes fps or size, the shared server restarts and every other viewer
-  briefly reconnects.
-- Video settings: fps 30 or 60, size 0 (original), 1280 or 960, and the bit rate set with `VIDEO_BIT_RATE_KBPS`. Redroid's
-  encoder ignores the bit rate. For other encoders the relay assumes they follow it, but this was checked only with a
-  simulated device. No clipboard sync.
+- At most 3 viewers at once. Everyone sees the same video: each device keeps its own settings and uses them when it is
+  alone, but follows the running ones when others are watching. When a viewer changes a video setting, the shared
+  server restarts and every other viewer briefly reconnects.
+- Video settings: fps 30 or 60, size 0 (original), 1280 or 960, and the bit rate (web and app settings; `VIDEO_BIT_RATE_KBPS`
+  is what "Auto" uses). Redroid's encoder ignores the bit rate, so the setting is dimmed there. For other encoders the
+  relay assumes they follow it, but this was checked only with a simulated device. No clipboard sync.
 - The UDP ports must be published with the same host and container numbers (`27200/udp`, `27201/udp`): the relay
   tells the clients its own port numbers.
 - The app takes the relay address as an IPv4 address or a host name (no IPv6 addresses).

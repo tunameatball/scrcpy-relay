@@ -15,7 +15,7 @@ import android.widget.TextView
 
 /**
  * 디버그 전용 화면 시안: `am start -n io.github.tunameatball.scrcpyrelay/.MockActivity --es screen <이름>`.
- * bar | bar_confirm | sheet | keyboard(--es compose 조합 글) | home_normal | home_relay | settings. 배선 없이 보기 상태만 채운다.
+ * bar | bar_confirm | sheet(--es rate ok|follow|ignored|old, --ez port true 면 세로) | keyboard(--es compose 조합 글) | home_normal | home_relay | settings. 배선 없이 보기 상태만 채운다.
  * 보기 화면 시안의 배경은 앱 전용 바깥 폴더의 mock_bg.png(있으면, 저장소에 넣지 않는다).
  */
 class MockActivity : Activity() {
@@ -40,7 +40,8 @@ class MockActivity : Activity() {
     }
 
     private fun viewer(screen: String) {
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val port = intent.getBooleanExtra("port", false)
+        requestedOrientation = if (port) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         java.io.File(getExternalFilesDir(null), "mock_bg.png").takeIf { it.exists() }?.let { f ->
             root.addView(ImageView(this).apply { setImageBitmap(BitmapFactory.decodeFile(f.path)); scaleType = ImageView.ScaleType.FIT_CENTER },
@@ -55,13 +56,22 @@ class MockActivity : Activity() {
         }
         if (screen == "sheet") {
             val sheet = ViewerSettingsSheet(this, grouped = polished, listener = object : ViewerSettingsSheet.Listener {
-                override fun back() {}; override fun setFps(fps: Int) {}; override fun setTransport(choice: String) {}
+                override fun back() {}; override fun setFps(fps: Int) {}; override fun setRate(kbps: Int) {}; override fun setTransport(choice: String) {}
                 override fun setAudio(on: Boolean) {}; override fun setInfoVisible(on: Boolean) {}; override fun sendLog() {}
             })
             val v = sheet.build()
-            val w = minOf(dp(400), (resources.displayMetrics.widthPixels * 0.42f).toInt())
+            val avail = resources.displayMetrics.widthPixels - dp(24)
+            val w = minOf(dp(400), maxOf((avail * 0.42f).toInt(), minOf(dp(320), avail)))
             scrim.addView(v, FrameLayout.LayoutParams(w, MATCH_PARENT, Gravity.END).apply { setMargins(dp(12), dp(12), dp(12), dp(12)) })
-            sheet.show(fps = 60, transport = "udp", audio = true, info = false)
+            val mem = OwnSettings.Vals(60, if (intent.getStringExtra("rate") == "follow") 15000 else 0)
+            fun ok(kbps: Int, cap: Boolean, pick: Int) = io.github.tunameatball.scrcpyrelay.relay.RelayProtocol.Applied(kbps, cap, "", pick = pick)
+            val own = when (intent.getStringExtra("rate")) {
+                "follow" -> OwnSettings.onOk(mem, mem, 30, ok(4000, true, 1))
+                "ignored" -> OwnSettings.onOk(mem, mem, 60, ok(8000, false, 0))
+                "old" -> OwnSettings.onOk(mem, mem, 60, null)
+                else -> OwnSettings.onOk(mem, mem, 60, ok(8000, true, 0))
+            }
+            sheet.show(own, mem, transport = "udp", audio = true, info = false)
         } else if (screen == "keyboard") {
             // 키보드 입력칸: 보낸 글은 버린다(배선 없음). 폰 키보드 위에 칸, 영상은 그 위 남은 자리.
             scrim.setBackgroundColor(0)

@@ -244,10 +244,17 @@
     <string name="sheet_section_view">보기</string>
     <string name="sheet_section_info">정보</string>
     <string name="sheet_fps">프레임 수</string>
-    <string name="sheet_fps_60">60</string>
-    <string name="sheet_fps_30">30</string>
+    <string name="sheet_rate">비트레이트(Mbps)</string>
+    <string name="sheet_rate_auto">자동</string>
+    <string name="sheet_rate_note">높을수록 또렷하지만 데이터를 더 써요. 자동은 중계기에 정해 둔 값이에요.</string>
+    <string name="sheet_rate_now">지금은 %1$s\u00A0Mbps예요.</string>
+    <string name="sheet_rate_ignored">안드로이드 쪽 영상 인코더가 이 설정을 따르지 않아요.</string>
+    <string name="sheet_rate_old">중계기가 0.3.0 이상이어야 바꿀 수 있어요.</string>
+    <string name="sheet_own_note">혼자 볼 때는 이 기기의 설정으로 보여요. 함께 볼 때 바꾸면 다른 화면도 같이 바뀌어요.</string>
+    <string name="sheet_own_follow">지금은 다른 기기가 정한 설정을 따르고 있어요.</string>
+    <string name="sheet_own_old">바꾸면 함께 보는 다른 화면도 같이 바뀌어요.</string>
     <string name="sheet_transport">연결 방식</string>
-    <string name="sheet_reconnect_note">소리 크기 말고는 바꾸면 바로 다시 연결해요. 프레임 수는 함께 보는 다른 화면에도 같이 바뀌어요</string>
+    <string name="sheet_reconnect_note">소리 크기 말고는 바꾸면 바로 다시 연결해요</string>
     <string name="sheet_sound">소리</string>
     <!-- 앱 자체 소리 크기(웹과 같은 이름·눈금) -->
     <string name="sheet_volume">소리 크기</string>

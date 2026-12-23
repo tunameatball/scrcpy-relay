@@ -244,10 +244,17 @@
     <string name="sheet_section_view">View</string>
     <string name="sheet_section_info">Info</string>
     <string name="sheet_fps">Frame rate</string>
-    <string name="sheet_fps_60">60</string>
-    <string name="sheet_fps_30">30</string>
+    <string name="sheet_rate">Bit rate (Mbps)</string>
+    <string name="sheet_rate_auto">Auto</string>
+    <string name="sheet_rate_note">Higher is sharper but uses more data. Auto uses the relay\'s setting.</string>
+    <string name="sheet_rate_now">Now %1$s\u00A0Mbps.</string>
+    <string name="sheet_rate_ignored">The video encoder on the Android device ignores this setting.</string>
+    <string name="sheet_rate_old">Needs relay version 0.3.0 or later.</string>
+    <string name="sheet_own_note">When you watch alone, this device\'s settings are used. If others are watching, a change applies to them too.</string>
+    <string name="sheet_own_follow">These are the settings chosen on another device.</string>
+    <string name="sheet_own_old">A change applies to everyone else watching too.</string>
     <string name="sheet_transport">Transport</string>
-    <string name="sheet_reconnect_note">Changes other than volume reconnect right away. Frame rate also changes for others watching the same screen</string>
+    <string name="sheet_reconnect_note">Changes other than volume reconnect right away</string>
     <string name="sheet_sound">Sound</string>
     <!-- 앱 자체 소리 크기(웹과 같은 이름·눈금) -->
     <string name="sheet_volume">Volume</string>
