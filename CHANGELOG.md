@@ -9,6 +9,10 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ### Added
 
+- **Web, typing on a phone**: when an app inside the device opens a text field, the phone's own on-screen keyboard opens
+  in the browser and text goes into the field, including Hangul while you compose it. The video moves out of the
+  keyboard's way. Browsers that open the keyboard only on a tap (iOS Safari and others) show an "Open keyboard" button.
+  It needs the input method in the device (`android/ime`). "Show text while composing" is now also in the phone settings.
 - **Web, sharper enlarged video (PC layout)**: when the window is larger than the video, the web client scales it with
   WebGL2 and a sharpening pass, so text and edges stay crisp. On by default (Settings → Layout). It stays off when the
   window is not larger than the video, and turns itself off if the computer cannot keep up or has no WebGL2. The script
@@ -16,6 +20,7 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ### Fixed
 
+- **Web, password fields**: the browser log no longer records how many characters were typed into a password field.
 - **Relay, still screen**: a viewer that had to be resynced while the screen was not changing (for example after its
   media path reattached) could stay on the old picture until something moved, because the relay waited for a key frame
   that never came. It now sends the cached GOP at once (PROTOCOL "Resync"). New values in the relay's `resync` log

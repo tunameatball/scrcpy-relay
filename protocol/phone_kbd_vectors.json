@@ -1,0 +1,872 @@
+{
+ "_comment": "폰 화면 키보드(안드로이드 Chrome)의 사건 차례 → 앱 입력칸으로 가는 IME_EDIT 바이트. 숨은 입력칸(보초 ZWSP)에 events 를 차례로 낸다. value 는 그 사건 때 입력칸 값. typing: 앱 입력칸이 열려 있다, compose: 조합 보이기(COMPOSE) 켬, typing_off_at: 이 번호 사건 앞에서 입력칸이 닫힌다(IME_INFO focus=0). expect 는 IME_EDIT payload hex(입력칸 sid=3, COMMIT 은 웹이 늘 sid 0, ime_vectors.json 과 같은 꼴). gboard_en 은 에뮬레이터의 Chrome 113 + Gboard 에서 받아 적은 차례, 나머지는 같은 꼴로 만든 차례. 웹 시험(web/test/phonekbd.test.ts)이 본다.",
+ "cases": [
+  {
+   "name": "gboard_en_hi_ok_del_enter",
+   "typing": true,
+   "compose": true,
+   "events": [
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "compositionstart",
+     "data": "",
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "h",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "h",
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "h",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​h"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​h"
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​h"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "hi",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​h"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "hi",
+     "cancelable": true,
+     "value": "​h"
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "hi",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​hi"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​hi"
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​hi"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "hi ",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​hi"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "hi ",
+     "cancelable": true,
+     "value": "​hi"
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "hi ",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​hi "
+    },
+    {
+     "type": "compositionend",
+     "data": "hi ",
+     "cancelable": true,
+     "value": "​hi "
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "compositionstart",
+     "data": "",
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "o",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "o",
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "o",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​o"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​o"
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​o"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "ok",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​o"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "ok",
+     "cancelable": true,
+     "value": "​o"
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "ok",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​ok"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​ok"
+    },
+    {
+     "type": "compositionend",
+     "data": "ok",
+     "cancelable": true,
+     "value": "​ok"
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "deleteContentBackward",
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "input",
+     "inputType": "deleteContentBackward",
+     "isComposing": false,
+     "cancelable": false,
+     "value": ""
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "keydown",
+     "key": "Enter",
+     "keyCode": 13,
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertLineBreak",
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "keyup",
+     "key": "Enter",
+     "keyCode": 13,
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    }
+   ],
+   "expect": [
+    "02000000030000000168",
+    "0200000003000000026869",
+    "020000000300000003686920",
+    "010000000000000003686920",
+    "0200000003000000016f",
+    "0200000003000000026f6b",
+    "0100000000000000026f6b",
+    "040000000300010000",
+    "0600000003"
+   ]
+  },
+  {
+   "name": "hangul_compose",
+   "typing": true,
+   "compose": true,
+   "events": [
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "compositionstart",
+     "data": "",
+     "cancelable": true
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "ㅎ",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "ㅎ",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "ㅎ",
+     "isComposing": true,
+     "value": "​ㅎ"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​ㅎ"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "하",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​ㅎ"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "하",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "하",
+     "isComposing": true,
+     "value": "​하"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​하"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "한",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​하"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "한",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "한",
+     "isComposing": true,
+     "value": "​한"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​한"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "한ㄱ",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​한"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "한ㄱ",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "한ㄱ",
+     "isComposing": true,
+     "value": "​한ㄱ"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​한ㄱ"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "한그",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​한ㄱ"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "한그",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "한그",
+     "isComposing": true,
+     "value": "​한그"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​한그"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "한글",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​한그"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "한글",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "한글",
+     "isComposing": true,
+     "value": "​한글"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "compositionend",
+     "data": "한글",
+     "cancelable": true,
+     "value": "​한글"
+    }
+   ],
+   "expect": [
+    "020000000300000003e3858e",
+    "020000000300000003ed9598",
+    "020000000300000003ed959c",
+    "020000000300000006ed959ce384b1",
+    "020000000300000006ed959ceab7b8",
+    "020000000300000006ed959ceab880",
+    "010000000000000006ed959ceab880"
+   ]
+  },
+  {
+   "name": "en_word_compose_off",
+   "typing": true,
+   "compose": false,
+   "events": [
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "compositionstart",
+     "data": "",
+     "cancelable": true
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "h",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "h",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "h",
+     "isComposing": true,
+     "value": "​h"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​h"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "he",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​h"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "he",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "he",
+     "isComposing": true,
+     "value": "​he"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​he"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "hel",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​he"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "hel",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "hel",
+     "isComposing": true,
+     "value": "​hel"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​hel"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "hell",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​hel"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "hell",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "hell",
+     "isComposing": true,
+     "value": "​hell"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​hell"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "hello",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​hell"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "hello",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "hello",
+     "isComposing": true,
+     "value": "​hello"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "compositionend",
+     "data": "hello",
+     "cancelable": true,
+     "value": "​hello"
+    }
+   ],
+   "expect": [
+    "01000000000000000568656c6c6f"
+   ]
+  },
+  {
+   "name": "commit_after_field_closed_dropped",
+   "typing": true,
+   "compose": true,
+   "events": [
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": false,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "compositionstart",
+     "data": "",
+     "cancelable": true
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "o",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "o",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "o",
+     "isComposing": true,
+     "value": "​o"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true,
+     "value": "​o"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "insertCompositionText",
+     "data": "ok",
+     "isComposing": true,
+     "cancelable": false,
+     "value": "​o"
+    },
+    {
+     "type": "compositionupdate",
+     "data": "ok",
+     "cancelable": true
+    },
+    {
+     "type": "input",
+     "inputType": "insertCompositionText",
+     "data": "ok",
+     "isComposing": true,
+     "value": "​ok"
+    },
+    {
+     "type": "keyup",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "isComposing": true,
+     "cancelable": true
+    },
+    {
+     "type": "compositionend",
+     "data": "ok",
+     "cancelable": true,
+     "value": "​ok"
+    }
+   ],
+   "typing_off_at": 11,
+   "expect": [
+    "0200000003000000016f",
+    "0200000003000000026f6b"
+   ]
+  },
+  {
+   "name": "delete_prevented_with_and_without_input",
+   "typing": true,
+   "compose": true,
+   "events": [
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "deleteContentBackward",
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "deleteContentBackward",
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "input",
+     "inputType": "deleteContentBackward",
+     "value": ""
+    },
+    {
+     "type": "keydown",
+     "key": "Unidentified",
+     "keyCode": 229,
+     "cancelable": true,
+     "value": "​"
+    },
+    {
+     "type": "beforeinput",
+     "inputType": "deleteContentBackward",
+     "cancelable": true,
+     "value": "​"
+    }
+   ],
+   "expect": [
+    "040000000300010000",
+    "040000000300010000",
+    "040000000300010000"
+   ]
+  }
+ ]
+}

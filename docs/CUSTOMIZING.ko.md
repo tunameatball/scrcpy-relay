@@ -26,7 +26,7 @@
   (`relay/internal/relay/imelink.go`, `ime.go`) 클라이언트의 글을 넘겨 줍니다.
 - **protocol/** 은 통신 형식([`PROTOCOL.md`](../protocol/PROTOCOL.md) 영어, [`PROTOCOL.ko.md`](../protocol/PROTOCOL.ko.md) 한국어)을 적고, Go·
   TypeScript·Kotlin 시험이 모두 읽는 시험 벡터(`constants.json`, `vectors.json`, `web_vectors.json`, `ime_vectors.json`,
-  `touch_hold_vectors.json`, `resync_vectors.json`, `audio_pieces.bin`)를 둡니다. 한쪽이 상수를 바꾸면 다른 쪽 시험이 실패합니다.
+  `touch_hold_vectors.json`, `resync_vectors.json`, `phone_kbd_vectors.json`, `audio_pieces.bin`)를 둡니다. 한쪽이 상수를 바꾸면 다른 쪽 시험이 실패합니다.
 
 ## 이걸 하고 싶다 → 볼 곳
 

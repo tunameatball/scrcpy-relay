@@ -164,6 +164,7 @@ const en = {
   "key.backExtra": "right-click · Esc",
   "key.homeExtra": "middle-click",
 
+  "kbd.open": "Open keyboard",
   "chip.password": "Typing a Redroid password",
   "chip.field": "Typing in a Redroid text field",
   "chip.kbd": "Keyboard goes to Redroid",
@@ -332,6 +333,7 @@ const ko: Record<Key, string> = {
   "key.backExtra": "오른쪽 클릭 · Esc",
   "key.homeExtra": "가운데 클릭",
 
+  "kbd.open": "키보드 열기",
   "chip.password": "Redroid 비밀번호 입력 중",
   "chip.field": "Redroid 입력칸에 입력 중",
   "chip.kbd": "키보드 입력 중",

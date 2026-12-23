@@ -191,8 +191,10 @@ details[open] { flex-basis: 100%; }
 body:not([data-layout="overlay"]) .handle { display: none; }
 
 /* ══ 두 모습 ══ */
-.kbd { position: fixed; left: var(--vx, 0); top: var(--vy, 0); width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; pointer-events: none; }
-body[data-kbd] .screen { box-shadow: 0 0 0 2px var(--accent); }
+/* 완전히 투명하거나 글씨가 작으면 폰 키보드가 글을 넣지 않거나(투명한 칸) iOS 가 화면을 확대할 수 있어(16px 미만) 거의 투명·16px 로 둔다 */
+.kbd { position: fixed; left: var(--vx, 0); top: var(--vy, 0); width: 1px; height: 1px; opacity: .01; font-size: 16px; color: transparent; caret-color: transparent; background: transparent;
+  border: 0; padding: 0; resize: none; pointer-events: none; }
+body[data-mode="pc"][data-kbd] .screen { box-shadow: 0 0 0 2px var(--accent); }
 body[data-mode="phone"] .pc-only, body[data-mode="pc"] .phone-only { display: none !important; }
 body[data-mode="phone"] .pc-icon, body[data-mode="pc"] .phone-icon { display: none; }
 .tool .off, .tool[aria-pressed="false"] .on { display: none; }
@@ -349,3 +351,15 @@ body:has(#stats:not([hidden])) .kbd-chip { top: calc(var(--vy, 8px) + 32px); }
 body[data-mode="pc"][data-kbd][data-kbd-hint] .kbd-chip { background: #2F69D4; color: #fff; }
 .kbd-chip::before { content: "⌨ "; }
 body[data-mode="pc"][data-kbd][data-ime-typing] .kbd-chip { background: var(--accent); color: #fff; }
+
+/* 폰: 앱 입력칸이 열렸는데 화면 키보드를 저절로 열 수 없을 때 누르는 단추 */
+.kbd-open {
+  position: fixed; left: var(--pill-x, 50%); bottom: calc(var(--kbo-bottom, 20px) + var(--sab));
+  transform: translateX(-50%); display: flex; align-items: center; gap: 8px; z-index: 1;
+  min-height: 48px; padding: 0 20px 0 16px; border: 0; border-radius: 999px;
+  background: var(--accent-pressed); color: var(--on-accent); font: 600 15px/1 var(--font); white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0,0,0,.35); touch-action: manipulation;
+}
+.kbd-open[hidden] { display: none; }
+.kbd-open:active { transform: translateX(-50%) scale(.97); }
+.kbd-open svg { width: 22px; height: 22px; }

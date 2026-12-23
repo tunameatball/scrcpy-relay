@@ -12,6 +12,7 @@ import { AUDIO_STATS_FIELDS } from "./audio/fields";
 import type { AudioTick } from "./audio/receiver";
 import type { AudioWant } from "./proto";
 import { Keyboard } from "./input/keyboard";
+import { aboveKeyboard, kbdShape, stripRatio } from "./input/phonekbd";
 import { SHORTCUT_LIST, type Shortcut } from "./input/keys";
 import { decideMode, readModeInput, watchMode, type Mode, type ModePref } from "./ui/mode";
 import { applyStatic, t, tNodes, TABLES, type Key } from "./i18n";
@@ -100,7 +101,7 @@ function applyMode(reason: "start" | "changed" | "setting"): void {
   mode = d.mode; modeWhy = d.why;
   body.dataset.mode = mode;
   log("Ui", `mode=${mode} why=${d.why}${reason === "start" ? "" : `_${reason}`}`);
-  if (mode === "phone") kbd?.blur();
+  phoneKbdMode();
   worker?.postMessage({ t: "hw", hw: decoderPref() } satisfies ToWorker);
   renderModeNote();
   if (!quit.dataset.armed) $("quit-label").textContent = quitLabel();
@@ -143,10 +144,11 @@ let imeTimer = 0;
 let remoteIme = false;
 // 포커스 알림: 앱 입력칸이 키보드를 원하면(focus=1 show=1) typing. 하나라도 0 이 되면 IME_TYPING_CLOSE_MS 뒤에 닫는다(앱과 같음).
 const IME_TYPING_CLOSE_MS = 300;
-const IME_NONE: ImeInfo = { up: false, focus: false, show: false, kind: "none", action: 0, sid: 0, comp: false };
+const IME_NONE: ImeInfo = { up: false, focus: false, show: false, kind: "none", action: 0, sid: 0, comp: false, imeTop: 0, dispH: 0 };
 let imeInfo: ImeInfo = IME_NONE;
 let imeTyping = false;
 let imeTypingTimer = 0;
+let kbH = 0; // 폰 화면 키보드가 가린 높이(CSS px, 아래에서)
 let vw = 0, vh = 0;
 let userClosed = false;
 let connectAt = 0; // [연결] 또는 다시 연결을 시작한 때
@@ -178,6 +180,7 @@ function setScreen(s: Screen): void {
   if (s !== "view" && s !== "reconnect") { ime = null; imePendingSince = 0; }
   renderIme();
   if (s === "view") imeAutoFocus("view");
+  phoneKbdSync(s === "view" ? "view" : "leave"); // 폰 키보드: 영상이 뜨면 열린 입력칸을 따라, 떠나면 거둔다
   $("start").hidden = !(s === "start" || s === "connecting");
   $("error").hidden = s !== "error";
   bar.hidden = !(s === "view" || s === "reconnect");
@@ -833,10 +836,12 @@ function renderModeNote(): void {
 function openSheet(): void {
   if (!sheet.hidden) return;
   syncSheet();
+  if (mode === "phone") kbd?.blur(); // 설정을 쓰는 동안은 화면 키보드를 거둔다(아래에서 외우는 초점에도 남지 않게)
   sheetReturn = document.activeElement as HTMLElement | null;
   sheet.hidden = false;
   bar.querySelector('[data-act="settings"]')!.setAttribute("aria-expanded", "true");
   log("Ui", "sheet open");
+  phoneKbdSync("sheet_open");
   layout();
   sheet.querySelector<HTMLInputElement>("input:checked")?.focus({ preventScroll: true });
 }
@@ -847,6 +852,7 @@ function closeSheet(): void {
   layout();
   // 앱 입력칸이 열려 있으면(typing) 곧바로 숨은 입력칸으로(설정을 닫자마자 칠 수 있게, PC)
   imeAutoFocus("sheet_close");
+  phoneKbdSync("sheet_close");
   if (kbd?.focused) return;
   const back = sheetReturn && document.contains(sheetReturn) && sheetReturn !== document.body ? sheetReturn : bar.querySelector<HTMLElement>('[data-act="settings"]');
   back?.focus({ preventScroll: true });
@@ -1175,10 +1181,10 @@ function layout(): void {
     }
   }
   if (body.dataset.layout !== lay) { body.dataset.layout = lay; if (lay !== "overlay" && lay !== "dock-over") closeBar(); }
-  const h = Math.max(0, Math.min(ah, aw / ar)), w = h * ar;
-  const left = (aw - w) / 2;
-  const y = lay === "portrait" ? top : (ah - h) / 2;
-  rect = { left, top: y, width: w, height: h };
+  const fullH = Math.max(0, Math.min(ah, aw / ar)), portrait = lay === "portrait", strip = stripRatio(imeInfo);
+  rect = { left: (aw - fullH * ar) / 2, top: portrait ? top : (ah - fullH) / 2, width: fullH * ar, height: fullH };
+  if (mode === "phone" && kbH > 0) rect = aboveKeyboard(rect, portrait, H - kbH, strip);
+  const { left, top: y, width: w, height: h } = rect;
   for (const { style: st } of [canvas, hqCanvas]) { st.left = `${left}px`; st.top = `${y}px`; st.width = `${w}px`; st.height = `${h}px`; }
   hqSync();
   const root = document.documentElement.style;
@@ -1189,6 +1195,8 @@ function layout(): void {
   root.setProperty("--aw", `${Math.round(dockW)}px`);
   root.setProperty("--pill-y", lay === "portrait" ? `${Math.round(y + h + 12)}px` : `${Math.round(Math.max(y, sat) + 12)}px`);
   root.setProperty("--pill-x", `${Math.round(left + w / 2)}px`);
+  // "키보드 열기" 단추: 세로는 아래 막대 위, 가로는 앱 입력창(입력기 띠 바로 위)을 가리지 않게 그 위
+  root.setProperty("--kbo-bottom", `${portrait ? (bar.hidden ? 20 : bar.offsetHeight + 16) : Math.max(20, Math.round(H - (y + strip * h) + 64))}px`);
 }
 addEventListener("resize", layout);
 
@@ -1441,15 +1449,18 @@ function toggleFull(): void {
   else enterFullscreen();
 }
 
-// ── 키보드(PC): 영상을 누른 뒤에만. 단축키 Ctrl+Alt(맥 ⌃⌥)+글자 ──
+// ── 키보드: PC 는 영상을 누른 뒤에만, 폰은 앱 입력칸이 열렸을 때만(아래 "폰 화면 키보드"). 단축키 Ctrl+Alt(맥 ⌃⌥)+글자 ──
 const kbd: Keyboard | null = new Keyboard($<HTMLTextAreaElement>("kbd"), {
   send: (m) => { if (screen === "view") sendCtrl(m); },
   sid: () => imeInfo.sid,
   // 조합 보이기(설정, 기본 켬 — 저장값이 "0" 일 때만 끔, 앱도 기본 켬): 앱 입력칸에 쓰는 중이고 입력기가 받으면(comp=1, password 칸은 0)
-  compose: () => imePcTyping() && imeInfo.comp && imeInfo.kind !== "password" && store.get("ime_compose") !== "0",
+  compose: () => imeTypingNow() && imeInfo.comp && imeInfo.kind !== "password" && store.get("ime_compose") !== "0",
+  // 닫힌 직후에 모아 둔 글이 나가는 때까지
+  secret: () => imeInfo.kind === "password" || (typingSecret && (imeTyping || performance.now() - typingOffAt < 1500)),
+  staleCommit: () => mode === "phone" && !imeTypingNow() && performance.now() - typingOffAt < 1500,
   edit: {
     up: () => remoteIme && screen === "view" && ctrl?.readyState === WebSocket.OPEN && !!sess,
-    typing: imePcTyping,
+    typing: imeTypingNow,
     send: (payload) => { if (ctrl?.readyState === WebSocket.OPEN && sess) ctrl.send(encodeFrame(T.IME_EDIT, payload)); },
   },
   back: () => { if (screen === "view") pressBack(); },
@@ -1457,8 +1468,10 @@ const kbd: Keyboard | null = new Keyboard($<HTMLTextAreaElement>("kbd"), {
   log,
   onFocus: (on) => {
     if (on) body.dataset.kbd = "on"; else delete body.dataset.kbd;
+    // 폰: 앱 입력칸이 열려 있는데 초점을 잃으면(막대 단추를 누름 등) 화면 키보드는 떠 있어도 글이 어디로도 가지 않는다. 곧바로 되찾는다.
+    if (!on && phoneOn() && imeTypingNow()) setTimeout(phoneKbdRefocus, 0);
     // 처음 한 번은 Esc 가 뒤로라는 것과 빠져나오는 법을 알린다(Esc 로 빠져나오려다 앱에서 뒤로가 눌리지 않게)
-    if (on && store.get("esc_hint") !== "1") {
+    if (on && mode === "pc" && store.get("esc_hint") !== "1") {
       store.set("esc_hint", "1");
       body.dataset.kbdHint = "1";
       setTimeout(() => { delete body.dataset.kbdHint; renderKbdChip(); }, 6000);
@@ -1474,12 +1487,18 @@ function renderKbdChip(): void {
   if (typing) body.dataset.imeTyping = "1"; else delete body.dataset.imeTyping;
 }
 
-/** PC 에서 앱 입력칸에 쓰는 중(typing): 키를 모두 입력기 길로 보내고, 숨은 입력칸에 초점을 줄 때. */
-function imePcTyping(): boolean { return imeTyping && remoteIme && mode === "pc"; }
+/** 앱 입력칸에 쓰는 중(PC·폰): 글·편집 키를 모두 입력기 길로 보낸다. */
+function imeTypingNow(): boolean { return imeTyping && remoteIme; }
 
 /** IME_INFO 를 받았다: 1·1 이면 곧바로 typing, 아니면 300ms 뒤에(그 사이 다시 1·1 이면 그대로). */
 function onImeInfo(info: ImeInfo): void {
+  const moved = info.imeTop !== imeInfo.imeTop || info.dispH !== imeInfo.dispH;
   imeInfo = info;
+  if (mode === "phone") {
+    if (moved) layout(); // 입력기 띠 자리가 늦게 와도 밀어 올리기를 다시 맞춘다
+    if (imeTyping) phoneKbdShape(); // 쓰는 중에 다른 칸으로 옮겼다(아이디 → 비밀번호)
+  }
+  if (imeTyping && info.kind === "password") typingSecret = true;
   const want = info.up && info.focus && info.show;
   if (want) {
     clearTimeout(imeTypingTimer); imeTypingTimer = 0;
@@ -1494,18 +1513,126 @@ function onImeInfo(info: ImeInfo): void {
 
 function setImeTyping(on: boolean): void {
   imeTyping = on;
+  if (kbd) {
+    // 입력칸 하나를 쓰는 동안의 입력 사건 수. 글은 없고, 비밀번호 칸을 거쳤으면 수도 남기지 않는다.
+    const s = kbd.takeStats(), now = performance.now();
+    if (on) { typingOnAt = now; typingSid = imeInfo.sid; typingSecret = imeInfo.kind === "password"; }
+    else {
+      typingOffAt = now;
+      if (!typingSecret) log("Ime", `${mode}_input sid=${typingSid} ms=${Math.round(now - typingOnAt)} keydown_n=${s.keydown} key229_n=${s.key229} comp_n=${s.compUpdate} compend_n=${s.compEnd}` +
+        ` beforeinput_n=${s.beforeinput} input_n=${s.input} sent_n=${s.sent} stale_drop_n=${s.staleDrop} dup_delete_n=${s.dupDelete}` +
+        ` active=${activeName()}` + (mode === "phone" ? ` refocus_n=${kbRefocusN} kb_open=${kbOpened ? 1 : 0} kb_h=${kbH}` : ""));
+    }
+    kbRefocusN = 0;
+  }
   // 글은 남기지 않는다: 종류·동작·sid 만(password 도 같음)
   log("Ime", `typing ${on ? "on" : "off"} kind=${imeInfo.kind} action=${imeInfo.action} sid=${imeInfo.sid}`);
   if (on) imeAutoFocus("typing");
   renderKbdChip();
+  phoneKbdSync("typing");
 }
 
 /** PC: 앱 입력칸이 열려 있으면 숨은 입력칸에 초점(설정 시트를 쓰는 중이거나 창이 뒤에 있으면 빼앗지 않는다). 연결 중에 열렸으면 영상이 뜰 때 한다. */
 function imeAutoFocus(why: string): void {
-  if (!(imePcTyping() && screen === "view" && kbd && !kbd.focused && sheet.hidden && document.hasFocus())) return;
+  if (!(imeTypingNow() && mode === "pc" && screen === "view" && kbd && !kbd.focused && sheet.hidden && document.hasFocus())) return;
   kbd.focus();
   log("Ime", `auto_focus why=${why}`);
 }
+
+// ── 폰 화면 키보드: 앱 입력칸이 열리면 폰의 키보드를 열고, 닫히면 거둔다 ──
+// 숨은 textarea 에 초점을 주면 키보드가 뜨고, 놓으면 내려간다. 안드로이드의 Chromium 은 스스로 초점을 줘도 키보드가 뜬다.
+// virtualkeyboardpolicy="manual" + VirtualKeyboard.show() 는 쓰지 않는다: 키보드가 입력 연결 없이 떠서 한글 조합이 되지 않는다.
+// VirtualKeyboard API 는 키보드 높이를 받는 데만 쓴다. 그 API 가 없는 브라우저(iOS Safari 등)는 사용자가 누른 때만 키보드를 띄울 수 있어 "키보드 열기" 단추를 보인다.
+type VirtualKeyboardApi = EventTarget & { overlaysContent: boolean; boundingRect: DOMRect };
+const vk = (navigator as Navigator & { virtualKeyboard?: VirtualKeyboardApi }).virtualKeyboard ?? null;
+const KB_WAIT_MS = 700; // 초점을 준 뒤 이만큼 지나도 키보드 높이가 오지 않으면 안 뜬 것으로 본다(여는 움직임이 보통 0.3초 안팎)
+const kbdOpen = $<HTMLButtonElement>("kbd-open");
+let kbWaitTimer = 0;
+let kbOpened = false; // 이 입력칸에서 키보드가 한 번이라도 열렸다
+let kbRefocusN = 0;
+let typingOnAt = 0, typingOffAt = -1e9, typingSid = 0, typingSecret = false;
+const activeName = (): string => { const a = document.activeElement; return a ? a.id || a.tagName.toLowerCase() : "-"; };
+const phoneOn = (): boolean => mode === "phone" && screen === "view" && !!sheet.hidden;
+
+/** 모습이 바뀔 때: 폰이면 보초 글자·키보드 겹치기를 켜고, PC 면 되돌린다. */
+function phoneKbdMode(): void {
+  const phone = mode === "phone";
+  kbd?.setPhone(phone);
+  // 폰은 영상을 눌러도 초점이 숨은 입력칸에 남게 한다. PC 는 Tab 으로 영상에 올 수 있게 둔다.
+  if (phone) canvas.removeAttribute("tabindex"); else canvas.setAttribute("tabindex", "0");
+  if (vk) vk.overlaysContent = phone;
+  phoneKbdShape();
+  if (!phone) setKbH(0, "mode");
+  phoneKbdSync("mode");
+}
+
+/** 앱 입력칸의 종류·동작에 맞는 키보드 모양. */
+function phoneKbdShape(): void {
+  const s = mode === "phone" ? kbdShape(imeInfo) : { inputmode: null, enterkeyhint: null, autocomplete: "off" };
+  for (const [k, v] of Object.entries(s)) if (v === null) $("kbd").removeAttribute(k); else if ($("kbd").getAttribute(k) !== v) $("kbd").setAttribute(k, v);
+}
+
+/** 앱 입력칸·화면·모습·설정 창이 바뀌었다: 폰이면 키보드를 열거나 닫는다. */
+function phoneKbdSync(why: string): void {
+  clearTimeout(kbWaitTimer);
+  if (phoneOn() && imeTypingNow()) {
+    phoneKbdShape();
+    if (kbH > 0 && kbd?.focused) return; // 이미 열려 있다
+    if (!vk) { showKbdButton("no_vk"); return; }
+    kbd?.reconnect();
+    log("Ime", `phone_kbd show via=focus why=${why} active=${activeName()}`);
+    kbWait("no_show");
+    return;
+  }
+  kbdOpen.hidden = true;
+  if (!imeTypingNow()) kbOpened = false;
+  if (mode === "phone" && kbd?.focused) { kbd.blur(); log("Ime", `phone_kbd hide why=${why}`); }
+}
+
+/** 키보드가 정말 떴는지 잠깐 뒤에 본다. 아니면(또는 브라우저가 높이를 알려 주지 않으면) 다시 열 수 있게 단추를 보인다. */
+function kbWait(why: string): void {
+  clearTimeout(kbWaitTimer);
+  kbWaitTimer = window.setTimeout(() => { if (kbH === 0 && phoneOn() && imeTypingNow()) showKbdButton(why); }, KB_WAIT_MS);
+}
+
+function phoneKbdRefocus(): void {
+  // 단추로 여는 브라우저는 스스로 초점을 줘도 키보드가 뜨지 않는다: 키보드가 내려가면 단추가 다시 나온다
+  if (!vk || !phoneOn() || !imeTypingNow() || !kbd || kbd.focused) return;
+  kbRefocusN++;
+  log("Ime", `phone_kbd refocus from=${activeName()} n=${kbRefocusN}`);
+  kbd.focus();
+}
+
+function showKbdButton(why: string): void {
+  if (!kbdOpen.hidden) return;
+  kbdOpen.hidden = false;
+  log("Ime", `phone_kbd button why=${why} win_h=${innerHeight} vv_h=${Math.round(visualViewport?.height ?? -1)} active=${activeName()}`);
+}
+
+// 누르는 그 처리 안에서 초점을 준다: iOS 는 이때만 키보드를 띄운다
+kbdOpen.addEventListener("click", () => {
+  kbdOpen.hidden = true;
+  kbd?.reconnect();
+  log("Ime", `phone_kbd show via=button active=${activeName()}`);
+  kbWait("no_show");
+});
+
+function setKbH(h: number, via: string): void {
+  h = Math.max(0, Math.round(h));
+  if (Math.abs(h - kbH) < 2) return;
+  const was = kbH;
+  kbH = h;
+  if (h > 0) { kbdOpen.hidden = true; kbOpened = true; }
+  if ((was === 0) !== (h === 0)) log("Ime", `phone_kbd ${h > 0 ? "open" : "closed"} h=${h} via=${via}`);
+  layout();
+  // 사용자가 키보드를 내렸는데 앱 입력칸은 아직 열려 있다: 다시 열 수 있게 단추
+  if (h === 0 && kbOpened && phoneOn() && imeTypingNow()) showKbdButton("closed_by_user");
+}
+// 키보드 높이: Chromium 은 geometrychange(overlaysContent), 그 밖은 visualViewport 가 줄어든 만큼
+vk?.addEventListener("geometrychange", () => { if (mode === "phone") setKbH(vk.boundingRect.height, "vk"); });
+visualViewport?.addEventListener("resize", () => { if (mode === "phone" && !vk) setKbH(innerHeight - visualViewport!.height - visualViewport!.offsetTop, "vv"); });
+// iOS 는 키보드가 열리면 페이지를 밀어 올려 고정된 화면이 어긋난다: 늘 맨 위로
+visualViewport?.addEventListener("scroll", () => { if (mode === "phone" && kbH > 0 && (scrollX || scrollY)) scrollTo(0, 0); });
 
 function runShortcut(act: Shortcut): void {
   log("Ui", `shortcut ${act}`);

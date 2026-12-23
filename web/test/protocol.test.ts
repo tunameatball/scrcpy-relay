@@ -100,10 +100,10 @@ test("원격 입력기: SELECT_ALL·IME_INFO 읽기", async () => {
 test("원격 입력기 포커스 알림: IME_INFO 포커스 칸", async () => {
   const { parseImeInfo } = await import("../src/proto");
   const e = (s: string) => new TextEncoder().encode(s);
-  assert.deepEqual(parseImeInfo(e("ime=up focus=1 show=1 kind=text action=6 sid=3")), { up: true, focus: true, show: true, kind: "text", action: 6, sid: 3, comp: false });
-  assert.deepEqual(parseImeInfo(e("ime=up focus=1 show=0 kind=password action=6 sid=4 extra=x")), { up: true, focus: true, show: false, kind: "password", action: 6, sid: 4, comp: false });
-  assert.deepEqual(parseImeInfo(e("ime=up")), { up: true, focus: false, show: false, kind: "none", action: 0, sid: 0, comp: false });
-  assert.deepEqual(parseImeInfo(e("ime=down focus=1 show=1")), { up: false, focus: false, show: false, kind: "none", action: 0, sid: 0, comp: false });
+  assert.deepEqual(parseImeInfo(e("ime=up focus=1 show=1 kind=text action=6 sid=3")), { up: true, focus: true, show: true, kind: "text", action: 6, sid: 3, comp: false, imeTop: 0, dispH: 0 });
+  assert.deepEqual(parseImeInfo(e("ime=up focus=1 show=0 kind=password action=6 sid=4 extra=x")), { up: true, focus: true, show: false, kind: "password", action: 6, sid: 4, comp: false, imeTop: 0, dispH: 0 });
+  assert.deepEqual(parseImeInfo(e("ime=up")), { up: true, focus: false, show: false, kind: "none", action: 0, sid: 0, comp: false, imeTop: 0, dispH: 0 });
+  assert.deepEqual(parseImeInfo(e("ime=down focus=1 show=1")), { up: false, focus: false, show: false, kind: "none", action: 0, sid: 0, comp: false, imeTop: 0, dispH: 0 });
 });
 
 test("원격 입력기 조합 보이기: COMPOSE·FINISH 바이트는 ime_vectors.json compose 목록과 같다, IME_INFO comp", async (t) => {

@@ -336,6 +336,11 @@ AOSP 키보드가 앱 입력칸에서 함께 떠 화면을 가리기 때문이�
 - **웹(PC)**: IME_INFO up 이면 클립보드로 가던 글(ASCII 아닌 글·OS IME 확정 글)은 COMMIT(30ms 모음, 4000 코드 포인트씩), 붙여넣기는 PASTE.
   글자 키·숫자·문장부호·Enter·지우기·방향키는 ① 에서는 그대로 키코드·INJECT_TEXT(포커스를 몰라 앱 단축키를 지킨다, ② 에서 focus=1 일 때만 입력기로).
   COMMIT·PASTE 바로 뒤 키코드는 60ms 뒤(길이 달라 앞지르지 않게, ① 동안의 임시책). 웹 로그 `Ime remote up|down`, `Input text via=commit|paste chars= edits=`.
+- **웹(폰)**: focus=1 show=1 이면 숨은 입력칸에 초점을 주어 폰의 키보드를 열고, 쓰기가 끝나면(어느 하나가 0 이 되고 300ms 뒤) 초점을 놓는다. 키보드 종류와 엔터 모양은 `kind`·`action` 을 따르고, 비밀번호 칸이면 추천을 끈다.
+  폰 키보드는 키 코드를 거의 주지 않으므로 글은 조합·`input` 사건에서(COMPOSE·COMMIT), 지우기·엔터는 `inputType` 에서(DELETE·ACTION) 읽는다. 지울 것이 늘 있게 숨은 칸에 폭 없는 빈칸 하나를 둔다.
+  입력칸이 닫히고 1.5초 안에 키보드가 털어내는 조합은 버린다. 사건 차례와 기대 바이트는 [phone_kbd_vectors.json](phone_kbd_vectors.json).
+  키보드가 떠 있는 동안 세로에서는 영상을 그 위로 줄이고, 가로에서는 크기를 두고 `ime_top/disp_h`(앱 입력창이 바로 위에 붙는 선)가 키보드 위에 오게 민다.
+  VirtualKeyboard API 가 없거나(iOS Safari 등) 700ms 안에 키보드 높이가 오지 않으면 "키보드 열기" 단추를 보인다. 웹은 HIDE 를 보내지 않는다.
 - **중계기 ↔ 입력기**(내부): 틀 `type u8 · len u32 · payload`. 입력기→ HELLO(0x01 `v=2 app=… vc=<versionCode>`, 0.2.0 까지는 `v=1 app=…`)·STATE(0x02 한 줄 `why= sid= focus= show= kind= action= input_type=`,
   글·힌트 없음, 끝에 누계 `edits_n= drop_no_ic_n= commit_fail_n= stale_n= bad_n= ver=<versionCode>`, why=connect 면 `create_at=<ms>`,
   버림·실패 때 5초에 한 번 `why=edit_drop`)·PONG(0x12), 중계기→ EDIT(0x10, IME_EDIT payload 그대로)·PING(0x11, 5초, 15초 답 없으면 끊음). 중계기는 시청자가 없어도 붙어 있고, 끊기면
@@ -570,6 +575,9 @@ wt 면 브라우저 getStats 칸 `wt_rtt_ms= wt_rtt_var_ms= wt_min_rtt_ms= wt_pk
 선명하게 키우기(PC 모습만): 상태가 바뀔 때 `Video hq on scale= box=<영상 칸의 창 픽셀> video=<프레임 크기>` 또는 `Video hq idle why=setting|phone|scale|loading|auto_off scale= box= video=`
 (`scale` = 칸이 프레임보다 크지 않다), 이 페이지에서 저절로 끌 때 `Video hq auto_off why=gpu_slow|cpu_slow|load|init|error|context_lost err=`. Stats 영상 줄에 `hq=on|off|-`(폰 모습은 `-`)와,
 켠 동안 `hq_n= hq_ms_avg= hq_ms_max= hq_behind_n=`(그린 수, 그리기 호출 시간, 다음 프레임까지 GPU 일이 안 끝난 수).
+앱 입력칸: 한 번 쓴 뒤 글 없는 사건 수 한 줄 `Ime phone_input|pc_input sid= ms= keydown_n= key229_n= comp_n= compend_n= beforeinput_n= input_n= sent_n= stale_drop_n= dup_delete_n= active=`, 폰이면
+`refocus_n= kb_open= kb_h=` 도(비밀번호 칸을 거쳤으면 남기지 않는다. `Input text` 줄도 비밀번호 칸에서는 남기지 않는다). 폰 키보드: `Ime phone_kbd show via=focus|button why= active=`, `phone_kbd open|closed h= via=vk|vv|mode`,
+`phone_kbd hide why=`, `phone_kbd button why=no_vk|no_show|closed_by_user win_h= vv_h= active=`, `phone_kbd refocus from= n=`.
 1분마다 `Perf js_heap_mb= js_heap_limit_mb= log_queue_n= log_drop_n=`, 5분마다 `Perf ua_mem_mb= took_ms=`(격리된 페이지의 measureUserAgentSpecificMemory).
 `aud_gain` = 소리 크기의 곱하는 값(소수 셋째 자리, 100%→1.000, 70%→0.251, 0%→0.000, 소리 끄기와는 따로, 앱과 같은 눈금). 설정은 0~100%(5 단위), 곱하는 값은 0% 무음, 그 밖 10^(40×(p/100−1)/20). 바뀔 때 로그 `Audio gain pct=<p> db=<dB|mute> from=sheet`.
 소리 칸은 앱 `AudioPlayer.STATS_FIELDS` 와 같은 이름·차례다(`aud_trk_q_ms` = 워클릿 출력 고리, `aud_play_lat_ms` = 출력 고리 + outputLatency, `aud_play_lat_max_ms` 는 `-`).

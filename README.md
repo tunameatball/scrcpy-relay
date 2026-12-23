@@ -110,6 +110,8 @@ decided only by `ALLOW_CIDR`. After changing `.env`, run `docker compose up -d` 
   own key (see "Signing"). The relay enables and selects it (and turns off AOSP LatinIME) whenever the shared scrcpy
   server starts, as long as the "On-screen keyboard" setting is off (the default). If you install it while a viewer
   is connected, it is picked up at the next server start or when you toggle that setting.
+  In a phone browser this input method is what makes typing possible at all: the phone keyboard opens when it reports an
+  open text field. Browsers that allow this only on a tap (iOS Safari and others) show an "Open keyboard" button instead.
   **When updating to 0.2.1 or later, install the new input method first, then update the relay:** the relay now checks
   that it is talking to the real input method and rejects one from 0.2.0 or earlier (relay log
   `ime_link reject why=no_mac`). Until it is updated, text falls back to key injection and the clipboard.
@@ -260,7 +262,8 @@ and the `Origin` check only stops browsers, not other clients. It was designed t
 - The app takes the relay address as an IPv4 address or a host name (no IPv6 addresses).
 - Browser: needs WebCodecs (`VideoDecoder`) and `OffscreenCanvas`; audio needs `AudioWorklet` and cross-origin
   isolation (`crossOriginIsolated`), so a reverse proxy must keep the relay's COOP/COEP headers. Developed with
-  Chromium-based browsers; Safari falls back to WebSocket; Firefox is untested.
+  Chromium-based browsers; Safari falls back to WebSocket; Safari on iOS and Firefox are untested.
+- Typing with a phone's keyboard in the browser: "delete word" deletes only one character.
 - The app and web UI are in English and Korean (English by default, Korean when the device or browser language
   is Korean). Code comments and log messages are mostly Korean (identifiers and log keys are English).
 - The Android app is built for arm64 only and requires Android 11 (API 30) or newer.

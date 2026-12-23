@@ -27,6 +27,7 @@
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.2"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M5 7h9M18 7h1M5 17h1M10 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 </svg>
 
@@ -39,6 +40,7 @@
   <textarea id="kbd" class="kbd" data-i18n-aria="a.kbd" autocomplete="off" autocapitalize="off" spellcheck="false" tabindex="-1"></textarea>
   <div id="pill" class="pill" role="status" aria-live="polite" hidden><span class="ring" aria-hidden="true"></span><span class="pill-text"><span id="pill-1"></span><span id="pill-2" class="pill-sub"></span></span></div>
   <button id="handle" class="handle" type="button" data-i18n-aria="a.handle" hidden></button>
+  <button id="kbd-open" class="kbd-open" type="button" hidden><svg aria-hidden="true"><use href="#i-keyboard"/></svg><span data-i18n="kbd.open"></span></button>
   <div id="kbd-chip" class="kbd-chip" aria-hidden="true"><span id="kbd-chip-text"></span></div>
 </main>
 
@@ -102,8 +104,8 @@
     <h3 id="g-ime">Redroid</h3>
     <label class="row"><span data-i18n="sheet.ime"></span><input id="ime" type="checkbox" class="switch" role="switch" aria-describedby="ime-note"></label>
     <p id="ime-note" class="note" aria-live="polite"></p>
-    <label class="row pc-only"><span data-i18n="sheet.compose"></span><input id="ime-compose" type="checkbox" class="switch" role="switch" aria-describedby="ime-compose-note"></label>
-    <p id="ime-compose-note" class="note pc-only" data-i18n="sheet.composeNote"></p>
+    <label class="row"><span data-i18n="sheet.compose"></span><input id="ime-compose" type="checkbox" class="switch" role="switch" aria-describedby="ime-compose-note"></label>
+    <p id="ime-compose-note" class="note" data-i18n="sheet.composeNote"></p>
   </section>
   <section class="group phone-only">
     <h3 id="g-touch" data-i18n="sheet.controls"></h3>

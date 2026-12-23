@@ -51,14 +51,15 @@ export function parseImeState(p: Uint8Array): ImeState {
 }
 
 /** 원격 입력기 IME_INFO 한 줄 `ime=up focus=0|1 show=0|1 kind= action= sid= … comp=0|1`(focus·show 는 포커스 알림, down 이면 `ime=down` 만). 모르는 칸은 버린다. */
-export interface ImeInfo { up: boolean; focus: boolean; show: boolean; kind: string; action: number; sid: number; comp: boolean }
+export interface ImeInfo { up: boolean; focus: boolean; show: boolean; kind: string; action: number; sid: number; comp: boolean;
+  /** 입력기 띠 윗변과 화면 높이(기기 px, 모르면 0). */ imeTop: number; dispH: number }
 export function parseImeInfo(p: Uint8Array): ImeInfo {
   const kv: Record<string, string> = {};
   for (const m of new TextDecoder().decode(p).matchAll(/(\w+)=(\S*)/g)) kv[m[1]!] = m[2]!;
   const up = kv.ime === "up";
   const num = (v: string | undefined) => { const n = Number(v); return Number.isInteger(n) && n >= 0 ? n : 0; };
   return { up, focus: up && kv.focus === "1", show: up && kv.show === "1", kind: up ? kv.kind ?? "none" : "none", action: num(kv.action), sid: num(kv.sid),
-    comp: up && kv.comp === "1" };
+    comp: up && kv.comp === "1", imeTop: up ? num(kv.ime_top) : 0, dispH: up ? num(kv.disp_h) : 0 };
 }
 
 /** IME_EDIT payload(`op u8 · sid u32 · …`, protocol/ime_vectors.json). 포커스 알림 없이는 sid 0(지금 칸). */
