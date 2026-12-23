@@ -128,15 +128,15 @@ const (
 	jarHashCommand = "sha256sum " + scrcpyJarPath + " 2>/dev/null"
 )
 
-// startTemplate 은 공유 서버 명령(소리 raw·audio_source=output, 영상 8Mbps, video_codec_options 없음).
+// startTemplate 은 공유 서버 명령(소리 raw·audio_source=output, 영상 8Mbps). 인코더 이름과 video_codec_options 는 고른 인코더에 따라 넣는다(encoder.go).
 // 소리는 늘 raw 로 켜서 audio_bit_rate 는 넣지 않는다. max_size 는 0 이면 넣지 않는다.
 const startTemplate = "CLASSPATH=" + scrcpyJarPath + " app_process / com.genymobile.scrcpy.Server " + scrcpyVersion + " " +
 	"scid=%s log_level=verbose tunnel_forward=true audio=true audio_codec=raw audio_source=output control=true " +
-	"video_encoder=" + redroidEncoder + " video_codec=h264 max_fps=%d video_bit_rate=8000000 %s" +
+	"%svideo_codec=h264 max_fps=%d video_bit_rate=8000000 %s%s" +
 	"clipboard_autosync=false power_off_on_close=false cleanup=false"
 
 // startCommandHex 는 검사한 scid·설정으로만 명령을 만든다.
-func startCommandHex(scid string, p proto.ServerParams) (string, error) {
+func startCommandHex(scid string, p proto.ServerParams, enc Encoder) (string, error) {
 	if !scidHexRe.MatchString(scid) {
 		return "", fmt.Errorf("bad scid %q", scid)
 	}
@@ -147,44 +147,7 @@ func startCommandHex(scid string, p proto.ServerParams) (string, error) {
 	if p.MaxSize != 0 {
 		maxSize = fmt.Sprintf("max_size=%d ", p.MaxSize)
 	}
-	cmd := fmt.Sprintf(startTemplate, scid, p.MaxFps, maxSize)
-	if devVideoEncoder != "" {
-		cmd = strings.Replace(cmd, "video_encoder="+redroidEncoder+" ", "video_encoder="+devVideoEncoder+" ", 1)
-	}
-	if devVideoCodecOptions != "" {
-		cmd = strings.Replace(cmd, "video_bit_rate=8000000 ", "video_bit_rate=8000000 video_codec_options="+devVideoCodecOptions+" ", 1)
-	}
-	return cmd, nil
-}
-
-const redroidEncoder = "OMX.redroid.h264.encoder"
-
-var (
-	devVideoEncoder string
-	encoderNameRe   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
-	// devVideoCodecOptions: 개발용(DEV_VIDEO_CODEC_OPTIONS). 에뮬레이터 인코더는 키 간격이 수십 초라 Redroid(150 프레임 ≈ 2.5초)를
-	// 흉내 내려고 `i-frame-interval:float=2.5` 같은 scrcpy video_codec_options 를 넣는다. 빈 글이면 기본 명령 그대로.
-	devVideoCodecOptions string
-	codecOptionsRe       = regexp.MustCompile(`^[A-Za-z0-9._:=,-]{1,128}$`)
-)
-
-// SetDevVideoCodecOptions 는 개발용 video_codec_options. 글자·숫자·. _ : = , - 만.
-func SetDevVideoCodecOptions(opts string) error {
-	if opts != "" && !codecOptionsRe.MatchString(opts) {
-		return fmt.Errorf("bad codec options %q", opts)
-	}
-	devVideoCodecOptions = opts
-	return nil
-}
-
-// SetDevVideoEncoder 는 개발용(DEV_VIDEO_ENCODER): 개발 중계기를 에뮬레이터에 붙일 때 Redroid 인코더 대신 쓸 이름
-// (예: c2.android.avc.encoder). 빈 글이면 운영 명령 그대로. 이름은 글자·숫자·점·밑줄·빼기만.
-func SetDevVideoEncoder(name string) error {
-	if name != "" && !encoderNameRe.MatchString(name) {
-		return fmt.Errorf("bad encoder name %q", name)
-	}
-	devVideoEncoder = name
-	return nil
+	return fmt.Sprintf(startTemplate, scid, enc.nameArg(), p.MaxFps, enc.optionsArg(), maxSize), nil
 }
 
 // EnsureJar 는 Redroid 의 jar 가 이 중계기에 든 것과 같은지(sha256sum) 보고, 다르거나 없으면 sync 로 올린다. 올렸으면 true.
@@ -205,27 +168,31 @@ func EnsureJar(a *adb.Conn, timeout time.Duration) (bool, error) {
 	return true, nil
 }
 
-// StartResult: Shell 은 서버 프로세스의 shell v2 스트림(출력·종료 코드). Pushed 는 jar 를 올렸는지.
+// StartResult: Shell 은 서버 프로세스의 shell v2 스트림(출력·종료 코드). Pushed 는 jar 를 올렸는지. Encoder 는 명령에 넣은 인코더.
 type StartResult struct {
-	Shell  *adb.ShellV2
-	Pushed bool
+	Shell   *adb.ShellV2
+	Pushed  bool
+	Encoder Encoder
 }
 
-// StartServer 는 jar 를 맞춘 뒤 [scid]·[p] 로 서버를 띄운다. 서버는 shell 스트림이 살아 있는 동안 돈다(끝내기는 KillServer).
-func StartServer(a *adb.Conn, scid uint32, p proto.ServerParams, timeout time.Duration) (StartResult, error) {
-	cmd, err := startCommandHex(scidHex(scid), p)
-	if err != nil {
+// StartServer 는 jar 를 맞추고 인코더를 고른([encs]) 뒤 [scid]·[p] 로 서버를 띄운다. 서버는 shell 스트림이 살아 있는 동안 돈다(끝내기는 KillServer).
+func StartServer(a *adb.Conn, scid uint32, p proto.ServerParams, encs *Encoders, timeout time.Duration) (StartResult, error) {
+	if err := p.Validate(); err != nil {
 		return StartResult{}, err
 	}
 	pushed, err := EnsureJar(a, timeout)
 	if err != nil {
 		return StartResult{}, err
 	}
-	sh, err := a.OpenShellV2(cmd, timeout)
+	res := StartResult{Pushed: pushed, Encoder: encs.pick(a)}
+	cmd, err := startCommandHex(scidHex(scid), p, res.Encoder)
 	if err != nil {
-		return StartResult{Pushed: pushed}, fmt.Errorf("server shell: %w", err)
+		return res, err
 	}
-	return StartResult{Shell: sh, Pushed: pushed}, nil
+	if res.Shell, err = a.OpenShellV2(cmd, timeout); err != nil {
+		return res, fmt.Errorf("server shell: %w", err)
+	}
+	return res, nil
 }
 
 // IsCaptureResetLine 은 서버가 캡처를 다시 시작하려 할 때(=Redroid 인코더가 EOS 를

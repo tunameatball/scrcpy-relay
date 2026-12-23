@@ -79,9 +79,12 @@ func loadConfig() (relay.Config, error) {
 		}
 		cfg.SharedPrefix = uint16(p)
 	}
-	// 개발용: 에뮬레이터에 붙일 때 영상 인코더 이름(Redroid 의 OMX.redroid.h264.encoder 가 없다). 평소에는 넣지 않는다.
-	if err := scrcpy.SetDevVideoEncoder(os.Getenv("DEV_VIDEO_ENCODER")); err != nil {
-		return cfg, err
+	// 영상 인코더: 비면 저절로 고른다(scrcpy/encoder.go). DEV_VIDEO_ENCODER 는 0.2.1 까지의 이름.
+	if err := scrcpy.SetVideoEncoder(env("VIDEO_ENCODER", os.Getenv("DEV_VIDEO_ENCODER"))); err != nil {
+		return cfg, fmt.Errorf("VIDEO_ENCODER: %w", err)
+	}
+	if err := scrcpy.SetKeyInterval(os.Getenv("VIDEO_KEY_INTERVAL_S")); err != nil {
+		return cfg, fmt.Errorf("VIDEO_KEY_INTERVAL_S: %w", err)
 	}
 	if err := scrcpy.SetDevVideoCodecOptions(os.Getenv("DEV_VIDEO_CODEC_OPTIONS")); err != nil {
 		return cfg, err

@@ -25,9 +25,10 @@ import (
 )
 
 type Redroid struct {
-	auth fakeAuth
-	t    *testing.T
-	ln   net.Listener
+	auth     fakeAuth
+	encoders string // 인코더 목록(encoders.go)
+	t        *testing.T
+	ln       net.Listener
 
 	mu        sync.Mutex
 	fs        map[string][]byte
@@ -669,6 +670,10 @@ func (f *Redroid) shellV2(cmd string, s *fStream) {
 		s.finish()
 		return
 	}
+	if strings.HasPrefix(cmd, "CLASSPATH=") && strings.Contains(cmd, " list_encoders=true") {
+		f.listEncoders(cmd, s)
+		return
+	}
 	if strings.HasPrefix(cmd, "CLASSPATH=") {
 		f.startServer(cmd, s)
 		return
@@ -859,16 +864,17 @@ var startScidRe = regexp.MustCompile(` scid=([0-9a-f]{8}) `)
 
 // Scrcpy 는 띄운 scrcpy 서버 하나. Cmd·Scid 는 띄울 때 정해져 바뀌지 않는다.
 type Scrcpy struct {
-	f      *Redroid
-	Cmd    string // 띄운 명령(shell v2)
-	Scid   string // 16진 8자리
-	shell  *fStream
-	mu     sync.Mutex
-	socks  []*fStream // 영상·소리·조작 순서
-	video  chan []byte
-	audio  chan []byte
-	ctrlIn bytes.Buffer
-	dead   bool
+	f         *Redroid
+	Cmd       string // 띄운 명령(shell v2)
+	Scid      string // 16진 8자리
+	shell     *fStream
+	mu        sync.Mutex
+	socks     []*fStream // 영상·소리·조작 순서
+	video     chan []byte
+	audio     chan []byte
+	ctrlIn    bytes.Buffer
+	dead      bool
+	noEncoder string // 명령이 고른 인코더가 이 기기에 없다(encoders.go)
 }
 
 func (f *Redroid) startServer(cmd string, sh *fStream) {
@@ -886,6 +892,13 @@ func (f *Redroid) startServer(cmd string, sh *fStream) {
 	f.mu.Unlock()
 	// 서버 jar 가 처음 찍는 줄(흉내).
 	inst.Out("[server] INFO: Device: [redroid] redroid redroid14_x86_64 (Android 14)")
+	if m := videoEncoderRe.FindStringSubmatch(cmd); m != nil && !strings.Contains(f.encoderList(), "--video-encoder="+m[1]+" ") {
+		inst.mu.Lock()
+		inst.noEncoder = m[1]
+		inst.mu.Unlock()
+		inst.video <- make([]byte, 1+64)
+		return
+	}
 	// 영상 머리: 더미 0 · 이름 64B · 코덱 h264. 그다음 세션 메타(1536x720 이라 치자).
 	hdr := make([]byte, 1+64+4)
 	copy(hdr[1:], "redroid14_x86_64")
@@ -960,6 +973,12 @@ func (s *Scrcpy) accept(st *fStream) bool {
 			s.mu.Lock()
 			s.ctrlIn.Write(d)
 			s.mu.Unlock()
+		}
+		if s.noEncoder != "" { // 진짜 서버는 소켓 셋을 받은 뒤에 인코더를 만들고, 없으면 코덱을 보내기 전에 끝난다
+			go func() {
+				s.ErrOut("[server] ERROR: Video encoder '" + s.noEncoder + "' for h264 not found")
+				s.Kill(1)
+			}()
 		}
 	}
 	return true

@@ -9,6 +9,11 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ### Added
 
+- **Relay, automatic video encoder**: devices other than Redroid no longer need an encoder name. The relay asks the device
+  once which encoders it has. With Redroid's encoder the server command is exactly the same as in 0.2.1; without it the
+  relay uses the device's default encoder and asks for a key frame every 2.5 seconds. New variables `VIDEO_ENCODER` and
+  `VIDEO_KEY_INTERVAL_S` override this. `DEV_VIDEO_ENCODER` still works, and now also gets the 2.5-second interval unless
+  `DEV_VIDEO_CODEC_OPTIONS` is set. Checked with a simulated device only.
 - **Relay, adb authentication**: the relay can now connect to devices that ask "Allow USB debugging?", not only to Redroid.
   It makes an RSA key in `STATE_DIR` the first time a device asks (mode 0600, never logged). `adb tcpip` is not encrypted:
   use it only on a trusted network or VPN (README "Using a regular Android device"). The web and the app now tell "the

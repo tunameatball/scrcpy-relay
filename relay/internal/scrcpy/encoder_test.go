@@ -1,0 +1,137 @@
+package scrcpy
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tunameatball/scrcpy-relay/relay/internal/adb"
+	"github.com/tunameatball/scrcpy-relay/relay/internal/fakeadb"
+	"github.com/tunameatball/scrcpy-relay/relay/internal/proto"
+)
+
+var p60 = proto.ServerParams{MaxFps: 60}
+
+func reset(t *testing.T) {
+	t.Cleanup(func() { _ = SetVideoEncoder(""); _ = SetKeyInterval(""); _ = SetDevVideoCodecOptions("") })
+}
+
+func command(t *testing.T, e Encoder) string {
+	t.Helper()
+	cmd, err := startCommandHex("7ffe0001", p60, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cmd
+}
+
+// Redroid 가 아니면 이름 칸이 없고(기기의 기본) 키 간격이 들어간다. 나머지는 Redroid 명령과 같다.
+func TestDefaultEncoderCommand(t *testing.T) {
+	red := command(t, Encoder{redroidEncoder})
+	want := strings.Replace(red, "video_encoder=OMX.redroid.h264.encoder ", "", 1)
+	want = strings.Replace(want, "video_bit_rate=8000000 ", "video_bit_rate=8000000 video_codec_options=i-frame-interval:float=2.5 ", 1)
+	if got := command(t, Encoder{}); got != want {
+		t.Fatalf("\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestEncoderSettings(t *testing.T) {
+	reset(t)
+	red := command(t, Encoder{redroidEncoder})
+	for _, c := range []struct {
+		interval, dev, want string
+		enc                 Encoder
+	}{
+		{"", "", "", Encoder{redroidEncoder}},
+		{"4", "", "video_codec_options=i-frame-interval:float=4 ", Encoder{redroidEncoder}},
+		{"1.5", "", "video_codec_options=i-frame-interval:float=1.5 ", Encoder{"c2.x"}},
+		{"4", "bitrate-mode=1", "video_codec_options=bitrate-mode=1 ", Encoder{}},
+	} {
+		if err := SetKeyInterval(c.interval); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetDevVideoCodecOptions(c.dev); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.enc.optionsArg(); got != c.want {
+			t.Errorf("%+v: %q", c, got)
+		}
+	}
+	for _, bad := range []string{"0", "0.4", "8.1", "-1", "x", "NaN", "Inf", "2.5;id"} {
+		if SetKeyInterval(bad) == nil {
+			t.Errorf("accepted key interval %q", bad)
+		}
+	}
+	for _, bad := range []string{"a b", "x;reboot", "$(id)", strings.Repeat("a", 65)} {
+		if SetVideoEncoder(bad) == nil {
+			t.Errorf("accepted encoder %q", bad)
+		}
+	}
+	for _, bad := range []string{"a b", "x;rm", "$(id)"} {
+		if SetDevVideoCodecOptions(bad) == nil {
+			t.Errorf("accepted options %q", bad)
+		}
+	}
+	_, _, _ = SetVideoEncoder(""), SetKeyInterval(""), SetDevVideoCodecOptions("")
+	if command(t, Encoder{redroidEncoder}) != red {
+		t.Error("not restored")
+	}
+}
+
+func TestParseEncoders(t *testing.T) {
+	got := parseEncoders(fakeadb.RedroidEncoders)
+	want := []EncoderInfo{{"h264", redroidEncoder, "hybrid"}, {"h264", "c2.android.avc.encoder", "sw"}, {"h264", "OMX.google.h264.encoder", "sw"}, {"h265", "c2.android.hevc.encoder", "sw"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%+v", got)
+	}
+	// 안드로이드 9 이하는 (hw|sw) 가 없다. 이상한 이름은 버린다.
+	got = parseEncoders("    --video-codec=h264 --video-encoder=OMX.a.avc\r\n    --video-codec=h264 --video-encoder=x;reboot (hw)\n --audio-codec=aac --audio-encoder=b (sw)")
+	if !slices.Equal(got, []EncoderInfo{{"h264", "OMX.a.avc", ""}}) {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func listed(f *fakeadb.Redroid) (n int) {
+	for _, c := range f.ShellCmds() {
+		if strings.Contains(c, "list_encoders") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestPickEncoder(t *testing.T) {
+	reset(t)
+	f := fakeadb.NewRedroid(t)
+	a, err := adb.Dial(f.Addr(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close(nil)
+	if _, err := EnsureJar(a, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	m := &Encoders{}
+	check := func(what, list, name string, asked int) {
+		t.Helper()
+		f.SetEncoders(list)
+		if got := m.pick(a); got.Name != name || listed(f) != asked {
+			t.Fatalf("%s: %q (asked %d), want %q (%d)", what, got.Name, listed(f), name, asked)
+		}
+	}
+	check("부팅 중이면 옛 방식, 기억하지 않는다", fakeadb.NoEncoders, redroidEncoder, 1)
+	check("다시 묻는다", fakeadb.PhoneEncoders, "", 2)
+	check("기억한다", fakeadb.RedroidEncoders, "", 2)
+	m.Forget()
+	check("잊으면 다시", fakeadb.RedroidEncoders, redroidEncoder, 3)
+	if err := SetVideoEncoder("c2.my.encoder"); err != nil {
+		t.Fatal(err)
+	}
+	m.Forget()
+	check("이름을 정하면 묻지 않는다", fakeadb.RedroidEncoders, "c2.my.encoder", 3)
+	// 목록을 물어도 기기의 jar 는 그대로다
+	if pushed, err := EnsureJar(a, time.Second); err != nil || pushed {
+		t.Fatalf("pushed=%t err=%v", pushed, err)
+	}
+}

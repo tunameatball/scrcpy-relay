@@ -126,8 +126,8 @@ The relay can also connect to a phone or tablet whose adb asks for permission (`
 
 1. Turn on USB debugging on the device, connect it to a computer with USB, and run `adb tcpip 5555`. The device goes
    back to USB-only after a restart, so repeat this then. The port of "Wireless debugging" (Android 11+) does not work.
-2. Set `ADB_ADDR=<device address>:5555` and `DEV_VIDEO_ENCODER` (on many devices `c2.android.avc.encoder`) for the relay
-   and start it.
+2. Set `ADB_ADDR=<device address>:5555` for the relay and start it. The relay uses the device's default H.264 encoder;
+   if the video does not work, choose another one with `VIDEO_ENCODER` (the relay log lists the names: `encoder pick … h264=`).
 3. The device shows "Allow USB debugging?". Compare the fingerprint with `fingerprint=` in the relay log
    (`adb auth ask …`), tick **Always allow from this computer** and press Allow. Without the tick only one connection is
    allowed, and the relay needs several.
@@ -152,6 +152,8 @@ authorizations" in the device's developer options.
 | `PACE_MBPS` | `40` | Per-viewer UDP pacing rate. |
 | `IDLE_S` | `15` | Close a session when its control path is silent this long (seconds). |
 | `SHARED_IDLE_S` | `60` | Stop the shared scrcpy server this long after the last viewer leaves (seconds). |
+| `VIDEO_ENCODER` | *(automatic)* | Name of the H.264 encoder on the device. Automatic: Redroid's (`OMX.redroid.h264.encoder`) if the device has it, otherwise the device's default. The relay asks the device once, before it first starts the server. |
+| `VIDEO_KEY_INTERVAL_S` | *(automatic)* | Seconds between key frames, 0.5 to 8. Automatic: not set for Redroid's encoder, 2.5 for others (scrcpy's own default of 10 makes viewers wait longer when they join and is too much video for the relay to remember). An encoder may ignore it, and many count it in frames as if the video always ran at 60 fps: when little changes on the screen, key frames come less often. |
 | `RESYNC` | *(on)* | `off` turns resync off (viewers wait for the next key frame after a break, as before). |
 | `TZ` | | Time zone for log timestamps (`compose.yaml` default `UTC`). |
 
@@ -161,8 +163,8 @@ Development and test variables (read in `relay/main.go`; its comments are in Kor
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DEV_VIDEO_ENCODER` | *(empty)* | Video encoder name for devices other than Redroid (e.g. `c2.android.avc.encoder` on the emulator). |
-| `DEV_VIDEO_CODEC_OPTIONS` | *(empty)* | scrcpy `video_codec_options`, e.g. `i-frame-interval:float=2.5` so an emulator's encoder spaces key frames like Redroid's. |
+| `DEV_VIDEO_ENCODER` | *(empty)* | Old name of `VIDEO_ENCODER`; still read when that is empty. |
+| `DEV_VIDEO_CODEC_OPTIONS` | *(empty)* | scrcpy `video_codec_options`, passed as is. Replaces the key frame interval above, so include `i-frame-interval:float=2.5` if you still want it. |
 | `DEV_NO_SWEEP` | *(off)* | `1` skips the startup sweep that kills leftover shared scrcpy servers on the device. |
 | `DEV_SHARED_PREFIX` | *(empty: `7fff`)* | Another 4-hex-digit prefix for the shared server (not `0` or `7fff`), so a development relay does not mix with the main one. |
 | `WEB_DEV_ORIGINS` | *(empty)* | Extra `Origin`s for development (e.g. `http://localhost:27280`), added to `WEB_ORIGINS`. |
@@ -281,8 +283,8 @@ and the `Origin` check only stops browsers, not other clients. It was designed t
 - Only scrcpy-server **5.0.1** is supported: the relay embeds exactly that jar (pinned by SHA-256 and checked again
   at runtime). Newer releases (5.1 and later) are untested; see [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) "Upgrade scrcpy-server".
 - Devices other than Redroid: adb over TCP only (`adb tcpip`), not the TLS port of "Wireless debugging". Tested with a
-  simulated device, not yet with a real phone.
-  The video encoder name defaults to Redroid's (`OMX.redroid.h264.encoder`); other devices need `DEV_VIDEO_ENCODER`.
+  simulated device, not yet with a real phone. That includes the automatic encoder choice: a device's default encoder may
+  not work well with scrcpy or may ignore the key frame interval. Then set `VIDEO_ENCODER`.
 - One device per relay. H.264 video only. Never run two relays against one device: at startup a relay kills
   leftover shared scrcpy servers on the device, including the other relay's.
 - At most 3 viewers at once. When a viewer changes fps or size, the shared server restarts and every other viewer

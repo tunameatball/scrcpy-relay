@@ -28,6 +28,7 @@ type sharedServer struct {
 	vr                    *bufio.Reader
 	name                  string
 	codec                 uint32
+	encoder               string // 명령에 넣은 영상 인코더(default 는 기기의 기본)
 	// 띄우는 중(h.cur 가 되기 전)에 본 끝남·capture reset(hub.mu). doStart 가 올린 뒤 다시 알린다(놓치면 화면이 멈춘 채로 남는다).
 	earlyWhy, earlyDetail string
 	// 로그(hub.mu): 띄우기 시작한 때, 첫 키프레임을 봤는지, 이 서버의 원천 수치 합(stop·restart 줄)
@@ -69,7 +70,7 @@ func (h *Hub) startShared(params proto.ServerParams) (*sharedServer, bool, error
 		return nil, false, fmt.Errorf("adb_unreachable: %w", err)
 	}
 	s := &sharedServer{scid: uint32(h.Prefix())<<16 | randU32()&0xffff, params: params, adb: a}
-	res, err := scrcpy.StartServer(a, s.scid, params, 15*time.Second)
+	res, err := scrcpy.StartServer(a, s.scid, params, &h.encs, 15*time.Second)
 	if err != nil {
 		a.Close(err)
 		if res.Shell != nil || strings.HasPrefix(err.Error(), "server shell") {
@@ -77,7 +78,7 @@ func (h *Hub) startShared(params proto.ServerParams) (*sharedServer, bool, error
 		}
 		return nil, res.Pushed, err
 	}
-	s.shell = res.Shell
+	s.shell, s.encoder = res.Shell, res.Encoder.Label()
 	go h.readShell(s)
 	fail := func(what string, err error) (*sharedServer, bool, error) {
 		s.close()

@@ -159,7 +159,11 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
   중계기가 자기 키 파일을 읽지 못하면 `shared_start: adb_key: …`. 경로와 까닭은 중계기 로그 `adb key read_fail err=` 에만 남긴다).
 - 끝내기: adbd 에 새 연결을 짧게 열어 `shell:` 로 고정 명령 하나 `n=$(pgrep -f '[s]cid=<scid>' | wc -l); pkill -f '[s]cid=<scid>'; echo n=$n exit=$?` 를 돌린다
   (바뀌는 값은 16진 8자리로 검사한 scid 뿐). 3초(`KillTimeout`) 안에 끝나고, SIGTERM 때는 Shutdown 이 그만큼 기다린다.
-- 로그 줄(더함): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|capture_reset|exit`,
+- 영상 인코더: 서버를 처음 띄우기 전에 기기에 한 번 묻는다(`list_encoders=true cleanup=false`. `cleanup=false` 가 없으면 서버가 자기 jar 를 지운다). 목록에
+  `OMX.redroid.h264.encoder` 가 있으면 명령에 `video_encoder=OMX.redroid.h264.encoder` 를 넣고 `video_codec_options` 는 넣지 않는다. 없으면 `video_encoder` 를 빼고
+  `video_codec_options=i-frame-interval:float=2.5` 를 넣는다. `VIDEO_ENCODER`·`VIDEO_KEY_INTERVAL_S` 가 이것보다 앞선다. 목록을 못 읽으면 Redroid 이름으로 띄우고 다음에 다시 묻는다. 띄우기에
+  실패한 뒤에도 다시 묻는다. 로그 줄: `encoder pick name=<이름>|default source=list|unread ms=… h264="<이름>:<hw|sw|hybrid> …"`.
+- 로그 줄(더함): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|capture_reset|exit encoder=<이름>|default`,
   `shared restart why=capture_reset|exit scid=<옛 scid> viewers=N line="…"|code=N|err="…"`, `shared restart why=settings from="fps=60 max_size=0" to="fps=30 max_size=0" kicked=N`,
   `shared stop why=idle idle_s=60|shutdown|restart_loop`, `shared server_kill scid=… result=ok|none|fail n=… ms=… err=…`(ok 끝냄, none 맞는 프로세스 없음, fail adb 오류·시간 초과·이상한 출력, n = 끝내기 전 개수),
   `shared out scid=… stream=stdout|stderr line="…"`(서버 출력 줄마다), `shared exit scid=… code=N`, `shared start_fail why=… fps=… err="…"`,

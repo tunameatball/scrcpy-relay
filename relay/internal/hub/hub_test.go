@@ -470,6 +470,27 @@ func TestHubAdbUnauthorized(t *testing.T) {
 	}
 }
 
+// 인코더: 보통 기기에서는 이름 없이 띄우고, 기기가 바뀌어 못 띄우면 다음 시청자 때 다시 묻는다.
+func TestHubEncoderPick(t *testing.T) {
+	f := fakeadb.NewRedroid(t)
+	h := newTestHub(t, f.Addr(), 0)
+	a := newTViewer("a", 1, false)
+	join(t, h, a, defParams, false)
+	if cmd := f.Instance(0).Cmd; !strings.Contains(cmd, " video_encoder=OMX.redroid.h264.encoder ") || strings.Contains(cmd, "video_codec_options") {
+		t.Fatalf("redroid cmd %q", cmd)
+	}
+	f.SetEncoders(fakeadb.PhoneEncoders)
+	want := defParams
+	want.MaxFps = 30
+	if _, err := h.Join(newTViewer("b", 2, false).v, want, true, 5*time.Second); err == nil {
+		t.Fatal("없는 인코더로 떴다")
+	}
+	join(t, h, newTViewer("c", 3, false), want, true)
+	if cmd := f.Instance(f.Instances() - 1).Cmd; strings.Contains(cmd, "video_encoder=") || !strings.Contains(cmd, " video_codec_options=i-frame-interval:float=2.5 ") {
+		t.Fatalf("phone cmd %q", cmd)
+	}
+}
+
 // 서버를 못 띄우면 붙으려던 시청자는 오류를 받고 Hub 는 down.
 func TestHubStartFailure(t *testing.T) {
 	f := fakeadb.NewRedroid(t)

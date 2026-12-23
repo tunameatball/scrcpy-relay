@@ -159,7 +159,11 @@ Relay implementation details (relay/internal/hub):
   `shared_start: adb_key: …` if the relay cannot read its own key file; the path and the reason are only in the relay log, `adb key read_fail err=`).
 - Killing: a short new adb connection runs one fixed `shell:` command, `n=$(pgrep -f '[s]cid=<scid>' | wc -l); pkill -f '[s]cid=<scid>'; echo n=$n exit=$?`
   (the only varying value is the scid, checked as 8 hex digits). It finishes within 3 seconds (`KillTimeout`), and on SIGTERM Shutdown waits that long.
-- Log lines (added): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|capture_reset|exit`,
+- Video encoder: before the first server start the relay asks the device once (`list_encoders=true cleanup=false`; without `cleanup=false` the server deletes its own jar). With
+  `OMX.redroid.h264.encoder` in the list the command has `video_encoder=OMX.redroid.h264.encoder` and no `video_codec_options`. Otherwise it has no `video_encoder` and has
+  `video_codec_options=i-frame-interval:float=2.5`. `VIDEO_ENCODER` and `VIDEO_KEY_INTERVAL_S` override this. If the list cannot be read, Redroid's name is used and the relay asks again at the next start; it also
+  asks again after a failed start. Log line: `encoder pick name=<name>|default source=list|unread ms=… h264="<name>:<hw|sw|hybrid> …"`.
+- Log lines (added): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|capture_reset|exit encoder=<name>|default`,
   `shared restart why=capture_reset|exit scid=<old scid> viewers=N line="…"|code=N|err="…"`, `shared restart why=settings from="fps=60 max_size=0" to="fps=30 max_size=0" kicked=N`,
   `shared stop why=idle idle_s=60|shutdown|restart_loop`, `shared server_kill scid=… result=ok|none|fail n=… ms=… err=…` (ok: killed; none: no matching process; fail: adb error, timeout or unexpected output; n = count before the kill),
   `shared out scid=… stream=stdout|stderr line="…"` (for every server output line), `shared exit scid=… code=N`, `shared start_fail why=… fps=… err="…"`,

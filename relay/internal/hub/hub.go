@@ -83,7 +83,8 @@ func (h *Hub) Prefix() uint16 {
 // ── Hub ──
 
 type Hub struct {
-	cfg Config
+	cfg  Config
+	encs scrcpy.Encoders // 고른 영상 인코더(startMu)
 	// 아직 끝나지 않은 띄우기·끝내기 수. 중계기 Shutdown 이 기다린다(Pending).
 	pending atomic.Int64
 
@@ -470,6 +471,9 @@ func (h *Hub) doStart(ep int, old *sharedServer, params proto.ServerParams, read
 	}
 	t0 := time.Now()
 	s, pushed, err := h.startShared(params)
+	if err != nil {
+		h.encs.Forget()
+	}
 	h.mu.Lock()
 	if ep != h.epoch {
 		h.mu.Unlock()
@@ -509,8 +513,8 @@ func (h *Hub) doStart(ep int, old *sharedServer, params proto.ServerParams, read
 	if earlyWhy != "" {
 		defer h.serverGone(s, earlyWhy, earlyDetail+" early=1")
 	}
-	log.Printf("shared start scid=%08x fps=%d audio_codec=raw max_size=%d ms=%d jar_pushed=%t name=%q why=%s",
-		s.scid, params.MaxFps, params.MaxSize, time.Since(t0).Milliseconds(), pushed, s.name, why)
+	log.Printf("shared start scid=%08x fps=%d audio_codec=raw max_size=%d ms=%d jar_pushed=%t name=%q why=%s encoder=%s",
+		s.scid, params.MaxFps, params.MaxSize, time.Since(t0).Milliseconds(), pushed, s.name, why, s.encoder)
 	if h.cfg.OnStart != nil {
 		h.cfg.OnStart(why)
 	}
