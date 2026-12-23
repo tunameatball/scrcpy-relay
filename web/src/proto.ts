@@ -10,7 +10,7 @@ export const T = {
 
 export const ATTACH_WEB_MEDIA = 2;
 export const CHANNEL = { VIDEO: 0, AUDIO: 1, AUDIO_CODEC: 2 } as const;
-export const CODEC = { H264: 0x68323634, AAC: 0x00616163, RAW: 0x00726177, FLAC: 0x666c6163, OPUS: 0x6f707573 } as const;
+export const CODEC = { H264: 0x68323634, H265: 0x68323635, AAC: 0x00616163, RAW: 0x00726177, FLAC: 0x666c6163, OPUS: 0x6f707573 } as const;
 export const MAX_FRAME = 1 << 20;
 
 export type AudioWant = "raw" | "flac" | "opus" | "off";

@@ -14,8 +14,10 @@ type Viewer struct {
 	confPending bool   // 붙을 때 코덱을 몰라 부호기 설정을 미뤘다(hub.mu, announceCodecLocked 가 코덱 뒤에 넣는다)
 	name        string // 로그용(session id)
 	prefix      uint16
-	web, own    bool // 웹인지(접두는 앱·웹을 따로 센다), 실은 설정을 혼자일 때만 적용할지. Join 전에 SetOwn
-	audio       bool // 소리를 받을지(HELLO bit0)
+	h265        bool   // H.265 를 받을 수 있는지. Join 전에 SetCodecs
+	vcodec      uint32 // 받고 있는 영상 코덱(hub.mu). 한 세션 동안 바뀌지 않는다
+	web, own    bool   // 웹인지(접두는 앱·웹을 따로 센다), 실은 설정을 혼자일 때만 적용할지. Join 전에 SetOwn
+	audio       bool   // 소리를 받을지(HELLO bit0)
 	vq, aq      *pktQueue
 	done        <-chan struct{}  // 시청자가 끝나면 닫힌다
 	kick        func(why string) // Hub 가 이 시청자를 닫는다(ERR why). hub.mu 밖에서 부른다
@@ -80,6 +82,9 @@ func NewViewer(name string, prefix uint16, audio bool, wantAudio uint8, done <-c
 	}
 	return v
 }
+
+// SetCodecs 는 받을 수 있는 영상 코덱 비트(proto.CodecBit*). 부르지 않으면 H.264 만. Join 전에.
+func (v *Viewer) SetCodecs(bits uint8) { v.h265 = bits&proto.CodecBitH265 != 0 }
 
 // SetOwn 은 이 시청자의 종류와 "혼자면 적용"(HELLO caps bit4, W_HELLO ownIfAlone). Join 전에 한 번 부른다.
 func (v *Viewer) SetOwn(web, own bool) { v.web, v.own = web, own }

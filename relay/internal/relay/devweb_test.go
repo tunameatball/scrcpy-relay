@@ -10,6 +10,7 @@ package relay
 // 받은 조작 메시지는 `devweb ctrl …` 줄로 찍는다(입력 시험용).
 // DEV_WEB_ADB_AUTH=1 이면 기기가 이 중계기를 허용하지 않은 것처럼 한다.
 // DEV_WEB_PHONE_ENC=1 이면 비트레이트를 지키는 인코더의 기기(기본은 그것을 무시하는 Redroid).
+// DEV_WEB_H265=/path/test.h265 이면 중계기가 H.265 로 띄운 서버는 이것을 보낸다(AUD 가 있어야 한다: x265 aud=1). DEV_WEB_PHONE_ENC=1 과 함께.
 // DEV_WEB_STILL_AFTER_S 면 서버가 뜨고 그만큼 뒤에 영상을 그친다(멈춘 화면 시험).
 // DEV_WEB_AUDIO=1 이면 소리도 낸다: raw PCM 440Hz(1초마다 0.2초 쉼), 1024 프레임씩 21.33ms 마다. DEV_WEB_AUDIO_JITTER_MS 면
 // 그 안에서 고르게 흔들고, DEV_WEB_AUDIO_GAP_EVERY_S·DEV_WEB_AUDIO_GAP_MS 면 그 간격마다 그만큼 몰아 늦춘다(목표·hold 시험).
@@ -25,14 +26,16 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/tunameatball/scrcpy-relay/relay/internal/fakeadb"
 )
 
-func splitAUD(b []byte) [][]byte {
-	aud := []byte{0, 0, 0, 1, 9}
+// splitAUD 는 AUD NAL(머리의 첫 바이트 [head]: H.264 9, H.265 0x46)마다 나눈다.
+func splitAUD(b []byte, head byte) [][]byte {
+	aud := []byte{0, 0, 0, 1, head}
 	var out [][]byte
 	for {
 		i := bytes.Index(b[1:], aud)
@@ -104,7 +107,13 @@ func TestDevWebServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	aus := splitAUD(raw)
+	aus264, aus265 := splitAUD(raw, 9), [][]byte(nil)
+	if p := os.Getenv("DEV_WEB_H265"); p != "" {
+		if raw, err = os.ReadFile(p); err != nil {
+			t.Fatal(err)
+		}
+		aus265 = splitAUD(raw, 0x46)
+	}
 	f := fakeadb.NewRedroid(t)
 	if os.Getenv("DEV_WEB_ADB_AUTH") == "1" {
 		f.RequireAuth()
@@ -172,7 +181,7 @@ func TestDevWebServer(t *testing.T) {
 	}
 	go srv.Serve()
 	defer srv.Shutdown()
-	log.Printf("devweb listen=%s frames=%d wt_port=%d", host, len(aus), srv.WTPort())
+	log.Printf("devweb listen=%s frames=%d wt_port=%d", host, len(aus264), srv.WTPort())
 	seen := 0
 	for {
 		n := f.Instances()
@@ -183,6 +192,10 @@ func TestDevWebServer(t *testing.T) {
 		inst := f.Instance(n - 1)
 		seen = n
 		log.Printf("devweb server #%d up", n)
+		aus := aus264
+		if aus265 != nil && strings.Contains(inst.Cmd, " video_codec=h265 ") {
+			aus = aus265
+		}
 		if os.Getenv("DEV_WEB_AUDIO") == "1" {
 			go devAudio(inst)
 		}

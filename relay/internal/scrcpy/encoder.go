@@ -32,6 +32,8 @@ const (
 
 var (
 	videoEncoder  string  // VIDEO_ENCODER
+	h265Encoder   string  // VIDEO_ENCODER_H265
+	h264Only      bool    // VIDEO_CODEC=h264
 	keyInterval   float64 // VIDEO_KEY_INTERVAL_S, 0 은 정하지 않음
 	encoderNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 	encoderLineRe = regexp.MustCompile(`(?m)^\s*--video-codec=(\S+)\s+--video-encoder=(\S+)(?:\s+\((hw|sw|hybrid)\))?`)
@@ -46,6 +48,18 @@ func SetVideoEncoder(name string) error {
 		return fmt.Errorf("bad encoder name %q", name)
 	}
 	videoEncoder = name
+	return nil
+}
+
+// SetH265 는 H.265 설정: [codec] 은 VIDEO_CODEC(빈 글·auto·h264), [encoder] 는 VIDEO_ENCODER_H265(비면 기기의 하드웨어 인코더를 찾는다).
+func SetH265(codec, encoder string) error {
+	if codec != "" && codec != "auto" && codec != "h264" {
+		return fmt.Errorf("bad VIDEO_CODEC %q (auto or h264)", codec)
+	}
+	if encoder != "" && !encoderNameRe.MatchString(encoder) {
+		return fmt.Errorf("bad VIDEO_ENCODER_H265 %q", encoder)
+	}
+	h264Only, h265Encoder = codec == "h264", encoder
 	return nil
 }
 
@@ -73,7 +87,29 @@ func SetDevVideoCodecOptions(opts string) error {
 }
 
 // Encoder 는 서버를 띄울 때 쓸 영상 인코더. Name 이 비면 기기의 기본.
-type Encoder struct{ Name string }
+type Encoder struct {
+	Name string
+	H265 bool
+}
+
+func (e Encoder) codecArg() string {
+	if e.H265 {
+		return "h265"
+	}
+	return "h264"
+}
+
+// KeyInterval 은 명령으로 청하는 키 간격(정하지 않았으면 기본값).
+func KeyInterval() time.Duration {
+	s := keyInterval
+	if s == 0 {
+		s = defaultKeyInterval
+	}
+	return time.Duration(s * float64(time.Second))
+}
+
+// KeyIntervalKnown 은 키 간격을 우리가 정해 넣는지. DEV_VIDEO_CODEC_OPTIONS 가 있으면 그 글이 정하므로 모른다.
+func KeyIntervalKnown() bool { return devVideoCodecOptions == "" }
 
 // Label 은 로그에 쓰는 이름.
 func (e Encoder) Label() string {
@@ -149,15 +185,27 @@ func listEncoders(a *adb.Conn) ([]EncoderInfo, error) {
 type Encoders struct {
 	picked bool
 	cur    Encoder
+	hw265  string // 하드웨어 H.265 인코더(없으면 빈 글)
 }
 
 // Forget 은 기억을 지운다: 서버를 못 띄웠으면 기기가 바뀌었을 수 있으니 다음에 다시 묻는다.
 func (m *Encoders) Forget() { *m = Encoders{} }
 
-// pick 은 쓸 인코더. 목록을 못 읽으면 Redroid 인코더로 하고(0.2.1 까지의 방식) 기억하지 않는다.
+// h265 는 쓸 수 있는 H.265 인코더의 이름(없으면 빈 글). [Encoders.pick] 뒤에 부른다. 소프트웨어 인코더는 느려서 저절로는 쓰지 않는다.
+func (m *Encoders) h265() string {
+	switch {
+	case h264Only:
+		return ""
+	case h265Encoder != "":
+		return h265Encoder
+	}
+	return m.hw265
+}
+
+// pick 은 H.264 로 쓸 인코더. 목록을 못 읽으면 Redroid 인코더로 하고(0.2.1 까지의 방식) 기억하지 않는다.
 func (m *Encoders) pick(a *adb.Conn) Encoder {
 	if videoEncoder != "" {
-		return Encoder{videoEncoder}
+		return Encoder{Name: videoEncoder}
 	}
 	if m.picked {
 		return m.cur
@@ -167,19 +215,28 @@ func (m *Encoders) pick(a *adb.Conn) Encoder {
 	if err != nil {
 		log.Printf("encoder pick name=%s source=unread ms=%d err=%q hint=\"set VIDEO_ENCODER if this device is not Redroid\"",
 			redroidEncoder, time.Since(t0).Milliseconds(), err.Error())
-		return Encoder{redroidEncoder}
+		return Encoder{Name: redroidEncoder}
 	}
 	m.picked, m.cur = true, Encoder{}
-	var names []string
+	var names, names265 []string
 	for _, e := range list {
+		if e.Codec == "h265" {
+			names265 = append(names265, e.Name+":"+e.Kind)
+			if e.Kind == "hw" && m.hw265 == "" {
+				m.hw265 = e.Name
+			}
+		}
 		if e.Codec != "h264" {
 			continue
 		}
 		names = append(names, e.Name+":"+e.Kind)
 		if e.Name == redroidEncoder {
-			m.cur = Encoder{redroidEncoder}
+			m.cur = Encoder{Name: redroidEncoder}
 		}
 	}
-	log.Printf("encoder pick name=%s source=list ms=%d h264=%q", m.cur.Label(), time.Since(t0).Milliseconds(), strings.Join(names, " "))
+	if m.cur.Name == redroidEncoder {
+		m.hw265 = "" // Redroid 에서는 늘 H.264
+	}
+	log.Printf("encoder pick name=%s source=list ms=%d h264=%q h265=%q", m.cur.Label(), time.Since(t0).Milliseconds(), strings.Join(names, " "), strings.Join(names265, " "))
 	return m.cur
 }

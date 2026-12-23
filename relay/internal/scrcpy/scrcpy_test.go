@@ -37,7 +37,7 @@ func TestStartCommandExact(t *testing.T) {
 		// Redroid 의 인코더는 비트레이트를 무시한다: 무엇을 청해도 0.2.1 과 글자까지 같다.
 		for _, kbps := range []int{0, 2000, proto.DefaultBitRateKbps, 25000} {
 			c.p.BitRateKbps, c.p.CodecPref = kbps, uint8(kbps%3)
-			got, err := startCommandHex("7fff1234", c.p, Encoder{redroidEncoder})
+			got, err := startCommandHex("7fff1234", c.p, Encoder{Name: redroidEncoder})
 			if err != nil || got != c.want {
 				t.Fatalf("%v: %v\n got %q\nwant %q", c.p, err, got, c.want)
 			}
@@ -49,18 +49,18 @@ func TestStartCommandExact(t *testing.T) {
 func TestStartCommandAllowlist(t *testing.T) {
 	ok := proto.ServerParams{MaxFps: 60, MaxSize: 0}
 	for _, bad := range []proto.ServerParams{{MaxFps: 45, MaxSize: 0}, {MaxFps: 0, MaxSize: 0}, {MaxFps: -60, MaxSize: 0}, {MaxFps: 60, MaxSize: 720}, {MaxFps: 60, MaxSize: -1}, {MaxFps: 60, MaxSize: 1920}} {
-		if c, err := startCommandHex("7fff1234", bad, Encoder{redroidEncoder}); err == nil {
+		if c, err := startCommandHex("7fff1234", bad, Encoder{Name: redroidEncoder}); err == nil {
 			t.Errorf("accepted %v → %q", bad, c)
 		}
 	}
 	for _, bad := range []string{"", "7fff123", "7FFF1234", "7fff1234 x", "7fff'; x"} {
-		if c, err := startCommandHex(bad, ok, Encoder{redroidEncoder}); err == nil {
+		if c, err := startCommandHex(bad, ok, Encoder{Name: redroidEncoder}); err == nil {
 			t.Errorf("accepted scid %q → %q", bad, c)
 		}
 	}
 	for _, fps := range []int{30, 60} {
 		for _, ms := range []int{0, 1280, 960} {
-			if _, err := startCommandHex("00000001", proto.ServerParams{MaxFps: fps, MaxSize: ms}, Encoder{redroidEncoder}); err != nil {
+			if _, err := startCommandHex("00000001", proto.ServerParams{MaxFps: fps, MaxSize: ms}, Encoder{Name: redroidEncoder}); err != nil {
 				t.Errorf("rejected %d %d: %v", fps, ms, err)
 			}
 		}
@@ -132,12 +132,12 @@ func TestStartScrcpyServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close(nil)
-	res, err := StartServer(a, 0x7fffabcd, proto.ServerParams{MaxFps: 60, MaxSize: 0}, &Encoders{}, 3*time.Second)
+	res, err := StartServer(a, 0x7fffabcd, proto.ServerParams{MaxFps: 60, MaxSize: 0}, &Encoders{}, nil, 3*time.Second)
 	if err != nil || !res.Pushed {
 		t.Fatalf("%+v %v", res, err)
 	}
 	inst := f.Instance(0)
-	want, _ := startCommandHex("7fffabcd", proto.ServerParams{MaxFps: 60, MaxSize: 0}, Encoder{redroidEncoder})
+	want, _ := startCommandHex("7fffabcd", proto.ServerParams{MaxFps: 60, MaxSize: 0}, Encoder{Name: redroidEncoder})
 	if inst.Cmd != want {
 		t.Fatalf("cmd %q", inst.Cmd)
 	}
@@ -162,7 +162,7 @@ func TestStartScrcpyServer(t *testing.T) {
 	if !strings.Contains(out, "Device: [redroid]") || errs != "[server] ERROR: x\n" || exit != 0 {
 		t.Fatalf("out=%q err=%q exit=%d", out, errs, exit)
 	}
-	if _, err := StartServer(a, 1, proto.ServerParams{MaxFps: 45, MaxSize: 0}, &Encoders{}, time.Second); err == nil {
+	if _, err := StartServer(a, 1, proto.ServerParams{MaxFps: 45, MaxSize: 0}, &Encoders{}, nil, time.Second); err == nil {
 		t.Fatal("bad params accepted")
 	}
 }

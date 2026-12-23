@@ -12,6 +12,7 @@ import (
 	"io"
 	"log"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/tunameatball/scrcpy-relay/relay/internal/adb"
@@ -34,6 +35,9 @@ type sharedServer struct {
 	// 로그(hub.mu): 띄우기 시작한 때, 첫 키프레임을 봤는지, 이 서버의 원천 수치 합(stop·restart 줄)
 	startAt  time.Time
 	firstKey bool
+	noKeyFor time.Duration // H.265: 키 없이 프레임이 흐른 시간과 그 프레임 수(keyLateLocked)
+	noKeyN   int
+	lastAt   time.Time
 	src      SrcStat
 }
 
@@ -49,8 +53,8 @@ func randU32() uint32 {
 	return binary.BigEndian.Uint32(b[:])
 }
 
-// startShared 는 서버를 띄우고 영상 → 소리 → 조작 소켓을 연 뒤 영상 머리(더미·이름·코덱)까지 읽는다. 실패하면 띄운 것을 끝낸다.
-func (h *Hub) startShared(params proto.ServerParams) (*sharedServer, bool, error) {
+// startShared 는 서버를 띄우고 영상 → 소리 → 조작 소켓을 연 뒤 영상 머리(더미·이름·코덱)까지 읽는다. 실패하면 띄운 것을 끝낸다. [t0] 은 띄우기를 시작한 때.
+func (h *Hub) startShared(ep int, params proto.ServerParams, t0 time.Time) (*sharedServer, bool, error) {
 	var a *adb.Conn
 	var err error
 	for i, wait := range []time.Duration{0, 200 * time.Millisecond, 400 * time.Millisecond, 800 * time.Millisecond} {
@@ -70,8 +74,11 @@ func (h *Hub) startShared(params proto.ServerParams) (*sharedServer, bool, error
 		return nil, false, fmt.Errorf("adb_unreachable: %w", err)
 	}
 	s := &sharedServer{scid: uint32(h.Prefix())<<16 | randU32()&0xffff, params: params, adb: a}
-	res, err := scrcpy.StartServer(a, s.scid, params, &h.encs, 15*time.Second)
+	res, err := scrcpy.StartServer(a, s.scid, params, &h.encs, func(can bool) bool { return h.chooseH265(ep, can) }, 15*time.Second)
 	if err != nil {
+		if s.adbLost() {
+			err = fmt.Errorf("%w: %w", errAdbLost, err)
+		}
 		a.Close(err)
 		if res.Shell != nil || strings.HasPrefix(err.Error(), "server shell") {
 			h.kill(s.scid)
@@ -80,10 +87,23 @@ func (h *Hub) startShared(params proto.ServerParams) (*sharedServer, bool, error
 	}
 	s.shell, s.encoder = res.Shell, res.Encoder
 	go h.readShell(s)
+	var late atomic.Pointer[string] // 시간이 넘어 우리가 끊었으면 그 까닭
+	cut := func(after time.Duration, why string) *time.Timer {
+		return time.AfterFunc(after, func() { late.Store(&why); a.Close(errors.New(why)) })
+	}
 	fail := func(what string, err error) (*sharedServer, bool, error) {
+		if l := late.Load(); l != nil {
+			err = errors.New(*l)
+		} else if s.adbLost() {
+			err = fmt.Errorf("%w: %w", errAdbLost, err)
+		}
 		s.close()
 		h.kill(s.scid)
 		return nil, res.Pushed, fmt.Errorf("%s: %w", what, err)
+	}
+	var limit *time.Timer
+	if s.encoder.H265 {
+		limit = cut(h265StartLimit(time.Since(t0)), "h265 start timeout")
 	}
 	dest := fmt.Sprintf("localabstract:scrcpy_%08x", s.scid)
 	if s.video, err = a.OpenRetry(dest, 8*time.Second); err != nil {
@@ -97,7 +117,7 @@ func (h *Hub) startShared(params proto.ServerParams) (*sharedServer, bool, error
 	}
 	s.vr = bufio.NewReaderSize(s.video, 256*1024)
 	var hdr [1 + 64 + 4]byte
-	t := time.AfterFunc(8*time.Second, func() { a.Close(errors.New("video header timeout")) })
+	t := cut(8*time.Second, "video header timeout")
 	_, err = io.ReadFull(s.vr, hdr[:])
 	t.Stop()
 	if err != nil {
@@ -111,6 +131,9 @@ func (h *Hub) startShared(params proto.ServerParams) (*sharedServer, bool, error
 		s.name = string(hdr[1 : 1+i])
 	}
 	s.codec = uint32(hdr[65])<<24 | uint32(hdr[66])<<16 | uint32(hdr[67])<<8 | uint32(hdr[68])
+	if limit != nil && !limit.Stop() {
+		return fail("start", errors.New("h265 start timeout"))
+	}
 	return s, res.Pushed, nil
 }
 
@@ -138,6 +161,9 @@ func (h *Hub) readShell(s *sharedServer) {
 					stream = "stderr"
 				}
 				log.Printf("shared out scid=%08x stream=%s line=%q", s.scid, stream, line)
+				if s.encoder.H265 && scrcpy.IsEncoderFailLine(line) { // H.264 면 scrcpy 가 스스로 다시 해 본다
+					h.serverGone(s, "encoder_error", fmt.Sprintf("line=%q", line))
+				}
 				if scrcpy.IsCaptureResetLine(line) {
 					h.serverGone(s, "capture_reset", fmt.Sprintf("line=%q", line))
 				}
@@ -171,6 +197,7 @@ func (h *Hub) onVideo(s *sharedServer, p proto.Packet) {
 	if h.cur != s {
 		return
 	}
+	p.H265 = s.encoder.H265
 	it := Item{kind: qVideo, p: p}
 	switch {
 	case p.IsMeta():
@@ -187,6 +214,9 @@ func (h *Hub) onVideo(s *sharedServer, p proto.Packet) {
 		h.vconf = append(h.vconf, p)
 	default:
 		it.key = p.IsKey()
+		if s.encoder.H265 && s.keyLateLocked(p.At, it.key) {
+			go h.serverGone(s, "no_key", fmt.Sprintf("no_key_ms=%d no_key_n=%d", s.noKeyFor.Milliseconds(), s.noKeyN))
+		}
 		o := h.src.observe(s, p, it.key)
 		s.src.add(o)
 		if o.key {

@@ -63,6 +63,7 @@ const (
 
 	// scrcpy 코덱 id(스트림 첫 u32). raw 면 AUDIO_PIECE 로 보낸다. flac·opus 는 중계기가 raw 를 바꿔 낼 때.
 	CodecH264     = 0x68323634
+	CodecH265     = 0x68323635
 	CodecAAC      = 0x00616163
 	CodecRaw      = 0x00726177
 	CodecFlac     = 0x666c6163
@@ -600,23 +601,21 @@ func DecodeNack(b []byte) (Nack, error) {
 }
 
 // HasIDR 는 Annex-B 데이터에 IDR NAL(5)이 있는지(Redroid 인코더는 키 플래그를 세우지 않는다).
-func HasIDR(d []byte) bool { return hasNAL(d, 5) }
+func HasIDR(d []byte) bool { return anyNAL(d, func(b byte) bool { return b&0x1f == 5 }) }
 
-// HasSPS 는 SPS NAL(7)이 있는지.
-func HasSPS(d []byte) bool { return hasNAL(d, 7) }
-
-func hasNAL(d []byte, typ byte) bool {
+// anyNAL 은 NAL 머리의 첫 바이트가 [is] 인 것이 있는지.
+func anyNAL(d []byte, is func(byte) bool) bool {
 	for i := 0; i+3 < len(d); i++ {
 		if d[i] == 0 && d[i+1] == 0 {
 			if d[i+2] == 1 {
-				if d[i+3]&0x1f == typ {
+				if is(d[i+3]) {
 					return true
 				}
 				i += 2
 				continue
 			}
 			if i+4 < len(d) && d[i+2] == 0 && d[i+3] == 1 {
-				if d[i+4]&0x1f == typ {
+				if is(d[i+4]) {
 					return true
 				}
 				i += 3

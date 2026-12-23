@@ -132,7 +132,7 @@ const (
 // 소리는 늘 raw 로 켜서 audio_bit_rate 는 넣지 않는다. max_size 는 0 이면 넣지 않는다.
 const startTemplate = "CLASSPATH=" + scrcpyJarPath + " app_process / com.genymobile.scrcpy.Server " + scrcpyVersion + " " +
 	"scid=%s log_level=verbose tunnel_forward=true audio=true audio_codec=raw audio_source=output control=true " +
-	"%svideo_codec=h264 max_fps=%d video_bit_rate=%d %s%s" +
+	"%svideo_codec=%s max_fps=%d video_bit_rate=%d %s%s" +
 	"clipboard_autosync=false power_off_on_close=false cleanup=false"
 
 // startCommandHex 는 검사한 scid·설정으로만 명령을 만든다.
@@ -147,7 +147,7 @@ func startCommandHex(scid string, p proto.ServerParams, enc Encoder) (string, er
 	if p.MaxSize != 0 {
 		maxSize = fmt.Sprintf("max_size=%d ", p.MaxSize)
 	}
-	return fmt.Sprintf(startTemplate, scid, enc.nameArg(), p.MaxFps, enc.BitRateKbps(p)*1000, enc.optionsArg(), maxSize), nil
+	return fmt.Sprintf(startTemplate, scid, enc.nameArg(), enc.codecArg(), p.MaxFps, enc.BitRateKbps(p)*1000, enc.optionsArg(), maxSize), nil
 }
 
 // EnsureJar 는 Redroid 의 jar 가 이 중계기에 든 것과 같은지(sha256sum) 보고, 다르거나 없으면 sync 로 올린다. 올렸으면 true.
@@ -175,8 +175,13 @@ type StartResult struct {
 	Encoder Encoder
 }
 
-// StartServer 는 jar 를 맞추고 인코더를 고른([encs]) 뒤 [scid]·[p] 로 서버를 띄운다. 서버는 shell 스트림이 살아 있는 동안 돈다(끝내기는 KillServer).
-func StartServer(a *adb.Conn, scid uint32, p proto.ServerParams, encs *Encoders, timeout time.Duration) (StartResult, error) {
+// IsEncoderFailLine 은 인코더가 실패했다는 줄인지.
+func IsEncoderFailLine(line string) bool {
+	return strings.Contains(line, "ERROR: Capture/encoding error")
+}
+
+// StartServer 는 jar 를 맞추고 인코더를 고른([encs]) 뒤 [scid]·[p] 로 서버를 띄운다. [useH265] 에 H.265 인코더가 있는지 알려 주고 쓸지를 묻는다(nil 이면 H.264). 서버는 shell 스트림이 살아 있는 동안 돈다(끝내기는 KillServer).
+func StartServer(a *adb.Conn, scid uint32, p proto.ServerParams, encs *Encoders, useH265 func(can bool) bool, timeout time.Duration) (StartResult, error) {
 	if err := p.Validate(); err != nil {
 		return StartResult{}, err
 	}
@@ -185,6 +190,9 @@ func StartServer(a *adb.Conn, scid uint32, p proto.ServerParams, encs *Encoders,
 		return StartResult{}, err
 	}
 	res := StartResult{Pushed: pushed, Encoder: encs.pick(a)}
+	if name := encs.h265(); useH265 != nil && useH265(name != "") && name != "" {
+		res.Encoder = Encoder{Name: name, H265: true}
+	}
 	cmd, err := startCommandHex(scidHex(scid), p, res.Encoder)
 	if err != nil {
 		return res, err

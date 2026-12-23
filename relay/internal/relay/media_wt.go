@@ -114,7 +114,7 @@ func (w *wtSink) video(p proto.Packet) error {
 	if p.IsKey() {
 		flags |= proto.FlagKey
 		ss.keyN.Add(1)
-		if w.lastConfig != nil && !proto.HasSPS(p.Data) {
+		if w.lastConfig != nil && !p.HasSPS() {
 			w.frame++
 			if err := w.sendFrame(w.frame, w.lastConfigHead, uint32(len(w.lastConfig)), w.lastConfig, proto.FlagConfig, false); err != nil {
 				return err

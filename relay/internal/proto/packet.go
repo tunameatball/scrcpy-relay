@@ -16,13 +16,30 @@ type Packet struct {
 	N    uint32
 	Data []byte
 	At   time.Time // 중계기가 adb 에서 읽은 때
+	H265 bool      // 이 영상의 코덱(NAL 종류를 읽는 법). hub 가 넣는다
 }
 
 func (p Packet) IsMeta() bool   { return p.Head&ScrcpySession != 0 }
 func (p Packet) IsConfig() bool { return p.Head&ScrcpyConfig != 0 }
 
-// IsKey: Redroid 인코더는 키 플래그를 세우지 않아 IDR NAL 로도 본다.
-func (p Packet) IsKey() bool { return p.Head&ScrcpyKey != 0 || HasIDR(p.Data) }
+// IsKey: Redroid 인코더는 키 플래그를 세우지 않아 NAL 로도 본다.
+func (p Packet) IsKey() bool { return p.Head&ScrcpyKey != 0 || p.HasKeyNAL() }
+
+// HasKeyNAL 은 키 NAL 이 있는지: H.264 IDR(5), H.265 IRAP(16~21: BLA·IDR·CRA).
+func (p Packet) HasKeyNAL() bool {
+	if p.H265 {
+		return anyNAL(p.Data, func(b byte) bool { t := b >> 1 & 0x3f; return t >= 16 && t <= 21 })
+	}
+	return HasIDR(p.Data)
+}
+
+// HasSPS 는 SPS NAL 이 있는지: H.264 는 7, H.265 는 33.
+func (p Packet) HasSPS() bool {
+	if p.H265 {
+		return anyNAL(p.Data, func(b byte) bool { return b>>1&0x3f == 33 })
+	}
+	return anyNAL(p.Data, func(b byte) bool { return b&0x1f == 7 })
+}
 
 // WireLen 은 tcp 로 쓸 때의 바이트 수(머리 + 데이터).
 func (p Packet) WireLen() int { return 12 + len(p.Data) }

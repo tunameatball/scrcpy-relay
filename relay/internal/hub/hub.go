@@ -73,7 +73,7 @@ type Config struct {
 	// 섞이지 않게 다른 값(예 0x7ffe)을 쓴다. 시작·끝 쓸기도 이 접두만 쓴다.
 	SharedPrefix uint16
 	BitRateKbps  int // 시청자가 말하지 않을 때의 비트레이트(0 이면 proto.DefaultBitRateKbps)
-	// OnStart 는 공유 서버가 뜰 때마다(why=first|settings|own|capture_reset|exit) 부른다(막지 않게 부르는 쪽이 go). 화면 키보드 맞추기.
+	// OnStart 는 공유 서버가 뜰 때마다(why=first|settings|own|codec|capture_reset|exit) 부른다(막지 않게 부르는 쪽이 go). 화면 키보드 맞추기.
 	OnStart func(why string)
 }
 
@@ -105,7 +105,8 @@ type Hub struct {
 	idle     *time.Timer
 	restarts []time.Time
 	changeAt time.Time // 설정을 바꿔 다른 기기를 닫은 때(changeGuard)
-	noCap    bool      // 마지막으로 뜬 서버의 인코더가 비트레이트를 지키지 않는다: 그 값만 달라서는 다시 띄우지 않는다
+	h265     h265State
+	noCap    bool // 마지막으로 뜬 서버의 인코더가 비트레이트를 지키지 않는다: 그 값만 달라서는 다시 띄우지 않는다
 
 	// 기억(GOP)
 	meta          *proto.Packet
@@ -212,21 +213,15 @@ func (h *Hub) pickLocked(v *Viewer, apply bool, now time.Time) (pick uint8, othe
 	return pick, others
 }
 
-// needRestartLocked 는 [want] 로 바꾸려면 서버를 다시 띄워야 하는지. 코덱 바람은 고른 코덱이 달라질 때만인데, 지금은 H.264 뿐이라 달라지지 않는다.
+// needRestartLocked 는 [want] 로 바꾸려면 서버를 다시 띄워야 하는지. 코덱 바람은 고른 코덱이 달라질 때만.
 func (h *Hub) needRestartLocked(want proto.ServerParams) bool {
 	now := h.params
-	return want.MaxFps != now.MaxFps || want.MaxSize != now.MaxSize || (want.BitRateKbps != now.BitRateKbps && !h.noCap)
-}
-
-// codecWhy 는 H.264 를 고른 까닭.
-func codecWhy(pref uint8) uint8 {
-	switch pref {
-	case proto.CodecPrefH264:
-		return proto.CodecWhyUser
-	case proto.CodecPrefH265:
-		return proto.CodecWhyFallback
+	if h.h265.now != 0 && want.CodecPref != now.CodecPref {
+		if c, _ := h.pickCodecLocked(want.CodecPref); c != h.h265.now {
+			return true
+		}
 	}
-	return proto.CodecWhyAuto
+	return want.MaxFps != now.MaxFps || want.MaxSize != now.MaxSize || (want.BitRateKbps != now.BitRateKbps && !h.noCap)
 }
 
 // Join 은 시청자를 붙인다. 서버가 없으면 [want] 로 띄운다. 있으면 [want] 를 쓸지 pickLocked 가 고르고, 쓰는데 값이 다르면 다른 시청자를 닫고
@@ -265,19 +260,11 @@ func (h *Hub) Join(v *Viewer, want proto.ServerParams, apply bool, wait time.Dur
 	switch {
 	case use && h.state == StateDown:
 		h.params = want
+		h.h265.blocked = false
 		h.beginStart("first")
 	case use && h.needRestartLocked(want):
 		restart = true
-		for o := range h.viewers {
-			if o != v {
-				kick = append(kick, o)
-				delete(h.viewers, o)
-			}
-		}
-		h.pruneTracksLocked()
-		if others > 0 {
-			h.changeAt = now
-		}
+		kick = h.dropOthersLocked(v, others, now)
 		why := "settings"
 		if pick == proto.PickOwn {
 			why = "own"
@@ -287,6 +274,16 @@ func (h *Hub) Join(v *Viewer, want proto.ServerParams, apply bool, wait time.Dur
 		h.beginStart(why)
 	case use:
 		h.params = want // 다시 띄우지 않아도 되는 값만 다르다: 적어 두고 다음에 띄울 때 쓴다
+		if c, why := h.pickCodecLocked(want.CodecPref); c == h.h265.now {
+			h.h265.why = why
+		}
+	}
+	if !restart && h.h265.now == proto.CodecH265 && !v.h265 {
+		// 이 시청자는 떠 있는 H.265 를 풀지 못한다: 모두 받을 수 있는 H.264 로.
+		restart = true
+		kick = h.dropOthersLocked(v, others, now)
+		log.Printf("shared restart why=codec viewer=%s prefix=%04x kicked=%d", v.name, v.prefix, len(kick))
+		h.beginStart("codec")
 	}
 	log.Printf("hub join_pick viewer=%s prefix=%04x web=%t why=%s others=%d mine=%q used=%q restart=%t", v.name, v.prefix, v.web, proto.PickName(pick), others,
 		want.String(), h.params.String(), restart)
@@ -310,9 +307,10 @@ func (h *Hub) Join(v *Viewer, want proto.ServerParams, apply bool, wait time.Dur
 				v.track = proto.AudioCodecRaw // 소리를 받지 않으면 부호기를 만들지 않는다
 			}
 			v.aud.codec.Store(uint32(v.track))
+			v.vcodec = h.cur.codec
 			info := JoinInfo{Name: h.cur.name, VideoCodec: h.cur.codec, Params: h.params, AudioCodec: v.track, Viewers: len(h.viewers),
 				Settings: proto.OKSettings{BitRateKbps: uint32(h.cur.encoder.BitRateKbps(h.cur.params)), CapSupported: h.cur.encoder.CapSupported(), Encoder: h.cur.encoder.Name,
-					CodecPref: h.params.CodecPref, CodecAvail: proto.CodecBitH264, CodecWhy: codecWhy(h.params.CodecPref), HasPick: v.own, Pick: pick}}
+					CodecPref: h.params.CodecPref, CodecAvail: h.h265.avail(), CodecWhy: h.h265.why, HasPick: v.own, Pick: pick}}
 			h.prefillLocked(v)
 			v.active = true
 			h.mu.Unlock()
@@ -338,6 +336,24 @@ func (h *Hub) Join(v *Viewer, want proto.ServerParams, apply bool, wait time.Dur
 			return JoinInfo{}, errors.New("shared server start timeout")
 		}
 	}
+}
+
+// dropOthersLocked 는 [v] 말고 모두를 뺀다(부르는 쪽이 settings_changed 로 닫는다). 곧 되붙을 것이므로 그들이 못 받는 코덱은 다음 띄우기에서 고르지 않는다.
+func (h *Hub) dropOthersLocked(v *Viewer, others int, now time.Time) (kick []*Viewer) {
+	for o := range h.viewers {
+		if o != v {
+			kick = append(kick, o)
+			delete(h.viewers, o)
+			if !o.h265 && (v == nil || !v.sameDevice(o)) {
+				h.h265.kickedOld = true
+			}
+		}
+	}
+	h.pruneTracksLocked()
+	if others > 0 {
+		h.changeAt = now
+	}
+	return kick
 }
 
 // prefillLocked: 세션 메타 · 영상 설정 · GOP, 소리 코덱 · 소리 설정을 먼저.
@@ -473,6 +489,7 @@ func (h *Hub) stopLocked() *sharedServer {
 	old := h.cur
 	h.cur = nil
 	h.state = StateDown
+	h.h265.now = 0
 	h.lastErr = errors.New("shared server stopped")
 	h.clearCacheLocked()
 	return old
@@ -522,6 +539,7 @@ func (h *Hub) beginStart(why string) {
 	h.cur = nil
 	h.state = StateStarting
 	h.lastErr = nil
+	h.h265.begin(why)
 	ready := make(chan struct{})
 	h.ready = ready
 	h.clearCacheLocked()
@@ -551,7 +569,11 @@ func (h *Hub) doStart(ep int, old *sharedServer, params proto.ServerParams, read
 		return
 	}
 	t0 := time.Now()
-	s, pushed, err := h.startShared(params)
+	lostN := 0
+	s, pushed, err := h.startShared(ep, params, t0)
+	for err != nil && h.h265StartFailed(ep, why, err, time.Since(t0), &lostN) {
+		s, pushed, err = h.startShared(ep, params, t0)
+	}
 	if err != nil {
 		h.encs.Forget()
 	}
@@ -566,6 +588,7 @@ func (h *Hub) doStart(ep int, old *sharedServer, params proto.ServerParams, read
 	}
 	if err != nil {
 		h.state = StateDown
+		h.h265.now = 0
 		h.lastErr = fmt.Errorf("shared_start: %v", err)
 		var kick []*Viewer
 		for v := range h.viewers {
@@ -590,13 +613,37 @@ func (h *Hub) doStart(ep int, old *sharedServer, params proto.ServerParams, read
 	h.cur = s
 	h.state = StateUp
 	h.noCap = !s.encoder.CapSupported()
+	// 시청자를 둔 채 다시 띄웠는데 코덱이 달라졌다: 디코더를 새로 만들어야 하니 되붙게 한다.
+	var kick []*Viewer
+	for v := range h.viewers {
+		if v.active && v.vcodec != s.codec {
+			kick = append(kick, v)
+			delete(h.viewers, v)
+		}
+	}
+	h.pruneTracksLocked()
+	if len(kick) > 0 && len(h.viewers) == 0 {
+		h.armIdle()
+	}
+	codecWhy := h.h265.why
 	earlyWhy, earlyDetail := s.earlyWhy, s.earlyDetail
 	h.mu.Unlock()
 	if earlyWhy != "" {
 		defer h.serverGone(s, earlyWhy, earlyDetail+" early=1")
 	}
-	log.Printf("shared start scid=%08x fps=%d audio_codec=raw max_size=%d ms=%d jar_pushed=%t name=%q why=%s encoder=%s bitrate_kbps=%d cap=%t",
-		s.scid, params.MaxFps, params.MaxSize, time.Since(t0).Milliseconds(), pushed, s.name, why, s.encoder.Label(), s.encoder.BitRateKbps(params), s.encoder.CapSupported())
+	if len(kick) > 0 {
+		log.Printf("shared codec_changed codec=%s kicked=%d", codecName(s.codec), len(kick))
+		go func() {
+			for _, v := range kick {
+				v.kick("settings_changed")
+			}
+		}()
+	}
+	if s.encoder.H265 {
+		time.AfterFunc(noKeyLimit(), func() { h.checkFirstKey(s) })
+	}
+	log.Printf("shared start scid=%08x fps=%d audio_codec=raw max_size=%d ms=%d jar_pushed=%t name=%q why=%s encoder=%s bitrate_kbps=%d cap=%t codec=%s codec_why=%d",
+		s.scid, params.MaxFps, params.MaxSize, time.Since(t0).Milliseconds(), pushed, s.name, why, s.encoder.Label(), s.encoder.BitRateKbps(params), s.encoder.CapSupported(), codecName(s.codec), codecWhy)
 	if h.cfg.OnStart != nil {
 		h.cfg.OnStart(why)
 	}
@@ -624,6 +671,14 @@ func (h *Hub) serverGone(s *sharedServer, why, detail string) {
 		return
 	}
 	now := time.Now()
+	if s.encoder.H265 && why != "capture_reset" && !s.adbLost() {
+		kick := h.h265FailedLocked(s, why, detail, now)
+		h.mu.Unlock()
+		for _, v := range kick {
+			v.kick("settings_changed")
+		}
+		return
+	}
 	recent := h.restarts[:0]
 	for _, t := range h.restarts {
 		if now.Sub(t) < time.Minute {

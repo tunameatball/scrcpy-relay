@@ -474,6 +474,9 @@ func (s *Server) startSession(ctrl ctrlPath, h proto.Hello, web *webInfo) {
 	// 다시 맞추기: bit6 시청자만 넘침 때 스스로. 보내기 속도 상한은 UDP·WT 길만(PACE_MBPS), TCP·WS 는 없음.
 	ss.viewer.SetResync(h.Resync && !s.cfg.ResyncOff, ss.resyncPaceBps)
 	ss.viewer.SetOwn(web != nil, h.Settings != nil && h.Settings.OwnIfAlone)
+	if h.Settings != nil {
+		ss.viewer.SetCodecs(h.Settings.Codecs)
+	}
 	ss.touch()
 	s.mu.Lock()
 	byPrefix := s.byPrefix

@@ -126,8 +126,9 @@ The relay can also connect to a phone or tablet whose adb asks for permission (`
 
 1. Turn on USB debugging on the device, connect it to a computer with USB, and run `adb tcpip 5555`. The device goes
    back to USB-only after a restart, so repeat this then. The port of "Wireless debugging" (Android 11+) does not work.
-2. Set `ADB_ADDR=<device address>:5555` for the relay and start it. The relay uses the device's default H.264 encoder;
-   if the video does not work, choose another one with `VIDEO_ENCODER` (the relay log lists the names: `encoder pick … h264=`).
+2. Set `ADB_ADDR=<device address>:5555` for the relay and start it. The relay uses the device's default H.264 encoder,
+   or its hardware H.265 encoder when every viewer can play H.265. If the video does not work, try `VIDEO_CODEC=h264`
+   first, then choose another encoder with `VIDEO_ENCODER` (the relay log lists the names: `encoder pick … h264=`).
 3. The device shows "Allow USB debugging?". Compare the fingerprint with `fingerprint=` in the relay log
    (`adb auth ask …`), tick **Always allow from this computer** and press Allow. Without the tick only one connection is
    allowed, and the relay needs several.
@@ -153,6 +154,8 @@ authorizations" in the device's developer options.
 | `IDLE_S` | `15` | Close a session when its control path is silent this long (seconds). |
 | `SHARED_IDLE_S` | `60` | Stop the shared scrcpy server this long after the last viewer leaves (seconds). |
 | `VIDEO_ENCODER` | *(automatic)* | Name of the H.264 encoder on the device. Automatic: Redroid's (`OMX.redroid.h264.encoder`) if the device has it, otherwise the device's default. The relay asks the device once, before it first starts the server. |
+| `VIDEO_CODEC` | `auto` | `auto` uses H.265 when the device has a hardware H.265 encoder and every viewer can decode it in hardware, otherwise H.264. `h264` turns H.265 off. With Redroid it is H.264 unless `VIDEO_ENCODER_H265` is set. |
+| `VIDEO_ENCODER_H265` | *(automatic)* | Name of the H.265 encoder. Automatic: the first one the device lists as hardware. Needed if you set `VIDEO_ENCODER` and still want H.265, or to try a software encoder (slow). |
 | `VIDEO_BIT_RATE_KBPS` | `8000` | Video bit rate in kbit/s for viewers that do not ask for one, 2000 to 25000. Redroid's encoder ignores the bit rate, so there it changes nothing. |
 | `VIDEO_KEY_INTERVAL_S` | *(automatic)* | Seconds between key frames, 0.5 to 8. Automatic: not set for Redroid's encoder, 2.5 for others (scrcpy's own default of 10 makes viewers wait longer when they join and is too much video for the relay to remember). At 25 Mbps, more than about 4 seconds is also too much: someone who joins then waits for the next key frame. An encoder may ignore it, and many count it in frames as if the video always ran at 60 fps: when little changes on the screen, key frames come less often. |
 | `RESYNC` | *(on)* | `off` turns resync off (viewers wait for the next key frame after a break, as before). |
@@ -286,7 +289,11 @@ and the `Origin` check only stops browsers, not other clients. It was designed t
 - Devices other than Redroid: adb over TCP only (`adb tcpip`), not the TLS port of "Wireless debugging". Tested with a
   simulated device, not yet with a real phone. That includes the automatic encoder choice: a device's default encoder may
   not work well with scrcpy or may ignore the key frame interval. Then set `VIDEO_ENCODER`.
-- One device per relay. H.264 video only. Never run two relays against one device: at startup a relay kills
+- H.265 is used only when the device has a hardware H.265 encoder and every viewer can decode it in hardware; the stock
+  Redroid image has none, so Redroid stays on H.264 (unless `VIDEO_ENCODER_H265` names an encoder). A viewer that cannot play it, such as a 0.2.x app, switches everyone to
+  H.264, and the others briefly reconnect. If H.265 fails, the relay goes back to H.264. Checked with a simulated device
+  and a test pattern in Chrome on a Mac; not yet with a real phone's hardware encoder or decoder.
+- One device per relay. Never run two relays against one device: at startup a relay kills
   leftover shared scrcpy servers on the device, including the other relay's.
 - At most 3 viewers at once. Everyone sees the same video: each device keeps its own settings and uses them when it is
   alone, but follows the running ones when others are watching. When a viewer changes a video setting, the shared

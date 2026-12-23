@@ -130,7 +130,24 @@ attach OK to such a viewer continues after features u8, in bit order:
 | bit5 (`OK_PICK`) | pick u8 | only for viewers with caps bit4: 0 own, 1 follow, 2 recent_change, 3 apply; unknown = follow |
 
 bit1 and bit3 always come together. bits 2, 4, 6 and 7 are reserved and not sent. A receiver that meets an unknown bit cannot know the length of its bytes, so it stops reading there;
-fields that are cut off or were not reached count as absent. The relay currently produces H.264 only (avail is always 1).
+fields that are cut off or were not reached count as absent.
+
+**Choosing the codec.** All viewers receive one stream, so the relay uses H.265 only when all of these hold, and H.264 otherwise:
+
+- The device lists an H.265 encoder as `(hw)` (`scrcpy` `list_encoders`), or `VIDEO_ENCODER_H265` names one. Without that name, a device with Redroid's encoder stays on H.264, and so does one whose list is not
+  asked for (`VIDEO_ENCODER` set) or cannot be read. This, and `VIDEO_CODEC=h264`, decide `avail`.
+- Every attached viewer has codecs bit1. The web and the app set it only if they can decode H.265 in hardware. Viewers without the tail count as H.264 only.
+- codec_pref is not 1, and H.265 has not failed (below).
+
+The choice is made when a server starts, after the encoder list is read. A viewer that cannot decode the running H.265 makes the relay restart with H.264 (`shared restart why=codec`); the others
+are closed with `settings_changed` and reattach, since they need a new decoder. When that viewer leaves nothing changes: the codec is chosen again only when the server starts anew after everyone
+has left, or restarts because someone changed a setting. After `capture_reset` or `exit` the codec stays the same.
+
+If the H.265 server does not start within 5 seconds (less, down to 2, if reading the encoder list took long), the relay starts H.264 in the same attempt and no viewer is closed. If the adb connection is lost
+while it starts, that is not a failure: the relay tries once more with the same codec (`shared start_retry why=adb_lost`). If a running one fails (`ERROR: Capture/encoding error`, the server ends while the adb connection is still up, or frames without a
+key frame for twice the key interval, at least 5 seconds and that many frames at 60 fps, since many encoders count the interval in frames), all viewers are closed with `settings_changed` and H.264 starts. H.264 then stays until the server stops; after 2 failures within 10 minutes
+it stays until the relay restarts. A viewer that said it can decode H.265 but fails reattaches without bit1 (web: until the tab is closed, app: until the app is restarted).
+Log lines: `codec_switch from=h265 to=h264 why=start_fail|encoder_error|exit|no_key … fails=N off=true|false`, `shared codec_changed codec=… kicked=N`.
 
 **Whose settings are used.** The first rule that applies:
 
@@ -149,7 +166,8 @@ fields that are cut off or were not reached count as absent. The relay currently
 - Viewers without the tail say only fps and size. When they change those, the running bit rate and codec preference stay; when they start the server, the defaults are used.
 - Viewer side (web and app; shared cases in `own_vectors.json`): what the user picked is remembered on the device and changes only when the user picks something. A connection the user
   opens sends the remembered values; an automatic reconnect sends the values of the last OK, so a viewer that was following does not restart the server just because its connection
-  dropped. bitrate_kbps 0 ("Auto") means no preference: a different bit rate alone is not shown as following another device.
+  dropped. bitrate_kbps 0 and codec_pref 0 ("Auto") mean no preference: a different bit rate or codec alone is not
+  shown as following another device. The clients offer "Auto" and "H.264" only, because "Auto" already uses H.265 whenever it can.
 
 ### Audio encoders (relay/internal/audioenc)
 
@@ -210,8 +228,9 @@ Relay implementation details (relay/internal/hub):
 - Video encoder: before the first server start the relay asks the device once (`list_encoders=true cleanup=false`; without `cleanup=false` the server deletes its own jar). With
   `OMX.redroid.h264.encoder` in the list the command has `video_encoder=OMX.redroid.h264.encoder` and no `video_codec_options`. Otherwise it has no `video_encoder` and has
   `video_codec_options=i-frame-interval:float=2.5`. `VIDEO_ENCODER` and `VIDEO_KEY_INTERVAL_S` override this. If the list cannot be read, Redroid's name is used and the relay asks again at the next start; it also
-  asks again after a failed start. Log line: `encoder pick name=<name>|default source=list|unread ms=… h264="<name>:<hw|sw|hybrid> …"`.
-- Log lines (added): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|own|capture_reset|exit encoder=<name>|default bitrate_kbps=N cap=true|false`,
+  asks again after a failed start. Log line: `encoder pick name=<name>|default source=list|unread ms=… h264="<name>:<hw|sw|hybrid> …" h265="…"`.
+  For H.265 the command has `video_encoder=<name> video_codec=h265`.
+- Log lines (added): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|own|codec|capture_reset|exit encoder=<name>|default bitrate_kbps=N cap=true|false codec=h264|h265 codec_why=0|1|2`,
   `shared restart why=capture_reset|exit scid=<old scid> viewers=N line="…"|code=N|err="…"`, `shared restart why=settings|own from="fps=60 max_size=0 bitrate_kbps=8000 codec_pref=auto" to="…" kicked=N` (own: a viewer that was alone brought its own settings),
   `hub join_pick viewer=<session id> prefix=… web=true|false why=own|follow|recent_change|apply others=N mine="…" used="…" restart=true|false` (each attach),
   `shared stop why=idle idle_s=60|shutdown|restart_loop`, `shared server_kill scid=… result=ok|none|fail n=… ms=… err=…` (ok: killed; none: no matching process; fail: adb error, timeout or unexpected output; n = count before the kill),
@@ -275,7 +294,7 @@ Relay implementation details (relay/internal/logup):
 - The relay's 1-minute `stats` log line gains `viewers=N shared=up|down gop_overflow_n=N`.
   Remote input method fields at the very end of the line: ` ime_link=up|down ime_ver=N ime_up_n=N ime_down_n=N ime_reject_n=N ime_edits_n=N` (the last four count since the previous line: attached, detached, rejected by the nonce handshake, edits passed on).
   While audio encoders are running, ` enc_<flac|opus>_cpu_pct=N.NN enc_<flac|opus>_viewers=N` is appended per format (time spent encoding / the last 1 minute, in % of one core. If there is none, the field is absent too).
-- Shared server log lines: `shared start scid=… fps=… audio_codec=… ms=…`, `shared restart why=capture_reset|settings|exit`, `shared stop why=idle idle_s=60`.
+- Shared server log lines: `shared start scid=… fps=… audio_codec=… ms=…`, `shared restart why=capture_reset|settings|own|codec|exit`, `shared stop why=idle idle_s=60`.
 - Session lines (every session is attach): start `session start id=… prefix=… scid=00000000 mode=udp|tcp audio=… from=… attach=1 fps=60 max_size=0 audio_want=raw|flac|opus apply=true|false`
   (with a settings tail also ` want_bitrate_kbps=N want_codecs=N want_codec_pref=N own=true|false`; the web adds ` web=1 client="…"` last),
   ready `session id=… ready name="…" codec=… attach=1 fps=60 max_size=0 audio=raw viewers=N gop_ms=N bitrate_kbps=N codec_pref=auto|h264|h265`,
@@ -349,7 +368,7 @@ AOSP keyboard inside Redroid also pops up in the app's input field and covers th
 - Clients drop unknown frame types, so a client that does not use this feature keeps working.
 - Web: an "On-screen keyboard" row in the settings (same on PC and phone); the switch shows want. It is disabled after W_OK until IME_STATE and after disconnecting, and after a press until the next IME_STATE (after more than 25 seconds, "not responding").
   Web logs `Ui ime_set want= was_want= state=`, `Ime state= want= by= err=`, `Ime no_answer ms=`.
-- Logs: `ime start want= by= state_dir=`, `ime sync why=first|settings|capture_reset|exit want= was= now= result=ok|fail ms= err=`,
+- Logs: `ime start want= by= state_dir=`, `ime sync why=first|settings|own|codec|capture_reset|exit want= was= now= result=ok|fail ms= err=`,
   `ime set want= by= was= now= result= ms= err=`, `ime save_fail|load_fail err=`.
 
 ### Remote input method (RemoteIme, an input method just for Redroid)
@@ -562,7 +581,7 @@ W_OK:
 {"session":305419845, "token":3735928559, "name":"redroid14_x86_64", "codec":1748121140, "maxFps":60, "maxSize":0, "audio":"raw", "viewers":2, "shardSize":0, "features":1}
 ```
 
-- `session`, `token`: used for the ATTACH of the media path (u32, decimal). `codec`: video codec id (`constants.json` `scrcpy_codec`, currently H264).
+- `session`, `token`: used for the ATTACH of the media path (u32, decimal). `codec`: video codec id (`constants.json` `scrcpy_codec`, H264 or H265).
 - `maxFps`, `maxSize`: the current server values. `audio`: the audio actually received (`"raw"|"flac"|"opus"`; `"raw"` if the encoder could not be created; `"off"` if audio is off). `viewers`: the count including itself. `shardSize`: 0 (not used).
 - `wt` (only when want is `"wt"` and the WT entry is on): `{"url":"https://relay.example.com:27201/wt", "hash":"<base64 SHA-256>", "token":"<32 hex>"}`.
   The host name of `url` is the host name of the `/ws` Origin, the port is the WT entry's. `hash` is the SHA-256 of the WT certificate DER (browser `serverCertificateHashes`). `token` is for this session, single use, within 10 seconds.

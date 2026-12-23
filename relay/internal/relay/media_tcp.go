@@ -43,7 +43,7 @@ type tcpVideoOut struct {
 func (o *tcpVideoOut) send(p proto.Packet) error {
 	ss := o.ss
 	ss.spike()
-	if proto.HasIDR(p.Data) {
+	if p.HasKeyNAL() {
 		ss.keyN.Add(1)
 	}
 	if _, err := o.c.Write(p.Wire()); err != nil {

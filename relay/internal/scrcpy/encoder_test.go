@@ -28,7 +28,7 @@ func command(t *testing.T, e Encoder) string {
 
 // Redroid 가 아니면 이름 칸이 없고(기기의 기본) 키 간격이 들어간다. 나머지는 Redroid 명령과 같다.
 func TestDefaultEncoderCommand(t *testing.T) {
-	red := command(t, Encoder{redroidEncoder})
+	red := command(t, Encoder{Name: redroidEncoder})
 	want := strings.Replace(red, "video_encoder=OMX.redroid.h264.encoder ", "", 1)
 	want = strings.Replace(want, "video_bit_rate=8000000 ", "video_bit_rate=8000000 video_codec_options=i-frame-interval:float=2.5 ", 1)
 	if got := command(t, Encoder{}); got != want {
@@ -38,14 +38,14 @@ func TestDefaultEncoderCommand(t *testing.T) {
 
 func TestEncoderSettings(t *testing.T) {
 	reset(t)
-	red := command(t, Encoder{redroidEncoder})
+	red := command(t, Encoder{Name: redroidEncoder})
 	for _, c := range []struct {
 		interval, dev, want string
 		enc                 Encoder
 	}{
-		{"", "", "", Encoder{redroidEncoder}},
-		{"4", "", "video_codec_options=i-frame-interval:float=4 ", Encoder{redroidEncoder}},
-		{"1.5", "", "video_codec_options=i-frame-interval:float=1.5 ", Encoder{"c2.x"}},
+		{"", "", "", Encoder{Name: redroidEncoder}},
+		{"4", "", "video_codec_options=i-frame-interval:float=4 ", Encoder{Name: redroidEncoder}},
+		{"1.5", "", "video_codec_options=i-frame-interval:float=1.5 ", Encoder{Name: "c2.x"}},
 		{"4", "bitrate-mode=1", "video_codec_options=bitrate-mode=1 ", Encoder{}},
 	} {
 		if err := SetKeyInterval(c.interval); err != nil {
@@ -74,7 +74,7 @@ func TestEncoderSettings(t *testing.T) {
 		}
 	}
 	_, _, _ = SetVideoEncoder(""), SetKeyInterval(""), SetDevVideoCodecOptions("")
-	if command(t, Encoder{redroidEncoder}) != red {
+	if command(t, Encoder{Name: redroidEncoder}) != red {
 		t.Error("not restored")
 	}
 }

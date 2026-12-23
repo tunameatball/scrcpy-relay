@@ -129,7 +129,22 @@ bit7 이 섰는데 24바이트보다 짧으면 ERR `short attach hello`. 24바�
 | bit5(`OK_PICK`) | pick u8 | caps bit4 를 보낸 시청자에게만: 0 own, 1 follow, 2 recent_change, 3 apply. 모르는 값은 follow |
 
 bit1 과 bit3 은 늘 함께 온다. bit2·4·6·7 은 예약이고 보내지 않는다. 받는 쪽은 모르는 비트의 길이를 알 수 없으므로 거기서 읽기를 그친다. 잘렸거나 읽지 못한 칸은 없는 것으로 본다.
-지금 중계기는 H.264 만 낸다(avail 은 늘 1).
+
+**코덱 고르기.** 시청자는 모두 한 스트림을 받는다. 그래서 중계기는 아래가 모두 맞을 때만 H.265 를 쓰고, 아니면 H.264 를 쓴다:
+
+- 기기의 목록(`scrcpy` `list_encoders`)에 `(hw)` 로 적힌 H.265 인코더가 있거나, `VIDEO_ENCODER_H265` 로 이름을 정했다. 이름을 정하지 않았으면 Redroid 의 인코더가 있는 기기, 목록을 묻지 않거나(`VIDEO_ENCODER` 를 정함)
+  읽지 못한 기기는 H.264 그대로다. 이것과 `VIDEO_CODEC=h264` 가 `avail` 을 정한다.
+- 붙은 시청자가 모두 codecs bit1 을 보냈다. 웹과 앱은 H.265 를 하드웨어로 풀 수 있을 때만 세운다. 꼬리가 없는 시청자는 H.264 만 받는 것으로 본다.
+- codec_pref 가 1 이 아니고, H.265 가 실패한 적이 없다(아래).
+
+고르는 때는 서버를 띄울 때, 인코더 목록을 읽은 뒤다. 떠 있는 H.265 를 풀지 못하는 시청자가 붙으면 H.264 로 다시 띄운다(`shared restart why=codec`). 다른 시청자는 디코더를 새로 만들어야 하므로
+`settings_changed` 로 닫혀 되붙는다. 그 시청자가 나가도 바꾸지 않는다: 모두 나가 서버가 내려간 뒤 새로 뜨거나, 누가 설정을 바꿔 다시 띄울 때만 다시 고른다. `capture_reset`·`exit` 뒤에는 코덱이 그대로다.
+
+H.265 서버가 5초(인코더 목록을 읽는 데 오래 걸렸으면 그만큼 줄여 짧으면 2초) 안에 뜨지 못하면 같은 띄우기 안에서 H.264 로 띄우고 시청자는 닫지 않는다. 띄우는 도중 adb 연결이 끊긴 것은 실패로
+세지 않고, 같은 코덱으로 한 번 더 해 본다(`shared start_retry why=adb_lost`). 떠 있다가 실패하면(`ERROR: Capture/encoding error`, adb 연결은 살아 있는데 서버가 끝남, 키 간격의 두 배(적어도 5초, 그리고 60fps 로 그만큼의 프레임. 간격을 프레임 수로
+세는 인코더가 많다) 동안 키프레임 없이 프레임만 옴) 시청자를 모두 `settings_changed` 로 닫고 H.264 로 띄운다. 그 뒤로는 서버가 내려갈 때까지 H.264 이고, 10분 안에 2번 실패하면 중계기를 다시 띄울 때까지 H.264 다.
+풀 수 있다고 했는데 풀지 못한 시청자는 bit1 없이 되붙는다(웹: 탭을 닫을 때까지, 앱: 앱을 다시 켤 때까지).
+로그 줄: `codec_switch from=h265 to=h264 why=start_fail|encoder_error|exit|no_key … fails=N off=true|false`, `shared codec_changed codec=… kicked=N`.
 
 **누구의 설정을 쓰나.** 먼저 맞는 줄을 쓴다:
 
@@ -147,7 +162,8 @@ bit1 과 bit3 은 늘 함께 온다. bit2·4·6·7 은 예약이고 보내지 �
   코덱은 그대로일 때. 새 값은 적어 두고 다음에 띄울 때 쓴다.
 - 꼬리가 없는 시청자는 fps 와 크기만 말한다. 그것을 바꾸면 지금 비트레이트와 코덱 바람은 그대로 두고, 서버를 띄우면 기본값을 쓴다.
 - 시청자 쪽(웹·앱, 공용 표 `own_vectors.json`): 사용자가 고른 값은 기기에 기억하고, 사용자가 고를 때만 바꾼다. 사용자가 연 연결은 기억한 값을, 저절로 되붙기는 마지막 OK 의 값을 보낸다.
-  그래서 따르던 시청자가 연결이 끊겼다는 까닭만으로 서버를 다시 띄우지 않는다. bitrate_kbps 0("자동")은 바람이 없다는 뜻이다: 비트레이트만 다른 것은 다른 기기를 따르는 것으로 보이지 않는다.
+  그래서 따르던 시청자가 연결이 끊겼다는 까닭만으로 서버를 다시 띄우지 않는다. bitrate_kbps 0 과 codec_pref 0("자동")은 바람이 없다는 뜻이다: 비트레이트나 코덱만 다른 것은 다른 기기를 따르는 것으로
+  보이지 않는다. 화면에는 "자동" 과 "H.264" 만 둔다. "자동" 이 될 때마다 이미 H.265 를 쓰기 때문이다.
 
 ### 소리 부호기 (relay/internal/audioenc)
 
@@ -208,8 +224,9 @@ bit1 과 bit3 은 늘 함께 온다. bit2·4·6·7 은 예약이고 보내지 �
 - 영상 인코더: 서버를 처음 띄우기 전에 기기에 한 번 묻는다(`list_encoders=true cleanup=false`. `cleanup=false` 가 없으면 서버가 자기 jar 를 지운다). 목록에
   `OMX.redroid.h264.encoder` 가 있으면 명령에 `video_encoder=OMX.redroid.h264.encoder` 를 넣고 `video_codec_options` 는 넣지 않는다. 없으면 `video_encoder` 를 빼고
   `video_codec_options=i-frame-interval:float=2.5` 를 넣는다. `VIDEO_ENCODER`·`VIDEO_KEY_INTERVAL_S` 가 이것보다 앞선다. 목록을 못 읽으면 Redroid 이름으로 띄우고 다음에 다시 묻는다. 띄우기에
-  실패한 뒤에도 다시 묻는다. 로그 줄: `encoder pick name=<이름>|default source=list|unread ms=… h264="<이름>:<hw|sw|hybrid> …"`.
-- 로그 줄(더함): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|own|capture_reset|exit encoder=<이름>|default bitrate_kbps=N cap=true|false`,
+  실패한 뒤에도 다시 묻는다. 로그 줄: `encoder pick name=<이름>|default source=list|unread ms=… h264="<이름>:<hw|sw|hybrid> …" h265="…"`.
+  H.265 면 명령에 `video_encoder=<이름> video_codec=h265` 를 넣는다.
+- 로그 줄(더함): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|own|codec|capture_reset|exit encoder=<이름>|default bitrate_kbps=N cap=true|false codec=h264|h265 codec_why=0|1|2`,
   `shared restart why=capture_reset|exit scid=<옛 scid> viewers=N line="…"|code=N|err="…"`, `shared restart why=settings|own from="fps=60 max_size=0 bitrate_kbps=8000 codec_pref=auto" to="…" kicked=N`(own: 혼자인 시청자가 자기 설정을 가져왔다),
   `hub join_pick viewer=<session id> prefix=… web=true|false why=own|follow|recent_change|apply others=N mine="…" used="…" restart=true|false`(붙을 때마다),
   `shared stop why=idle idle_s=60|shutdown|restart_loop`, `shared server_kill scid=… result=ok|none|fail n=… ms=… err=…`(ok 끝냄, none 맞는 프로세스 없음, fail adb 오류·시간 초과·이상한 출력, n = 끝내기 전 개수),
@@ -273,7 +290,7 @@ bit1 과 bit3 은 늘 함께 온다. bit2·4·6·7 은 예약이고 보내지 �
 - 중계기의 1분 `stats` 로그 줄에 `viewers=N shared=up|down gop_overflow_n=N` 을 더한다.
   줄 맨 끝에 원격 입력기 칸: ` ime_link=up|down ime_ver=N ime_up_n=N ime_down_n=N ime_reject_n=N ime_edits_n=N`(뒤 넷은 지난 줄 뒤로 센 수: 붙음·끊김·nonce 확인 거절·넘긴 편집).
   소리 부호기가 돌면 꼴마다 ` enc_<flac|opus>_cpu_pct=N.NN enc_<flac|opus>_viewers=N` 을 더 붙인다(부호화에 쓴 시간 / 지난 1분, 코어 하나 기준 %. 없으면 칸도 없다).
-- 공유 서버 로그 줄: `shared start scid=… fps=… audio_codec=… ms=…`, `shared restart why=capture_reset|settings|exit`, `shared stop why=idle idle_s=60`.
+- 공유 서버 로그 줄: `shared start scid=… fps=… audio_codec=… ms=…`, `shared restart why=capture_reset|settings|own|codec|exit`, `shared stop why=idle idle_s=60`.
 - 세션 줄(세션은 모두 attach): 시작 `session start id=… prefix=… scid=00000000 mode=udp|tcp audio=… from=… attach=1 fps=60 max_size=0 audio_want=raw|flac|opus apply=true|false`
   (설정 꼬리가 있으면 ` want_bitrate_kbps=N want_codecs=N want_codec_pref=N own=true|false` 도, 웹은 맨 뒤에 ` web=1 client="…"`),
   준비 `session id=… ready name="…" codec=… attach=1 fps=60 max_size=0 audio=raw viewers=N gop_ms=N bitrate_kbps=N codec_pref=auto|h264|h265`,
@@ -347,7 +364,7 @@ AOSP 키보드가 앱 입력칸에서 함께 떠 화면을 가리기 때문이�
 - 클라이언트는 모르는 type 을 버리므로, 이 기능을 쓰지 않는 클라이언트도 그대로 돈다.
 - 웹: 설정 칸 "화면 키보드 켜기" 줄(PC·폰 같음), 스위치는 want. W_OK 뒤 IME_STATE 전·끊긴 뒤에는 막고, 누르면 다음 IME_STATE 까지 막는다(25초 넘으면 "답하지 않아요").
   웹 로그 `Ui ime_set want= was_want= state=`, `Ime state= want= by= err=`, `Ime no_answer ms=`.
-- 로그: `ime start want= by= state_dir=`, `ime sync why=first|settings|capture_reset|exit want= was= now= result=ok|fail ms= err=`,
+- 로그: `ime start want= by= state_dir=`, `ime sync why=first|settings|own|codec|capture_reset|exit want= was= now= result=ok|fail ms= err=`,
   `ime set want= by= was= now= result= ms= err=`, `ime save_fail|load_fail err=`.
 
 ### 원격 입력기 (Redroid 전용 입력기 RemoteIme)
@@ -558,7 +575,7 @@ W_OK:
 {"session":305419845, "token":3735928559, "name":"redroid14_x86_64", "codec":1748121140, "maxFps":60, "maxSize":0, "audio":"raw", "viewers":2, "shardSize":0, "features":1}
 ```
 
-- `session`·`token`: 미디어 길 ATTACH 에 쓴다(u32, 10진수). `codec`: 영상 코덱 id(`constants.json` `scrcpy_codec`, 지금 H264).
+- `session`·`token`: 미디어 길 ATTACH 에 쓴다(u32, 10진수). `codec`: 영상 코덱 id(`constants.json` `scrcpy_codec`, H264 또는 H265).
 - `maxFps`·`maxSize`: 지금 서버 값. `audio`: 실제로 받을 소리(`"raw"|"flac"|"opus"`, 부호기를 못 만들면 `"raw"`, 소리를 끄면 `"off"`). `viewers`: 자기를 넣은 수. `shardSize`: 0(쓰지 않음).
 - `wt`(want `"wt"` 이고 WT 입구가 켜졌을 때만): `{"url":"https://relay.example.com:27201/wt", "hash":"<base64 SHA-256>", "token":"<32 hex>"}`.
   `url` 의 이름은 `/ws` 의 Origin 이름, 포트는 WT 입구. `hash` 는 WT 인증서 DER 의 SHA-256(브라우저 `serverCertificateHashes`). `token` 은 이 세션에 한 번만, 10초 안에 쓴다.

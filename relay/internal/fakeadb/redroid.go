@@ -25,10 +25,12 @@ import (
 )
 
 type Redroid struct {
-	auth     fakeAuth
-	encoders string // 인코더 목록(encoders.go)
-	t        *testing.T
-	ln       net.Listener
+	auth       fakeAuth
+	encoders   string // 인코더 목록(encoders.go)
+	broken     string // 목록에는 있으나 열리지 않는 인코더
+	brokenFail func(*Scrcpy)
+	t          *testing.T
+	ln         net.Listener
 
 	mu        sync.Mutex
 	fs        map[string][]byte
@@ -429,6 +431,7 @@ type fStream struct {
 	f          *Redroid
 	local, rem uint32
 	send       func(msg)
+	drop       func() // adb 연결을 끊는다
 	acks       chan struct{}
 	out        chan []byte // nil 항목 = 다 보낸 뒤 닫기
 	onData     func([]byte)
@@ -531,7 +534,7 @@ func (f *Redroid) conn(c net.Conn) {
 		case aOPEN:
 			dest := strings.TrimRight(string(m.data), "\x00")
 			next++
-			s := &fStream{f: f, local: next, rem: m.arg0, send: send, acks: make(chan struct{}, 1), out: make(chan []byte, 8192), closed: make(chan struct{})}
+			s := &fStream{f: f, local: next, rem: m.arg0, send: send, drop: func() { c.Close() }, acks: make(chan struct{}, 1), out: make(chan []byte, 8192), closed: make(chan struct{})}
 			id := next
 			s.onClose = func() { smu.Lock(); delete(streams, id); smu.Unlock() }
 			if !f.open(dest, s) {
@@ -875,6 +878,7 @@ type Scrcpy struct {
 	ctrlIn    bytes.Buffer
 	dead      bool
 	noEncoder string // 명령이 고른 인코더가 이 기기에 없다(encoders.go)
+	fail      func(*Scrcpy)
 }
 
 func (f *Redroid) startServer(cmd string, sh *fStream) {
@@ -892,17 +896,26 @@ func (f *Redroid) startServer(cmd string, sh *fStream) {
 	f.mu.Unlock()
 	// 서버 jar 가 처음 찍는 줄(흉내).
 	inst.Out("[server] INFO: Device: [redroid] redroid redroid14_x86_64 (Android 14)")
-	if m := videoEncoderRe.FindStringSubmatch(cmd); m != nil && !strings.Contains(f.encoderList(), "--video-encoder="+m[1]+" ") {
-		inst.mu.Lock()
-		inst.noEncoder = m[1]
-		inst.mu.Unlock()
-		inst.video <- make([]byte, 1+64)
-		return
+	if m := videoEncoderRe.FindStringSubmatch(cmd); m != nil {
+		broken, fail := f.isBroken(m[1])
+		if broken || !strings.Contains(f.encoderList(), "--video-encoder="+m[1]+" ") {
+			inst.mu.Lock()
+			inst.noEncoder = m[1]
+			if broken {
+				inst.fail = fail
+			}
+			inst.mu.Unlock()
+			inst.video <- make([]byte, 1+64)
+			return
+		}
 	}
 	// 영상 머리: 더미 0 · 이름 64B · 코덱 h264. 그다음 세션 메타(1536x720 이라 치자).
 	hdr := make([]byte, 1+64+4)
 	copy(hdr[1:], "redroid14_x86_64")
-	binary.BigEndian.PutUint32(hdr[65:], 0x68323634)
+	binary.BigEndian.PutUint32(hdr[65:], proto.CodecH264)
+	if strings.Contains(cmd, " video_codec=h265 ") {
+		binary.BigEndian.PutUint32(hdr[65:], proto.CodecH265)
+	}
 	inst.video <- hdr
 	// 세션 메타: 머리만, 길이 칸은 높이(720).
 	meta := make([]byte, 12)
@@ -975,7 +988,12 @@ func (s *Scrcpy) accept(st *fStream) bool {
 			s.mu.Unlock()
 		}
 		if s.noEncoder != "" { // 진짜 서버는 소켓 셋을 받은 뒤에 인코더를 만들고, 없으면 코덱을 보내기 전에 끝난다
+			fail := s.fail
 			go func() {
+				if fail != nil {
+					fail(s)
+					return
+				}
 				s.ErrOut("[server] ERROR: Video encoder '" + s.noEncoder + "' for h264 not found")
 				s.Kill(1)
 			}()

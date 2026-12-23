@@ -9,6 +9,10 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ### Added
 
+- **Relay, H.265**: when the device has a hardware H.265 encoder and every viewer can decode it in hardware, the relay uses
+  H.265, which looks better at the same bit rate. Otherwise it stays on H.264, as it does with Redroid unless you set `VIDEO_ENCODER_H265`. A viewer that cannot
+  play H.265 (for example a 0.2.x app) switches everyone to H.264, and if H.265 fails the relay goes back to H.264 by itself.
+  New variables `VIDEO_CODEC` and `VIDEO_ENCODER_H265` (PROTOCOL "Choosing the codec"). Not yet checked with a real phone.
 - **Web and app, bit rate setting**: choose Auto, 4, 8, 15 or 25 Mbps in the view settings. It is dimmed, with the reason, when
   the device's encoder ignores it (Redroid) or the relay is older than 0.3.0.
 - **Web and app, settings per device**: each device remembers its own frame rate and bit rate. They are used when it watches
@@ -18,7 +22,7 @@ and the whole repository shares one version number ([Semantic Versioning](https:
   simulated device only.
 - **Protocol, settings tail**: a viewer can now also ask for a bit rate, say which video codecs it can decode, and ask that its
   settings be used only while no other device is watching. The relay answers with the values in use. Older apps, browsers
-  and relays keep working: without the tail every byte is the same as in 0.2.1. The relay still sends H.264 only
+  and relays keep working: without the tail every byte is the same as in 0.2.1.
   (PROTOCOL "Settings tail").
 - **Relay, automatic video encoder**: devices other than Redroid no longer need an encoder name. The relay asks the device
   once which encoders it has. With Redroid's encoder the server command is exactly the same as in 0.2.1; without it the

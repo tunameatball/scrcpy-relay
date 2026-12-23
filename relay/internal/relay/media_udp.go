@@ -63,7 +63,7 @@ func (o *udpVideoOut) send(p proto.Packet) error {
 		flags |= proto.FlagKey
 		ss.keyN.Add(1)
 		// 설정 패킷을 키프레임 앞에 다시(Redroid 는 키프레임 안에 SPS 를 넣어 보내 보통은 덤).
-		if o.lastConfig != nil && !proto.HasSPS(p.Data) {
+		if o.lastConfig != nil && !p.HasSPS() {
 			o.frame++
 			if err := ss.sendFrame(o.frame, o.lastConfigHead, uint32(len(o.lastConfig)), o.lastConfig, proto.FlagConfig); err != nil {
 				return err

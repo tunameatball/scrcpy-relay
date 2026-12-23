@@ -33,7 +33,7 @@ func TestConstantsMatchProtocol(t *testing.T) {
 	check("attach_stream", map[string]int64{"VIDEO": 0, "AUDIO": 1, "WEB_MEDIA": AttachWebMedia})
 	check("web_channel", map[string]int64{"VIDEO": WebChanVideo, "AUDIO": WebChanAudio, "AUDIO_CODEC": WebChanAudioCodec})
 	check("audio_codec_byte", map[string]int64{"RAW": AudioCodecRaw, "FLAC": AudioCodecFlac, "OPUS": AudioCodecOpus})
-	check("scrcpy_codec", map[string]int64{"H264": CodecH264, "AAC": CodecAAC, "RAW": CodecRaw, "FLAC": CodecFlac, "OPUS": CodecOpus})
+	check("scrcpy_codec", map[string]int64{"H264": CodecH264, "H265": CodecH265, "AAC": CodecAAC, "RAW": CodecRaw, "FLAC": CodecFlac, "OPUS": CodecOpus})
 	check("scrcpy_header_flags", map[string]int64{"SESSION_BIT": 63, "CONFIG_BIT": 62, "KEY_BIT": 61})
 	if ScrcpySession != 1<<63 || ScrcpyConfig != 1<<62 || ScrcpyKey != 1<<61 {
 		t.Error("scrcpy header bits")

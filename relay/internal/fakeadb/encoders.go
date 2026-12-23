@@ -31,6 +31,25 @@ var videoEncoderRe = regexp.MustCompile(` video_encoder=(\S+)`)
 // SetEncoders 는 이 기기의 인코더 목록을 바꾼다(기본 RedroidEncoders).
 func (f *Redroid) SetEncoders(list string) { f.mu.Lock(); f.encoders = list; f.mu.Unlock() }
 
+// BreakEncoder 는 그 이름의 인코더를 열지 못하게 한다(목록에는 그대로 있다). 빈 글이면 푼다.
+func (f *Redroid) BreakEncoder(name string) { f.BreakEncoderAs(name, nil) }
+
+// BreakEncoderAs 는 그 인코더로 띄운 서버가 소켓 셋을 받은 뒤 [fail] 을 하게 한다(nil 이면 진짜 서버처럼 오류를 찍고 끝난다). 영상 머리는 보내지 않는다.
+func (f *Redroid) BreakEncoderAs(name string, fail func(*Scrcpy)) {
+	f.mu.Lock()
+	f.broken, f.brokenFail = name, fail
+	f.mu.Unlock()
+}
+
+// DropAdb 는 이 서버를 띄운 adb 연결을 끊는다.
+func (s *Scrcpy) DropAdb() { s.shell.drop() }
+
+func (f *Redroid) isBroken(name string) (bool, func(*Scrcpy)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.broken == name, f.brokenFail
+}
+
 func (f *Redroid) encoderList() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

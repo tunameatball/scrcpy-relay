@@ -83,6 +83,9 @@ func loadConfig() (relay.Config, error) {
 	if err := scrcpy.SetVideoEncoder(env("VIDEO_ENCODER", os.Getenv("DEV_VIDEO_ENCODER"))); err != nil {
 		return cfg, fmt.Errorf("VIDEO_ENCODER: %w", err)
 	}
+	if err := scrcpy.SetH265(os.Getenv("VIDEO_CODEC"), os.Getenv("VIDEO_ENCODER_H265")); err != nil {
+		return cfg, err
+	}
 	if err := scrcpy.SetKeyInterval(os.Getenv("VIDEO_KEY_INTERVAL_S")); err != nil {
 		return cfg, fmt.Errorf("VIDEO_KEY_INTERVAL_S: %w", err)
 	}
