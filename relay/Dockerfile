@@ -4,7 +4,7 @@
 # 소리 부호기(FLAC: xiph libFLAC, Opus: xiph libopus + hraban/opus)를 cgo 로 쓰므로 Alpine(musl)에서 빌드하고 정적으로 묶는다.
 # 최종 이미지는 scratch 위에 바이너리 하나다. 아키텍처는 빌드하는 기계를 따른다(amd64·arm64).
 # 이미지는 태그와 다이제스트로 고정한다.
-# 웹 보기 화면(web/, TypeScript): 형 검사·시험(규약 상수·벡터) 뒤 esbuild 결과를 relay/webui/dist 로(go:embed). JS 예산(gzip 48KB)을 넘으면 실패한다.
+# 웹 보기 화면(web/, TypeScript): 형 검사·시험(규약 상수·벡터) 뒤 esbuild 결과를 relay/webui/dist 로(go:embed). 크기 예산(web/build.mjs)을 넘으면 실패한다.
 FROM node:26.12.0-alpine@sha256:6f08a523443ddedf52941874c203475b0ad503e859ad70cb26ab8be9a517dbd5 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./

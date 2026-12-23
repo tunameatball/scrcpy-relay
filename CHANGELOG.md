@@ -16,6 +16,12 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 - **Web, packet loss**: over WebTransport the web client froze until the next key frame after losing a frame. It now
   asks the relay for the GOP right away, as the app already did (`Video resync why=udp_loss`).
 
+### Changed
+
+- Web: the audio receiver is now a separate script that loads with low priority after the page, so the JS needed for
+  the first screen drops from 48.7 KB to 42.0 KB gzip. Audio that arrives before the script is queued. The 50 KB budget
+  covers the first-load scripts only; later scripts have their own budget of 16 KB.
+
 ## [0.2.1] - 2026-12-22
 
 **Updating:** install the new input method (`android/ime`) first, then update the relay. The new relay rejects an

@@ -573,6 +573,8 @@ Every minute `Perf js_heap_mb= js_heap_limit_mb= log_queue_n= log_drop_n=`, ever
 `aud_gain` = the multiplier for audio volume (3 decimal places, 100%→1.000, 70%→0.251, 0%→0.000; separate from muting audio; same scale as the app). The setting is 0~100% (in steps of 5); the multiplier is silence at 0%, otherwise 10^(40×(p/100−1)/20). On change, log `Audio gain pct=<p> db=<dB|mute> from=sheet`.
 The audio fields have the same names and order as the app's `AudioPlayer.STATS_FIELDS` (`aud_trk_q_ms` = worklet output ring, `aud_play_lat_ms` = output ring + outputLatency, `aud_play_lat_max_ms` is `-`).
 At the end of a session one `Audio summary …` line (the audio fields of the app summary + `aud_track_underrun_n aud_hold_ms aud_ring_drop_ms aud_pts_fill_ms aud_pts_jump_n`)
+The web fetches its audio receiver as a separate script. Audio that arrives before the script is queued (the format and config always, packets for 100 ms): `Audio chunk ms= queued_n= drop_n= fail_n=`
+once per session when it had to wait. A failed fetch is tried again every 2 seconds, 5 times in all (`Audio chunk_fail n= retry=0|1`); after that the session goes on without audio.
 The relay's session lines add ` web=1 client="…"` to the attach session lines.
 
 ## UDP

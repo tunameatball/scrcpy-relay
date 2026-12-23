@@ -571,6 +571,8 @@ wt 면 브라우저 getStats 칸 `wt_rtt_ms= wt_rtt_var_ms= wt_min_rtt_ms= wt_pk
 `aud_gain` = 소리 크기의 곱하는 값(소수 셋째 자리, 100%→1.000, 70%→0.251, 0%→0.000, 소리 끄기와는 따로, 앱과 같은 눈금). 설정은 0~100%(5 단위), 곱하는 값은 0% 무음, 그 밖 10^(40×(p/100−1)/20). 바뀔 때 로그 `Audio gain pct=<p> db=<dB|mute> from=sheet`.
 소리 칸은 앱 `AudioPlayer.STATS_FIELDS` 와 같은 이름·차례다(`aud_trk_q_ms` = 워클릿 출력 고리, `aud_play_lat_ms` = 출력 고리 + outputLatency, `aud_play_lat_max_ms` 는 `-`).
 세션 끝에 `Audio summary …` 한 줄(앱 summary 의 소리 칸 + `aud_track_underrun_n aud_hold_ms aud_ring_drop_ms aud_pts_fill_ms aud_pts_jump_n`)
+웹은 소리 받기 코드를 따로 받는다. 그것이 오기 전에 온 소리는 줄에 둔다(꼴·설정은 늘, 패킷은 100ms 까지). 기다린 세션에는 `Audio chunk ms= queued_n= drop_n= fail_n=` 한 줄이 남는다.
+받기에 실패하면 2초마다 모두 5번 해 보고(`Audio chunk_fail n= retry=0|1`), 그래도 안 되면 그 세션은 소리 없이 이어진다.
 중계기 세션 줄은 attach 세션 줄에 ` web=1 client="…"` 를 더한다.
 
 ## UDP
