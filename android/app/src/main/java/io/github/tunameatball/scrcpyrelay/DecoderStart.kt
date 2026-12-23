@@ -42,6 +42,8 @@ class DecoderStart(private val delaysMs: LongArray = DELAYS_MS) {
         return Step.Retry(d)
     }
 
+    fun reset() { hwFails = 0; software = false; nextAtMs = 0 }
+
     companion object {
         /** 하드웨어 실패 뒤 기다림. 넷째 실패에서 소프트웨어로(합 1.7초). */
         val DELAYS_MS = longArrayOf(200, 500, 1_000)

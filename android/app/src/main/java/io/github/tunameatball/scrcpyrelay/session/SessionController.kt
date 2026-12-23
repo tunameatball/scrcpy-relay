@@ -26,7 +26,7 @@ import io.github.tunameatball.scrcpyrelay.log.AppLog
 import io.github.tunameatball.scrcpyrelay.log.LogSync
 import io.github.tunameatball.scrcpyrelay.quietly
 import io.github.tunameatball.scrcpyrelay.scrcpy.ControlWriter
-import io.github.tunameatball.scrcpyrelay.scrcpy.H264
+import io.github.tunameatball.scrcpyrelay.scrcpy.VideoCodec
 import io.github.tunameatball.scrcpyrelay.scrcpy.ScrcpySession
 import io.github.tunameatball.scrcpyrelay.scrcpy.Transport
 import io.github.tunameatball.scrcpyrelay.scrcpy.VideoPacket
@@ -323,7 +323,8 @@ class SessionController(
             currentDecoder = dec
             if (opts.preDecoder) {
                 val (pw, ph) = lastVideoSize()
-                Thread({ dec.prepare(pw, ph) }, "decoder-prepare").apply { isDaemon = true; start() }
+                val pv = lastVideoCodec()
+                Thread({ dec.prepare(pw, ph, pv) }, "decoder-prepare").apply { isDaemon = true; start() }
             }
             val openT0 = SystemClock.elapsedRealtime()
             val (rHost, rPort) = relayAddr()
@@ -331,7 +332,8 @@ class SessionController(
             val mem = OwnSettings.mem(a.getSharedPreferences("main", android.content.Context.MODE_PRIVATE))
             val send = own.toSend(mem)
             maxFps = send.fps
-            AppLog.i("Config", "own_send fps=${send.fps} bitrate_kbps=${send.kbps} mem=${mem.fps}/${mem.kbps} live=${own.live != null} apply=$apply")
+            val codecs = io.github.tunameatball.scrcpyrelay.VideoCaps.bits(a)
+            AppLog.i("Config", "own_send fps=${send.fps} bitrate_kbps=${send.kbps} codec_pref=${send.codec} codecs=$codecs mem=${mem.fps}/${mem.kbps}/${mem.codec} live=${own.live != null} apply=$apply")
             val s = ScrcpySession.open(
                 relayHost = rHost,
                 relayPort = rPort,
@@ -340,7 +342,7 @@ class SessionController(
                 audio = audioOn,
                 want = io.github.tunameatball.scrcpyrelay.relay.RelayProtocol.Shared(maxFps, audioCodec),
                 apply = apply,
-                settings = io.github.tunameatball.scrcpyrelay.relay.RelayProtocol.Settings(bitrateKbps = send.kbps, ownIfAlone = true),
+                settings = io.github.tunameatball.scrcpyrelay.relay.RelayProtocol.Settings(bitrateKbps = send.kbps, codecs = codecs, codecPref = send.codec, ownIfAlone = true),
                 log = { msg ->
                     when {
                         msg.startsWith("server: ") -> AppLog.i("Server", "out stream=stdout line=${AppLog.q(msg.removePrefix("server: "))}")
@@ -359,15 +361,17 @@ class SessionController(
             s.shared?.let { sh ->
                 AppLog.i("Session", "shared fps=${sh.maxFps} audio_codec=${sh.audioCodec} viewers=${s.viewers} applied=$apply")
                 val used = (s.link as? io.github.tunameatball.scrcpyrelay.relay.RelayLink)?.ok?.applied
-                AppLog.i("Session", "own " + (used?.let { "bitrate_kbps=${it.bitrateKbps} cap=${it.capSupported} encoder=${it.encoder.ifEmpty { "default" }} pick=${it.pick ?: "-"}" } ?: "none"))
+                AppLog.i("Session", "own " + (used?.let { "bitrate_kbps=${it.bitrateKbps} cap=${it.capSupported} encoder=${it.encoder.ifEmpty { "default" }} pick=${it.pick ?: "-"} video=${s.video.label} avail=${it.codecAvail} why=${it.codecWhy}" } ?: "none"))
                 // 붙는 사이에 사용자가 바꿨으면(settingChanged) 곧 다시 붙는다: 그때 실을 값을 이 답으로 덮지 않는다.
                 if (!settingChanged) {
-                    own = OwnSettings.onOk(mem, send, sh.maxFps, used)
+                    own = OwnSettings.onOk(mem, send, sh.maxFps, used, s.video)
                     host.onSharedSettings(sh.maxFps.takeIf { used == null && it != maxFps })
                 }
                 maxFps = sh.maxFps
                 if (sh.audioCodec != audioCodec) AppLog.i("Session", "audio_codec_fallback want=$audioCodec got=${sh.audioCodec}")
             }
+            dec.setVideo(s.video)
+            saveVideoCodec(s.video)
             session = s
             opened = s
             // 다시 맞추기: 중계기에 요청을 보내면 디코더가 따라잡는 동안 그리지 않는다(중계기가 받지 않으면 요청도 없다).
@@ -425,8 +429,8 @@ class SessionController(
                 if (!running) break
                 // 멈춤: 도착 간격이 길면, 같은 사이의 pts 간격으로 서버(src)·망(net)을 가른다.
                 val frameNow = p is VideoPacket.Frame && !p.config
-                // 키프레임: 헤더 플래그 또는 IDR NAL(Redroid 인코더는 플래그를 세우지 않는다). 한 번만 본다.
-                val idr = frameNow && H264.hasType(p.data, H264.NAL_IDR)
+                // 키프레임: 헤더 플래그 또는 키 NAL(Redroid 인코더는 플래그를 세우지 않는다). 한 번만 본다.
+                val idr = frameNow && s.video.hasKey(p.data)
                 val keyFrame = frameNow && (p.keyFrame || idr)
                 // 손실 멈춤이 이 패킷(키)으로 풀렸는지 — 패킷마다 거둬 지난 것이 남지 않게(Stall kind=loss).
                 val lossFreeze = (s.link as? io.github.tunameatball.scrcpyrelay.relay.RelayLink)?.takeLossFreezeEnded() == true
@@ -448,7 +452,7 @@ class SessionController(
                         if (metaNs == 0L) metaNs = System.nanoTime()
                         frameStats.reset()
                         m.resetTimeline()
-                        AppLog.i("Session", "meta size=${p.width}x${p.height} codec=h264 fps_setting=$maxFps scid=shared viewers=${s.viewers} relay_id=$relayId")
+                        AppLog.i("Session", "meta size=${p.width}x${p.height} codec=${s.video.label} fps_setting=$maxFps scid=shared viewers=${s.viewers} relay_id=$relayId")
                         host.onVideoSize(p.width, p.height)
                         saveVideoSize(p.width, p.height)
                         dec.onSession(p)
@@ -456,7 +460,7 @@ class SessionController(
                     is VideoPacket.Frame -> {
                         val nowNs = System.nanoTime()
                         if (firstPktNs == 0L) firstPktNs = nowNs
-                        if (cfgNs == 0L && (p.config || H264.hasType(p.data, H264.NAL_SPS))) cfgNs = nowNs
+                        if (cfgNs == 0L && (p.config || s.video.hasSps(p.data))) cfgNs = nowNs
                         if (idrNs == 0L && idr) idrNs = nowNs
                         if (!p.config) {
                             frameStats.onPacket(p.ptsUs, arrivedNs, p.data.size, idr)
@@ -506,6 +510,13 @@ class SessionController(
                 AppLog.w("Session", "relay_down reason=${AppLog.q(e.reason)} vpn_up=${if (io.github.tunameatball.scrcpyrelay.vpn.WireGuard.vpnUp(a)) 1 else 0}")
                 lastError = Errors.describe(a, e)
                 closeReason = "중계기 응답 없음(${e.reason})"
+            } else if (e is VideoDecoder.H265Failed) {
+                // 이 기기는 H.265 를 받겠다고 했지만 풀지 못했다: 기다리지 않고 H.264 만 받겠다고 다시 붙는다.
+                io.github.tunameatball.scrcpyrelay.VideoCaps.h265Failed = true
+                AppLog.w("Video", "h265_failed next=h264 err=${AppLog.q(e.cause.toString().take(160))}")
+                closeReason = "H.265 디코더 실패"
+                changingText = a.getString(R.string.session_reconnecting)
+                settingChanged = true
             } else {
                 errorSeen = true
                 // 조작 연결이 먼저 끊겨 길 전체가 닫혔으면 그 까닭을 붙인다: 영상 쪽 예외는 "udp closed" 같은 결과일 뿐이다.
@@ -629,6 +640,14 @@ class SessionController(
         a.getSharedPreferences("main", android.content.Context.MODE_PRIVATE).edit().putInt(KEY_VIDEO_W, w).putInt(KEY_VIDEO_H, h).apply()
     }
 
+    /** 지난 연결의 코덱(디코더 미리 만들기). 처음이거나 H.265 가 실패했으면 H.264. */
+    private fun lastVideoCodec(): VideoCodec =
+        VideoCodec.of(a.getSharedPreferences("main", android.content.Context.MODE_PRIVATE).getInt(KEY_VIDEO_CODEC, 0))
+            ?.takeIf { it.bit and io.github.tunameatball.scrcpyrelay.VideoCaps.bits(a) != 0 } ?: VideoCodec.H264
+
+    private fun saveVideoCodec(v: VideoCodec) =
+        a.getSharedPreferences("main", android.content.Context.MODE_PRIVATE).edit().putInt(KEY_VIDEO_CODEC, v.id).apply()
+
     private fun audioProperty(key: String): Int? =
         runCatching { a.getSystemService(android.media.AudioManager::class.java).getProperty(key)?.toIntOrNull() }.getOrNull()
 
@@ -657,5 +676,6 @@ class SessionController(
         const val NET_GAP_MARK_MS = 50L
         private const val KEY_VIDEO_W = "last_video_w"
         private const val KEY_VIDEO_H = "last_video_h"
+        private const val KEY_VIDEO_CODEC = "video_codec"
     }
 }

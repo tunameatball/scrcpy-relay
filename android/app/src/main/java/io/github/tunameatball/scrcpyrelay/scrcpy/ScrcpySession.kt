@@ -10,7 +10,7 @@ import java.io.IOException
  * 서버는 중계기가 하나만 띄워 나눠 보낸다(protocol/PROTOCOL.md "공유 서버·attach"). 앱은
  * 중계기에 attach 해 영상·소리·조작 길([MediaLink])만 연다(udp·tcp-relay).
  */
-class ScrcpySession private constructor(val link: MediaLink) : Closeable {
+class ScrcpySession private constructor(val link: MediaLink, val video: VideoCodec) : Closeable {
 
     val deviceName: String get() = link.deviceName
     val transport: Transport get() = link.transport
@@ -36,11 +36,9 @@ class ScrcpySession private constructor(val link: MediaLink) : Closeable {
     }
 
     companion object {
-        const val CODEC_H264 = 0x68323634
-
-        fun checkCodec(codec: Int) {
+        fun checkCodec(codec: Int): VideoCodec {
+            VideoCodec.of(codec)?.let { return it }
             when (codec) {
-                CODEC_H264 -> {}
                 0 -> throw IOException("서버가 영상을 껐다(코드 0)")
                 1 -> throw IOException("서버 설정 오류(코드 1)")
                 else -> throw IOException("모르는 코덱 0x${codec.toString(16)}")
@@ -70,9 +68,9 @@ class ScrcpySession private constructor(val link: MediaLink) : Closeable {
             val steps = StepLog(log, ::ms)
             val link = io.github.tunameatball.scrcpyrelay.relay.RelayLink.open(relayHost, relayPort, transport, devicePrefix, audio, want, apply, settings, steps, ::ms)
             try {
-                checkCodec(link.ok.videoCodec)
-                steps.step("헤더: 기기=${link.deviceName} 코덱=h264 시청자=${link.ok.viewers} ${ms()}ms", "header")
-                return ScrcpySession(link)
+                val video = checkCodec(link.ok.videoCodec)
+                steps.step("헤더: 기기=${link.deviceName} 코덱=${video.label} 시청자=${link.ok.viewers} ${ms()}ms", "header")
+                return ScrcpySession(link, video)
             } catch (e: Throwable) {
                 quietly { link.close() }
                 throw e

@@ -1,6 +1,6 @@
 package io.github.tunameatball.scrcpyrelay.relay
 
-import io.github.tunameatball.scrcpyrelay.scrcpy.H264
+import io.github.tunameatball.scrcpyrelay.scrcpy.VideoCodec
 import io.github.tunameatball.scrcpyrelay.scrcpy.VideoPacket
 
 /**
@@ -28,6 +28,7 @@ class FrameAssembler(
      * 포함, 모르면 -1) — 따라잡기 목표. 받기 스레드에서 부른다.
      */
     private val onLoss: (latestPtsUs: Long) -> Unit = {},
+    private val codec: VideoCodec = VideoCodec.H264,
 ) {
     private class Block(val data: Int, val parity: Int, val size: Int) {
         val shards = arrayOfNulls<ByteArray>(data + parity)
@@ -188,7 +189,7 @@ class FrameAssembler(
                 win.frames++
                 if (frozenSinceMs >= 0) {
                     val key = p.flags and RelayProtocol.FLAG_KEY != 0 ||
-                        (pkt is VideoPacket.Frame && !pkt.config && H264.hasType(pkt.data, H264.NAL_IDR))
+                        (pkt is VideoPacket.Frame && !pkt.config && codec.hasKey(pkt.data))
                     val passes = pkt is VideoPacket.Session || (pkt is VideoPacket.Frame && pkt.config) || key
                     if (!passes) continue
                     if (key) { win.frozenMs += nowMs - frozenSinceMs; frozenSinceMs = -1; lossFreezeEnded.set(true) }

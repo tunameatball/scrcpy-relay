@@ -2,7 +2,7 @@ package io.github.tunameatball.scrcpyrelay.relay
 
 import io.github.tunameatball.scrcpyrelay.audio.AudioHeader
 import io.github.tunameatball.scrcpyrelay.scrcpy.ScrcpyServer
-import io.github.tunameatball.scrcpyrelay.scrcpy.ScrcpySession
+import io.github.tunameatball.scrcpyrelay.scrcpy.VideoCodec
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -47,7 +47,7 @@ class ProtocolConstantsTest {
         check("udp_flags", mapOf("KEY" to P.FLAG_KEY, "CONFIG" to P.FLAG_CONFIG, "RESENT" to P.FLAG_RESENT).mapValues { it.value.toLong() })
         check("hello_flags", mapOf("AUDIO" to P.FLAG_AUDIO, "UDP" to P.FLAG_UDP, "ATTACH" to P.FLAG_ATTACH, "APPLY" to P.FLAG_APPLY, "IME" to P.FLAG_IME, "REMOTE_IME" to P.FLAG_REMOTE_IME).mapValues { it.value.toLong() })
         check("audio_codec_byte", mapOf("RAW" to P.audioCodecByte("raw"), "FLAC" to P.audioCodecByte("flac"), "OPUS" to P.audioCodecByte("opus")).mapValues { it.value.toLong() })
-        check("scrcpy_codec", mapOf("H264" to ScrcpySession.CODEC_H264, "H265" to 0x68323635, "AAC" to AudioHeader.CODEC_AAC, "RAW" to AudioHeader.CODEC_RAW,
+        check("scrcpy_codec", mapOf("H264" to VideoCodec.H264.id, "H265" to VideoCodec.H265.id, "AAC" to AudioHeader.CODEC_AAC, "RAW" to AudioHeader.CODEC_RAW,
             "FLAC" to AudioHeader.CODEC_FLAC, "OPUS" to AudioHeader.CODEC_OPUS).mapValues { it.value.toLong() })
         assertEquals(AudioHeader.CODEC_RAW, P.CODEC_RAW)
         check("sizes", mapOf("MAX_FRAME" to P.MAX_FRAME, "VIDEO_HEADER" to P.VIDEO_HEADER, "AUDIO_HEADER" to P.AUDIO_HEADER,

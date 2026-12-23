@@ -91,6 +91,12 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
         ctrl.restartForSetting("비트레이트 설정 변경(kbps=$kbps)", getString(R.string.fps_changing), shared = true)
     }
 
+    private fun setCodec(pref: Int) {
+        if (!pick(OwnSettings.KEY_CODEC, pref, { it.codec }) { it.copy(codec = pref) }) return
+        AppLog.i("Config", "codec_setting_changed to=$pref")
+        ctrl.restartForSetting("영상 코덱 설정 변경(pref=$pref)", getString(R.string.fps_changing), shared = true)
+    }
+
     /** 고른 값을 이 기기에 기억한다. 화면에 보이던 값과 같으면(다른 기기를 따르는 중일 수 있다) 다시 붙지 않는다(false). */
     private fun pick(key: String, v: Int, of: (OwnSettings.Vals) -> Int, set: (OwnSettings.Vals) -> OwnSettings.Vals): Boolean {
         val p = getSharedPreferences("main", MODE_PRIVATE)
@@ -220,6 +226,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
             override fun disconnect() = requestDisconnect()
             override fun setFps(fps: Int) = this@ViewerActivity.setFps(fps)
             override fun setRate(kbps: Int) = this@ViewerActivity.setRate(kbps)
+            override fun setCodec(pref: Int) = this@ViewerActivity.setCodec(pref)
             override fun markNow() = this@ViewerActivity.markNow()
             override fun setAudio(on: Boolean) = this@ViewerActivity.setAudio(on)
             override fun setTransport(choice: String) = this@ViewerActivity.setTransport(choice)
@@ -566,7 +573,7 @@ class ViewerActivity : androidx.activity.ComponentActivity(), SurfaceHolder.Call
             fps = ctrl.maxFps, transport = io.github.tunameatball.scrcpyrelay.connect.TransportPref.get(this), audioOn = ctrl.audioOn, codec = ctrl.audioCodec,
             gainPct = io.github.tunameatball.scrcpyrelay.audio.AppGain.current, compose = io.github.tunameatball.scrcpyrelay.input.ComposePref.on(p),
             imeOn = io.github.tunameatball.scrcpyrelay.relay.ImeRemote.lastKnown(), vpnAuto = io.github.tunameatball.scrcpyrelay.vpn.VpnAuto.isOn(this),
-            info = overlay.infoVisible, logUpload = LogSync.isEnabled(this), tripleMenu = TripleMenuPref.on(p), bitrateKbps = OwnSettings.mem(p).kbps)))
+            info = overlay.infoVisible, logUpload = LogSync.isEnabled(this), tripleMenu = TripleMenuPref.on(p), bitrateKbps = OwnSettings.mem(p).kbps, codecPref = OwnSettings.mem(p).codec)))
     }
 
     // ── SessionController.Host ──

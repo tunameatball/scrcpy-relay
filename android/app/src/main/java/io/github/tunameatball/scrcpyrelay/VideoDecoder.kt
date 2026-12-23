@@ -5,7 +5,7 @@ import android.media.MediaFormat
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
-import io.github.tunameatball.scrcpyrelay.scrcpy.H264
+import io.github.tunameatball.scrcpyrelay.scrcpy.VideoCodec
 import io.github.tunameatball.scrcpyrelay.scrcpy.VideoPacket
 import java.nio.ByteBuffer
 
@@ -84,6 +84,31 @@ class VideoDecoder(
     @Volatile var name: String? = null
         private set
 
+    /** 받는 영상의 코덱. 미리 만들기는 지난 연결의 코덱으로 하고, 붙으면 [setVideo] 가 맞춘다. */
+    @Volatile var video = VideoCodec.H264
+        private set
+
+    /** 붙었다([setVideo]). 늦게 온 [prepare] 가 코덱과 크기를 지난 연결의 값으로 덮지 않게. */
+    private var attached = false
+
+    /** 이 연결의 코덱(attach OK). 미리 만든 디코더가 다른 코덱이면 버린다. */
+    fun setVideo(v: VideoCodec): Unit = synchronized(lock) {
+        attached = true
+        if (v == video) return
+        io.github.tunameatball.scrcpyrelay.log.AppLog.i("Decoder", "video codec=${v.label} pre_dropped=${if (codec != null) 1 else 0}")
+        video = v
+        prepared = false
+        release()
+        pending.clear()
+        start.reset() // 다른 코덱의 디코더를 미리 만들다 실패한 것은 세지 않는다
+    }
+
+    /** H.265 를 풀지 못했다: 부르는 쪽이 H.264 로 다시 붙는다. */
+    class H265Failed(cause: Exception) : java.io.IOException("h265 decoder: $cause", cause)
+
+    private fun h265(e: Exception): Exception =
+        if (video == VideoCodec.H265 && (e as? MediaCodec.CodecException)?.errorCode != DecoderStart.ERROR_RECLAIMED) H265Failed(e) else e
+
     /** 새 인코딩 세션. 크기만 기억하고, 디코더는 SPS 가 든 첫 패킷이 올 때 만든다. 미리 만든 디코더가 같은 크기면 그대로 쓴다. */
     fun onSession(meta: VideoPacket.Session): Unit = synchronized(lock) {
         catchup.reset() // 새 영상(공유 서버를 다시 띄움 포함): 그 GOP 를 따라잡기를 다시 잰다
@@ -128,8 +153,9 @@ class VideoDecoder(
      * 패킷 안의 것(Redroid: [SPS, PPS, SEI, IDR] 한 패킷)으로 받는다. 첫 디코더 start 는 하드웨어 자원을 되찾느라
      * 수백 ms 가 걸릴 수 있어 기다리는 시간과 겹치게 한다. 실패하면 지금처럼 첫 SPS 에서 만든다. 다른 스레드에서 부른다.
      */
-    fun prepare(w: Int, h: Int): Unit = synchronized(lock) {
-        if (released || codec != null) return
+    fun prepare(w: Int, h: Int, v: VideoCodec): Unit = synchronized(lock) {
+        if (released || attached || codec != null) return
+        video = v
         width = w
         height = h
         try {
@@ -147,28 +173,28 @@ class VideoDecoder(
 
     fun onFrame(frame: VideoPacket.Frame): Unit = synchronized(lock) {
         if (released) return
-        fatal?.let { fatal = null; throw it }
+        fatal?.let { fatal = null; throw h265(it) }
         try {
             feed(frame)
         } catch (e: MediaCodec.CodecException) {
             io.github.tunameatball.scrcpyrelay.log.AppLog.w("Decoder", "codec_error diag=${e.diagnosticInfo} transient=${e.isTransient} recoverable=${e.isRecoverable} name=$name")
-            throw e
+            throw h265(e)
         } catch (e: IllegalStateException) {
             // 끊는 중(release 뒤)이면 조용히 버린다. 그 밖엔 진짜 오류다.
-            if (released || codec == null) return
-            throw e
+            if (released || codec == null && video == VideoCodec.H264) return
+            throw h265(e)
         }
     }
 
     private fun feed(frame: VideoPacket.Frame) {
-        // Redroid 인코더는 플래그를 세우지 않으니 NAL 종류로 본다(scrcpy/H264.kt).
-        val isKey = frame.keyFrame || H264.hasType(frame.data, H264.NAL_IDR)
+        // Redroid 인코더는 플래그를 세우지 않으니 NAL 종류로 본다(scrcpy/VideoCodec.kt).
+        val isKey = frame.keyFrame || video.hasKey(frame.data)
         // SPS 는 설정 패킷이나 키프레임 패킷에만 온다(Redroid: [SPS, PPS, SEI, IDR] 한 패킷).
-        val data = if (frame.config || isKey) patchSps(frame.data) else frame.data
+        val data = if (video == VideoCodec.H264 && (frame.config || isKey)) patchSps(frame.data) else frame.data
         val c = codec
         if (c == null) {
             // 디코더가 없다: 마지막 SPS 키프레임부터 모아 두고(그 전은 버린다), 만들 수 있으면 만들어 모은 것을 차례대로 넣는다.
-            val ps = H264.parameterSets(data)
+            val ps = video.csd(data)
             if (!pending.add(Pending(data, frame.config, isKey, frame.ptsUs), ps != null, data.size)) { lateDrops.incrementAndGet(); return }
             startFromPending()
             return
@@ -188,7 +214,7 @@ class VideoDecoder(
         if (codec != null || released) return
         val now = SystemClock.elapsedRealtime()
         if (!start.canTry(now)) { scheduleRetry(start.waitMs(now)); return }
-        val firstPs = pending.first()?.let { H264.parameterSets(it.data) } ?: return
+        val firstPs = pending.first()?.let { video.csd(it.data) } ?: return
         val made = tryCreate(firstPs) ?: run { scheduleRetry(start.waitMs(SystemClock.elapsedRealtime())); return }
         val backlog = pending.drain()
         if (start.hwFails > 0) io.github.tunameatball.scrcpyrelay.log.AppLog.i("Decoder", "start_ok hw_fails=${start.hwFails} software=${if (start.software) 1 else 0} " +
@@ -213,7 +239,7 @@ class VideoDecoder(
      * 디코더를 만든다. 실패하면 [DecoderStart] 가 정한 대로: 기다렸다 다시(null), 소프트웨어로 지금, 또는 던져서 세션을 끝낸다.
      * 줄: `Decoder start_failed try= why= code= next=`, `Decoder fallback why= name= hw_tries=`.
      */
-    private fun tryCreate(ps: Pair<ByteArray, ByteArray>): MediaCodec? {
+    private fun tryCreate(ps: List<ByteArray>): MediaCodec? {
         while (true) {
             try {
                 return create(ps, software = start.software)
@@ -228,6 +254,7 @@ class VideoDecoder(
                 when (step) {
                     is DecoderStart.Step.Retry -> return null
                     DecoderStart.Step.Software -> {
+                        if (video == VideoCodec.H265) throw e // 소프트웨어로 풀기보다 H.264 하드웨어가 낫다
                         fallbackWhy = why
                         io.github.tunameatball.scrcpyrelay.log.AppLog.w("Decoder", "fallback why=$why name=${softwareName() ?: "-"} hw_tries=${start.hwFails}")
                     }
@@ -243,12 +270,12 @@ class VideoDecoder(
         DecoderStart.Step.GiveUp -> "give_up"
     }
 
-    private fun avcDecoderNames(): List<String> = runCatching {
+    private fun decoderNames(): List<String> = runCatching {
         android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
-            .filter { !it.isEncoder && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes }.map { it.name }
+            .filter { !it.isEncoder && video.mime in it.supportedTypes }.map { it.name }
     }.getOrDefault(emptyList())
 
-    private fun softwareName(): String? = DecoderStart.pickSoftware(avcDecoderNames())
+    private fun softwareName(): String? = DecoderStart.pickSoftware(decoderNames())
 
     private fun queue(c: MediaCodec, data: ByteArray, config: Boolean, isKey: Boolean, ptsUs: Long) {
         val index = c.dequeueInputBuffer(500_000)
@@ -297,10 +324,10 @@ class VideoDecoder(
     }
 
     /** [ps] 가 null 이면 csd 없이(미리 만들기). [software] 면 소프트웨어 디코더(하드웨어 자원이 없을 때). */
-    private fun create(ps: Pair<ByteArray, ByteArray>?, software: Boolean): MediaCodec {
+    private fun create(ps: List<ByteArray>?, software: Boolean): MediaCodec {
         val createT0 = SystemClock.elapsedRealtime()
-        val mime = MediaFormat.MIMETYPE_VIDEO_AVC
-        val names = avcDecoderNames()
+        val mime = video.mime
+        val names = decoderNames()
         val swName = if (software) DecoderStart.pickSoftware(names) ?: throw IllegalStateException("no_software_decoder") else null
         val lowLatencyName = if (software) null else runCatching { DecoderLadder.preferLowLatency(names) }.getOrNull()
         val listedT = SystemClock.elapsedRealtime()
@@ -317,8 +344,7 @@ class VideoDecoder(
         }.getOrDefault(false)
         fun format(keys: List<String>) = MediaFormat.createVideoFormat(mime, width, height).apply {
             if (ps != null) {
-                setByteBuffer("csd-0", ByteBuffer.wrap(ps.first))
-                setByteBuffer("csd-1", ByteBuffer.wrap(ps.second))
+                ps.forEachIndexed { i, b -> setByteBuffer("csd-$i", ByteBuffer.wrap(b)) }
             }
             if (DecoderLadder.LOW_LATENCY in keys) setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             if (DecoderLadder.PRIORITY in keys) setInteger(MediaFormat.KEY_PRIORITY, 0) // 실시간
@@ -371,7 +397,7 @@ class VideoDecoder(
             if (DecoderLadder.QTI_VENDOR in keys) append("+qti")
         }
         decOpts = keys.joinToString("+").ifEmpty { "none" }
-        io.github.tunameatball.scrcpyrelay.log.AppLog.i("Decoder", "created name=${c.name} size=${width}x$height ms=${SystemClock.elapsedRealtime() - createT0} result=ok feature_low_latency=$featureLowLatency " +
+        io.github.tunameatball.scrcpyrelay.log.AppLog.i("Decoder", "created name=${c.name} video=${video.label} size=${width}x$height ms=${SystemClock.elapsedRealtime() - createT0} result=ok feature_low_latency=$featureLowLatency " +
             "qti_keys=${if (DecoderLadder.QTI_VENDOR in keys) "applied" else if (qti) "failed_removed" else "n/a"} dec_opts=$decOpts " +
             "low_latency_variant=${lowLatencyName ?: "-"} ${vendorParams(c)} ${phaseFields(createT0, listedT, newT, configuredT, startedT)} pre=${ps == null}")
         drainThread = Thread({ drain(c) }, "decoder-out").apply { isDaemon = true; start() }

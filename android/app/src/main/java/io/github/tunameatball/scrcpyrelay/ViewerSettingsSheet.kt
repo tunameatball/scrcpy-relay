@@ -25,6 +25,7 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
         fun back()
         fun setFps(fps: Int)
         fun setRate(kbps: Int)
+        fun setCodec(pref: Int)
         fun setTransport(choice: String)
         fun setAudio(on: Boolean)
         fun setInfoVisible(on: Boolean)
@@ -34,6 +35,10 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
     private val fpsButtons = HashMap<Int, TextView>()
     private val rateButtons = HashMap<Int, TextView>()
     private var rateNote: TextView? = null
+    private val codecButtons = HashMap<Int, TextView>()
+    private var codecNote: TextView? = null
+    /** 화면 시안(MockActivity)이 정하는 값. null 이면 이 기기를 본다. */
+    var canH265: Boolean? = null
     private var ownNote: TextView? = null
     private val transportButtons = HashMap<String, TextView>()
     private var audioSwitch: Switch? = null
@@ -71,6 +76,11 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         rateNote = rowNote().apply { setPadding(0, dp(8), dp(8), dp(12)) }
         g.addView(rateNote)
+        g.addView(divider())
+        g.addView(row(R.string.sheet_codec, segmented(listOf(0 to context.getString(R.string.sheet_rate_auto), 1 to "H.264"), codecButtons) { listener.setCodec(it) }))
+        codecNote = rowNote()
+        g.addView(codecNote)
+        // 프레임 수·비트레이트·코덱 모두에 걸리는 말이라 선 없이 여백으로만 띄운다.
         ownNote = rowNote()
         g.addView(ownNote)
         g.addView(divider())
@@ -149,6 +159,18 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
             OwnSettings.Rate.IGNORED -> context.getString(R.string.sheet_rate_ignored)
             OwnSettings.Rate.OK -> context.getString(R.string.sheet_rate_note) +
                 if (own.nowKbps > 0 && (v.kbps == 0 || v.kbps !in OwnSettings.RATES)) " " + context.getString(R.string.sheet_rate_now, OwnSettings.mbps(own.nowKbps)) else ""
+        }
+        val codecOff = when {
+            own.rate == OwnSettings.Rate.OLD -> R.string.sheet_rate_old
+            !own.avail -> R.string.sheet_codec_no_encoder
+            !(canH265 ?: (VideoCaps.bits(context) and io.github.tunameatball.scrcpyrelay.scrcpy.VideoCodec.H265.bit != 0)) -> R.string.sheet_codec_no_decoder
+            else -> null
+        }
+        codecButtons.forEach { (k, b) -> b.markSelected(k == v.codec); b.isEnabled = codecOff == null; b.alpha = if (codecOff == null) 1f else 0.45f }
+        codecNote?.text = when {
+            codecOff != null -> context.getString(codecOff)
+            own.fell -> context.getString(R.string.sheet_codec_fell)
+            else -> context.getString(R.string.sheet_codec_note, if (own.h265) "H.265" else "H.264")
         }
         ownNote?.setText(when {
             own.rate == OwnSettings.Rate.OLD -> R.string.sheet_own_old

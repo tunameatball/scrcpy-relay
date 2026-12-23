@@ -37,6 +37,7 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
         fun setFps(fps: Int)
         /** 비트레이트 설정(kbps, 0 = 자동). */
         fun setRate(kbps: Int)
+        fun setCodec(pref: Int)
         /** 연결 방식(TCP/UDP). 값은 TransportChoiceView 가 prefs 에 이미 썼다. */
         fun setTransport(choice: String)
         /** "로그 보내기"(진단 로그 보내기가 켜져 있을 때만): 표시를 남기고 로그를 바로 올린다. */
@@ -182,6 +183,7 @@ class ViewerOverlay(private val context: Context, private val actions: Actions) 
             override fun back() = showBar()
             override fun setFps(fps: Int) { hideMenu(); actions.setFps(fps) }
             override fun setRate(kbps: Int) { hideMenu(); actions.setRate(kbps) }
+            override fun setCodec(pref: Int) { hideMenu(); actions.setCodec(pref) }
             override fun setTransport(choice: String) {
                 io.github.tunameatball.scrcpyrelay.connect.TransportPref.set(context, choice); hideMenu(); actions.setTransport(choice)
             }

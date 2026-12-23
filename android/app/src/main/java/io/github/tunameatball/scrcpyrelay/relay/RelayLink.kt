@@ -123,7 +123,8 @@ class RelayLink private constructor(
                     return RelayLink(ctl, transport, StreamIn(v.getInputStream().source().buffer()).let { s -> PacketIn { s.read() } },
                         a?.let { StreamIn(it.getInputStream().source().buffer()) }, null, listOfNotNull(v, a))
                 }
-                val rx = UdpReceiver(InetSocketAddress(host, ctl.ok.udpPort), ctl.ok.session, ctl.ok.token, audio)
+                val rx = UdpReceiver(InetSocketAddress(host, ctl.ok.udpPort), ctl.ok.session, ctl.ok.token, audio,
+                    io.github.tunameatball.scrcpyrelay.scrcpy.VideoCodec.of(ctl.ok.videoCodec) ?: io.github.tunameatball.scrcpyrelay.scrcpy.VideoCodec.H264)
                 if (!rx.awaitFirst(UDP_FIRST_PACKET_MS)) {
                     rx.close()
                     throw RelayUnavailable("udp_no_packets_${UDP_FIRST_PACKET_MS}ms")
@@ -301,7 +302,8 @@ class RelayControl private constructor(private val sock: Socket, val ok: RelayPr
  * UDP 받기 스레드 하나: 패킷을 [FrameAssembler]·[AudioAssembler] 에 넣고, 10ms 마다 NACK·버리기 판단, 1초마다 U_PING,
  * 첫 패킷 전에는 200ms 마다 U_HELLO. 영상·소리는 큐로 넘긴다(읽는 쪽은 기존 영상·소리 스레드).
  */
-class UdpReceiver(private val relay: InetSocketAddress, private val session: Int, private val token: Int, audio: Boolean) {
+class UdpReceiver(private val relay: InetSocketAddress, private val session: Int, private val token: Int, audio: Boolean,
+                  codec: io.github.tunameatball.scrcpyrelay.scrcpy.VideoCodec) {
     private val sock = DatagramSocket().apply { receiveBufferSize = 4 shl 20; soTimeout = 10 }
     @Volatile private var closed = false
     @Volatile private var firstAt = 0L
@@ -313,6 +315,7 @@ class UdpReceiver(private val relay: InetSocketAddress, private val session: Int
         sendNack = { f, b, s -> send(RelayProtocol.nack(session, f, b, s)) },
         emit = { p -> if (!videoQ.offer(p)) queueFull() },
         onLoss = { pts -> onLoss?.invoke(pts) },
+        codec = codec,
     )
     private val sound = AudioAssembler { p -> audioQ.offer(p) }
     /** 영상 줄이 넘쳐 버린 패킷: 패킷마다 한 줄이던 것을 5초에 한 줄로, 버린 수는 n=(받기 스레드만). */

@@ -1,5 +1,5 @@
 {
-  "_comment": "시청자가 자기 설정을 다루는 규칙(PROTOCOL.md 'Whose settings are used'의 시청자 쪽). mem = 이 기기의 기억(kbps 0 = 자동), sent = 이번 HELLO 에 실은 값, ok = attach OK(kbps 없음 = 0.2.x 중계기). want.send = 저절로 되붙을 때 실을 값, want.shown = 설정 화면이 보일 값, want.follow = '다른 기기가 정한 설정을 따르고 있어요'. 웹 own.test.ts 와 앱 OwnSettingsTest 가 같은 표를 돌린다.",
+  "_comment": "시청자가 자기 설정을 다루는 규칙(PROTOCOL.md 'Whose settings are used'의 시청자 쪽). mem = 이 기기의 기억(kbps 0 = 자동, codec 0 = 자동 · 1 = H.264, 없으면 0), sent = 이번 HELLO 에 실은 값, ok = attach OK(kbps 없음 = 0.2.x 중계기, codec_pref 없으면 0, h265 = 지금 H.265). want.send = 저절로 되붙을 때 실을 값, want.shown = 설정 화면이 보일 값, want.follow = '다른 기기가 정한 설정을 따르고 있어요'. 웹 own.test.ts 와 앱 OwnSettingsTest 가 같은 표를 돌린다.",
   "cases": [
     {"name": "old_relay", "mem": {"fps": 60, "kbps": 15000}, "sent": {"fps": 60, "kbps": 15000}, "ok": {"fps": 60},
       "want": {"send": {"fps": 60, "kbps": 15000}, "shown": {"fps": 60, "kbps": 15000}, "follow": false}},
@@ -22,6 +22,14 @@
     {"name": "apply_one_value_while_following", "mem": {"fps": 30, "kbps": 15000}, "sent": {"fps": 30, "kbps": 4000}, "ok": {"fps": 30, "kbps": 4000, "cap": true, "pick": "apply"},
       "want": {"send": {"fps": 30, "kbps": 4000}, "shown": {"fps": 30, "kbps": 4000}, "follow": false}},
     {"name": "unknown_pick_is_follow", "mem": {"fps": 60, "kbps": 4000}, "sent": {"fps": 60, "kbps": 4000}, "ok": {"fps": 60, "kbps": 25000, "cap": true, "pick": "later"},
-      "want": {"send": {"fps": 60, "kbps": 25000}, "shown": {"fps": 60, "kbps": 25000}, "follow": true}}
+      "want": {"send": {"fps": 60, "kbps": 25000}, "shown": {"fps": 60, "kbps": 25000}, "follow": true}},
+    {"name": "h264_my_choice", "mem": {"fps": 60, "kbps": 0, "codec": 1}, "sent": {"fps": 60, "kbps": 0, "codec": 1}, "ok": {"fps": 60, "kbps": 8000, "cap": true, "pick": "own", "codec_pref": 1},
+      "want": {"send": {"fps": 60, "kbps": 0, "codec": 1}, "shown": {"fps": 60, "kbps": 0, "codec": 1}, "follow": false}},
+    {"name": "i_want_h264_but_others_run_h265", "mem": {"fps": 60, "kbps": 0, "codec": 1}, "sent": {"fps": 60, "kbps": 0, "codec": 1}, "ok": {"fps": 60, "kbps": 8000, "cap": true, "pick": "follow", "codec_pref": 0, "h265": true},
+      "want": {"send": {"fps": 60, "kbps": 8000, "codec": 0}, "shown": {"fps": 60, "kbps": 0, "codec": 0}, "follow": true}},
+    {"name": "i_want_h264_and_it_already_is", "mem": {"fps": 60, "kbps": 0, "codec": 1}, "sent": {"fps": 60, "kbps": 0, "codec": 1}, "ok": {"fps": 60, "kbps": 8000, "cap": true, "pick": "follow", "codec_pref": 0},
+      "want": {"send": {"fps": 60, "kbps": 8000, "codec": 1}, "shown": {"fps": 60, "kbps": 0, "codec": 1}, "follow": false}},
+    {"name": "auto_has_no_opinion_on_the_codec", "mem": {"fps": 60, "kbps": 0}, "sent": {"fps": 60, "kbps": 0}, "ok": {"fps": 60, "kbps": 8000, "cap": true, "pick": "follow", "codec_pref": 1},
+      "want": {"send": {"fps": 60, "kbps": 8000, "codec": 1}, "shown": {"fps": 60, "kbps": 0}, "follow": false}}
   ]
 }

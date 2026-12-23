@@ -13,6 +13,8 @@ and the whole repository shares one version number ([Semantic Versioning](https:
   H.265, which looks better at the same bit rate. Otherwise it stays on H.264, as it does with Redroid unless you set `VIDEO_ENCODER_H265`. A viewer that cannot
   play H.265 (for example a 0.2.x app) switches everyone to H.264, and if H.265 fails the relay goes back to H.264 by itself.
   New variables `VIDEO_CODEC` and `VIDEO_ENCODER_H265` (PROTOCOL "Choosing the codec"). Not yet checked with a real phone.
+- **Web and app, H.265**: both can play H.265 where the browser or phone decodes it in hardware. The view settings have a new
+  "Video codec" (Auto or H.264).
 - **Web and app, bit rate setting**: choose Auto, 4, 8, 15 or 25 Mbps in the view settings. It is dimmed, with the reason, when
   the device's encoder ignores it (Redroid) or the relay is older than 0.3.0.
 - **Web and app, settings per device**: each device remembers its own frame rate and bit rate. They are used when it watches
