@@ -25,6 +25,7 @@ type Screen = "start" | "connecting" | "view" | "reconnect" | "error";
 const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
 const body = document.body;
 const canvas = $<HTMLCanvasElement>("screen");
+const hqCanvas = $<HTMLCanvasElement>("screen-hq");
 const bar = $("bar");
 const pill = $("pill");
 const quit = $<HTMLButtonElement>("quit");
@@ -243,7 +244,7 @@ function setStep(n: number): void {
 function ensureWorker(): Worker {
   if (worker) return worker;
   const w = new Worker(WORKER_URL, { type: "module", name: "media" });
-  const off = canvas.transferControlToOffscreen();
+  const off = canvas.transferControlToOffscreen(), hqOff = hqCanvas.transferControlToOffscreen();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   // 진단용 주소 옵션(A/B): ?draw=raf(rAF 마다 최신 하나), ?hw=sw(소프트웨어 디코더 먼저), ?lat=off(optimizeForLatency 끔)
   const q = new URLSearchParams(location.search);
@@ -253,12 +254,13 @@ function ensureWorker(): Worker {
   log("Page", `options draw=${drawNow ? "now" : "raf"} hw=${hw} low_latency=${lowLatency} wt=${wtWant() ? "on" : "off"}`);
   // 시험 길(주소에 ?test_dec_reset_s=N 일 때만): N 초마다 디코더를 버려 디코더 회복(다시 맞추기 why=decoder)을 잰다
   const testDecResetS = Number(new URLSearchParams(location.search).get("test_dec_reset_s")) || 0;
-  const init: ToWorker = { t: "init", canvas: off, url: `${proto}//${location.host}/ws/media`, drawNow, hw, lowLatency, testDecResetS };
-  w.postMessage(init, [off]);
+  const init: ToWorker = { t: "init", canvas: off, url: `${proto}//${location.host}/ws/media`, drawNow, hw, lowLatency, hq: hqOff, testDecResetS };
+  w.postMessage(init, [off, hqOff]);
   w.onmessage = (e: MessageEvent<FromWorker>) => onWorker(e.data);
   w.onerror = (e) => { jsError("Worker", "error", String(e.message), `${String(e.filename).split("/").pop()}:${e.lineno}:${e.colno}`); showError("general", "worker_error"); };
   w.onmessageerror = () => log("Worker", "messageerror");
   worker = w;
+  hqSync(); // 지금 창 크기·모습을 알린다
   return w;
 }
 
@@ -342,6 +344,10 @@ function onWorker(m: FromWorker): void {
       break;
     case "dec_hw":
       decHw = m.hw;
+      break;
+    case "hq":
+      hqCanvas.hidden = !m.on;
+      log("Video", `hq ${m.on ? "on" : `idle why=${m.why}`} scale=${m.scale.toFixed(2)} box=${m.box} video=${m.video}`);
       break;
   }
 }
@@ -813,6 +819,7 @@ function syncSheet(): void {
   radio("mode", modePref());
   $<HTMLInputElement>("snd").checked = soundOn();
   renderVolume();
+  $<HTMLInputElement>("hq").checked = hqPref();
   $<HTMLInputElement>("ime-compose").checked = store.get("ime_compose") !== "0";
   renderTripleMenu();
   renderIme();
@@ -855,6 +862,7 @@ sheet.addEventListener("change", (e) => {
     case "snd": setSound(t.checked); break;
     case "info": store.set("info", t.value); log("Config", `info=${t.value} from=sheet`); setInfoVisibility(); renderInfo(); break;
     case "mode": store.set("mode", t.value); log("Config", `mode_pref=${t.value} from=sheet`); applyMode("setting"); break;
+    case "hq": store.set("hq", t.checked ? "1" : "0"); log("Config", `hq=${t.checked ? "on" : "off"} from=sheet`); hqSync(); break;
     case "ime": setIme(t.checked); break;
     case "vol": setVolume(Number(t.value), true); break;
     case "ime-compose": store.set("ime_compose", t.checked ? "1" : "0"); log("Config", `ime_compose=${t.checked ? 1 : 0} from=sheet`); break;
@@ -1001,6 +1009,14 @@ function udpFields(): string {
     ` aud_udp_lost_whole_n=${s((x) => x.audLostWhole)} aud_udp_lost_partial_n=${s((x) => x.audLostPartial)}`;
 }
 
+/** 선명하게 키우기(PC): 켠 동안 그린 수, 그리기 호출 시간, GPU 가 밀린 프레임 수. 폰 모습이면 hq=-. */
+function hqFields(): string {
+  const h = tickBuf.map((t) => t.hq).filter((x) => x !== null), n = h.reduce((a, x) => a + x.n, 0);
+  if (mode !== "pc") return " hq=-";
+  if (!n) return " hq=off";
+  return ` hq=on hq_n=${n} hq_ms_avg=${(h.reduce((a, x) => a + x.msSum, 0) / n).toFixed(2)} hq_ms_max=${Math.max(...h.map((x) => x.msMax)).toFixed(1)} hq_behind_n=${h.reduce((a, x) => a + x.behindN, 0)}`;
+}
+
 function statsLine(): void {
   const n = tickBuf.length;
   const sum = (k: NumKey) => tickBuf.reduce((a, t) => a + t[k], 0);
@@ -1015,7 +1031,7 @@ function statsLine(): void {
     ` dec_q0_p95_ms=${q0n ? max("decQ0P95Ms").toFixed(1) : "-"} drops=${sum("drops")} bytes=${sum("bytes")}` +
     ` mbps=${(sum("mbps") / n).toFixed(2)} dec_hw=${decHw === null ? "-" : decHw ? 1 : 0} dec_queue_max=${max("decQueueMax")}` +
     ` canvas_drop_n=${sum("canvasDropN")} resync_n=${sum("resyncN")} main_long_n=${longN} main_long_ms_max=${Math.round(longMax)} main_long_ms_sum=${Math.round(longSum)}` +
-    ` main_lag_max_ms=${Math.round(mainLagMax)} worker_lag_max_ms=${max("workerLagMs")} client="${clientName()}"` + udpFields() + wtStatsFields());
+    ` main_lag_max_ms=${Math.round(mainLagMax)} worker_lag_max_ms=${max("workerLagMs")} client="${clientName()}"` + hqFields() + udpFields() + wtStatsFields());
   // 소리 칸은 따로 한 줄(중계기 로그는 긴 줄을 자른다, web_log.go webLogMaxLine)
   log("Stats", audioFields(tickBuf.map((t) => t.aud)));
   longN = 0; longMax = 0; longSum = 0; mainLagMax = 0;
@@ -1053,7 +1069,7 @@ function logConfig(why: string): void {
   const failAt = Number(store.get("wt_fail_at") ?? 0);
   const q = location.search.replace(/^\?/, "").replace(/[^\w=&.-]/g, "").slice(0, 80);
   log("Config", `why=${why} fps=${fpsPref()} audio=${audioWant()} sound=${soundOn() ? 1 : 0} audio_gain=${volumePct} info=${infoLevel()} mode_pref=${modePref()}` +
-    ` mode=${mode} ime_compose=${store.get("ime_compose") !== "0" ? 1 : 0} triple_menu=${tripleMenu ? "on" : "off"} wt_fail_age_s=${failAt ? Math.round((Date.now() - failAt) / 1000) : "-"} query="${q}"`);
+    ` mode=${mode} hq=${hqPref() ? "on" : "off"} ime_compose=${store.get("ime_compose") !== "0" ? 1 : 0} triple_menu=${tripleMenu ? "on" : "off"} wt_fail_age_s=${failAt ? Math.round((Date.now() - failAt) / 1000) : "-"} query="${q}"`);
 }
 
 // 주 스레드 늦음: 250ms 마다 돌아야 할 것이 얼마나 늦었나
@@ -1163,8 +1179,8 @@ function layout(): void {
   const left = (aw - w) / 2;
   const y = lay === "portrait" ? top : (ah - h) / 2;
   rect = { left, top: y, width: w, height: h };
-  const st = canvas.style;
-  st.left = `${left}px`; st.top = `${y}px`; st.width = `${w}px`; st.height = `${h}px`;
+  for (const { style: st } of [canvas, hqCanvas]) { st.left = `${left}px`; st.top = `${y}px`; st.width = `${w}px`; st.height = `${h}px`; }
+  hqSync();
   const root = document.documentElement.style;
   root.setProperty("--vx", `${Math.round(left + 10)}px`);
   root.setProperty("--vy", `${Math.round(y + 10)}px`);
@@ -1175,6 +1191,16 @@ function layout(): void {
   root.setProperty("--pill-x", `${Math.round(left + w / 2)}px`);
 }
 addEventListener("resize", layout);
+
+// ── 선명하게 키우기(PC 만, 기본 켬): 영상 칸의 창 픽셀 크기를 워커에 알린다. 켤지는 워커가 영상 크기와 견주어 정한다(hq.ts) ──
+function hqPref(): boolean { return store.get("hq") !== "0"; }
+let hqLast = "";
+function hqSync(): void {
+  const d = devicePixelRatio || 1, pc = mode === "pc", want = pc && hqPref();
+  const m = { t: "hq" as const, want, why: want ? "" : pc ? "setting" : "phone", w: Math.round(rect.width * d), h: Math.round(rect.height * d) };
+  const k = `${m.why}${m.w}x${m.h}`;
+  if (worker && k !== hqLast) { hqLast = k; worker.postMessage(m satisfies ToWorker); }
+}
 
 // ── 가로·좁은 창: 숨은 막대 ──
 let barHide: ReturnType<typeof setTimeout> | undefined;

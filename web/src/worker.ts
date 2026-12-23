@@ -8,6 +8,7 @@ import { codecString, hasType, NAL_IDR } from "./avc";
 import { GopCatchup, HeldOutput } from "./catchup";
 import type { FromWorker, ToWorker, WtStatsSnap } from "./msgs";
 import { AudioChunk, AudioGate } from "./audio/gate";
+import { HqView } from "./hq";
 import type { WtInfo } from "./proto";
 import { FrameAssembler, AudioAssembler, Counts, dgram, nackDgram, U } from "./wt/assembler";
 
@@ -48,6 +49,9 @@ let audio: AudioGate | null = null; // 세션마다(소리를 켰을 때만)
 declare const AUDIO_RECEIVER_URL: string; // build.mjs 가 넣는다
 // 나중 조각(audio/receiver.ts). 받는 동안 온 소리는 AudioGate 의 줄에. 실패 뒤에는 주소를 바꿔 다시 받는다(gate.ts AudioChunk)
 const audioChunk = new AudioChunk((failN) => import(failN ? `${AUDIO_RECEIVER_URL}?retry=${failN}` : AUDIO_RECEIVER_URL));
+
+declare const UPSCALE_URL: string; // build.mjs 가 넣는다
+let hq: HqView | null = null; // 선명하게 키우기(PC). 그리는 조각(upscale.ts)은 처음 켤 때만 받는다
 
 // ── WebTransport 미디어 길(PROTOCOL.md "WebTransport media path") ──
 // 데이터그램을 앱 UDP 받기 규칙으로 모아 `/ws/media` 와 같은 메시지로 바꿔 onMessage 에 넣는다(디코드·소리는 그대로).
@@ -157,6 +161,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     case "init":
       canvas = m.canvas; url = m.url; drawNow = m.drawNow; hwPref = m.hw; lowLatency = m.lowLatency;
       ctx = canvas.getContext("2d", { alpha: false, desynchronized: true }) as OffscreenCanvasRenderingContext2D | null;
+      if (m.hq && ctx) hq = new HqView(m.hq, canvas, ctx, () => import(UPSCALE_URL), (s) => post({ t: "hq", ...s }), (s) => log("Video", s));
       if (self.crossOriginIsolated) audioChunk.load().catch(() => {}); // 붙는 동안 미리. 실패는 소리를 시작할 때 다시 받고 남긴다
       if (m.testDecResetS && m.testDecResetS > 0) {
         // 시험 길: decode 예외와 같은 회복 길(디코더 버림 → 키 기다림, 다시 맞추기 why=decoder)
@@ -178,6 +183,9 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     case "audio":
       audio?.close();
       audio = new AudioGate(audioChunk, m.shared, log, m.netType);
+      break;
+    case "hq":
+      hq?.set(m.want, m.why, m.w, m.h);
       break;
     case "audio_device":
       audio?.onDeviceChange(performance.now(), m.why);
@@ -536,7 +544,7 @@ function draw(): void {
     canvas.width = w; canvas.height = h;
     if (!vw) { vw = w; vh = h; post({ t: "size", w, h }); }
   }
-  ctx.drawImage(f, 0, 0, w, h);
+  if (!hq?.draw(f, w, h)) ctx.drawImage(f, 0, 0, w, h);
   const ts = f.timestamp;
   f.close();
   const now = performance.now();
@@ -594,7 +602,7 @@ setInterval(() => {
     decN: decMs.length, decQ0N: decQ0Ms.length, decQ0AvgMs: q0Avg, decQ0P95Ms: q0P95,
     srcGapN, srcMaxMs: Math.round(srcMaxMs), netMaxMs: Math.round(netMaxMs), drops: dropN, canvasDropN, decQueueMax, bytes: bytesN,
     netGapN, stallN, stallMs: Math.round(stallMs), renderMaxMs: Math.round(renderMaxMs), aud: audio?.r?.second() ?? null, tr, udp: udpTick(),
-    workerLagMs, wt: tr === "wt" ? wtStats : null, resyncN } });
+    workerLagMs, wt: tr === "wt" ? wtStats : null, resyncN, hq: hq?.tick() ?? null } });
   resyncN = 0;
   netGapN = stallN = stallMs = renderMaxMs = 0;
   recvN = renderN = bytesN = dropN = canvasDropN = decQueueMax = srcGapN = 0;
@@ -643,7 +651,7 @@ async function snapshot(): Promise<void> {
   if (!canvas || !canvas.width) { post({ t: "snapshot", blob: null }); return; }
   const w = 320, h = Math.round((320 * canvas.height) / canvas.width);
   const small = new OffscreenCanvas(w, h);
-  small.getContext("2d")!.drawImage(canvas, 0, 0, w, h);
+  small.getContext("2d")!.drawImage(hq?.shown() ?? canvas, 0, 0, w, h);
   try {
     post({ t: "snapshot", blob: await small.convertToBlob({ type: "image/jpeg", quality: 0.7 }) });
   } catch {

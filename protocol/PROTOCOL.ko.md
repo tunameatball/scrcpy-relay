@@ -560,13 +560,16 @@ STATS 칸은 attach 시청자와 같다. 웹 쪽 `Stats` 줄은 앱 칸 이름�
 웹 로그 꼴(앱 로그 규칙에 맞춤): 줄 머리는 `2026-01-02T15:04:05.000+00:00 <태그> …`(날짜·시간대). 올리는 묶음의 첫 줄은
 `Log batch seq= lines= drop_n= tab= session=`(seq 는 탭마다 1부터 — 겹침·빠짐을 가른다). 첫 LOG_INFO 와 10분마다
 `Clock offset_ms= relay_rtt_ms= remote_ms=`(serverMs − 보낸 때의 중간). 페이지마다 `Page start <client> prefix= build=<커밋7>.<src 해시8> tab= epoch_ms=`,
-`Page env screen= dpr= win= cores= mem_gb= gpu= ua_full= coi= wt= adec= cstream=`. 연결마다 `Config why=connect fps= audio= sound= audio_gain= info= mode_pref= mode= ime_compose= wt_fail_age_s= query=`,
+`Page env screen= dpr= win= cores= mem_gb= gpu= ua_full= coi= wt= adec= cstream=`. 연결마다 `Config why=connect fps= audio= sound= audio_gain= info= mode_pref= mode= hq= ime_compose= wt_fail_age_s= query=`,
 바뀔 때 `Config <이름>= from=`. 세션마다 끝에 `Session end reason=user|lost:<왜>|error:<코드>|hidden|other_tab|tab_close|setting_<왜> session= length_ms= frames= transport= retry_n=`
 와 `Session summary … fps_avg= fps_min= recv_avg= stall_render_n/ms= stall_net_n= stall_src_n= render_gap_max_ms= drops= bytes= fps_setting=`(탭 닫기는 pagehide 에서 localStorage 에 두고 다음 방문에 보낸다).
 끊김은 `Ctrl closed code= reason= clean= alive_ms= last_pong_ms=`, `Media lost code= reason= clean= alive_ms=`, WT 는 `wt_closed close_code= reason=` 또는 `err= source= stream_code=`,
 다시 이어지면 `Session restored outage_ms= tries= why_first= transport=`, `media want=ws why=no_webtransport|no_datagrams|query_off|wt_fail_memory age_s=|relay_no_wt`.
 오류는 `Page js_error|unhandled_rejection msg= src=<파일:줄:칸>`·`Worker …`(같은 글 1분 3번까지). Stats 영상 줄에 `main_long_ms_max= main_long_ms_sum= main_lag_max_ms= worker_lag_max_ms=`,
 wt 면 브라우저 getStats 칸 `wt_rtt_ms= wt_rtt_var_ms= wt_min_rtt_ms= wt_pkt_lost_n= wt_dgram_in_drop_n= wt_dgram_out_lost_n= wt_dgram_out_expired_n= wt_bytes_in=`(5초 창 차, 모르면 `-`).
+선명하게 키우기(PC 모습만): 상태가 바뀔 때 `Video hq on scale= box=<영상 칸의 창 픽셀> video=<프레임 크기>` 또는 `Video hq idle why=setting|phone|scale|loading|auto_off scale= box= video=`
+(`scale` = 칸이 프레임보다 크지 않다), 이 페이지에서 저절로 끌 때 `Video hq auto_off why=gpu_slow|cpu_slow|load|init|error|context_lost err=`. Stats 영상 줄에 `hq=on|off|-`(폰 모습은 `-`)와,
+켠 동안 `hq_n= hq_ms_avg= hq_ms_max= hq_behind_n=`(그린 수, 그리기 호출 시간, 다음 프레임까지 GPU 일이 안 끝난 수).
 1분마다 `Perf js_heap_mb= js_heap_limit_mb= log_queue_n= log_drop_n=`, 5분마다 `Perf ua_mem_mb= took_ms=`(격리된 페이지의 measureUserAgentSpecificMemory).
 `aud_gain` = 소리 크기의 곱하는 값(소수 셋째 자리, 100%→1.000, 70%→0.251, 0%→0.000, 소리 끄기와는 따로, 앱과 같은 눈금). 설정은 0~100%(5 단위), 곱하는 값은 0% 무음, 그 밖 10^(40×(p/100−1)/20). 바뀔 때 로그 `Audio gain pct=<p> db=<dB|mute> from=sheet`.
 소리 칸은 앱 `AudioPlayer.STATS_FIELDS` 와 같은 이름·차례다(`aud_trk_q_ms` = 워클릿 출력 고리, `aud_play_lat_ms` = 출력 고리 + outputLatency, `aud_play_lat_max_ms` 는 `-`).

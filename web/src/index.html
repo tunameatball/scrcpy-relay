@@ -32,6 +32,7 @@
 
 <main id="stage" class="stage">
   <canvas id="screen" class="screen" role="img" data-i18n-aria="a.screen" tabindex="0"></canvas>
+  <canvas id="screen-hq" class="screen hq" aria-hidden="true" hidden></canvas>
   <div id="dim" class="dim" hidden></div>
   <div id="stats" class="stats" hidden aria-hidden="true"><span id="st-dot" class="dot"></span><span id="st-line">–</span></div>
   <div id="detail" class="detail" hidden aria-hidden="true"></div>
@@ -94,6 +95,8 @@
       <label><input type="radio" name="mode" value="pc"><span data-i18n="mode.pc"></span></label>
     </div>
     <p id="mode-note" class="note"></p>
+    <label class="row pc-only"><span data-i18n="sheet.hq"></span><input id="hq" type="checkbox" class="switch" role="switch" aria-describedby="hq-note"></label>
+    <p id="hq-note" class="note pc-only" data-i18n="sheet.hqNote"></p>
   </section>
   <section class="group">
     <h3 id="g-ime">Redroid</h3>

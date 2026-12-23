@@ -47,11 +47,13 @@ const emit = (name, ext, b) => {
   return f;
 };
 
-// 나중 조각: 첫 화면에 필요하지 않은 워커 코드(소리 받기)는 따로 묶어 워커가 import() 로 받는다. 주소를 워커에 넣는다(다시 받을 때 주소를 바꿔야 한다, audio/gate.ts).
+// 나중 조각: 첫 화면에 필요하지 않은 워커 코드(소리 받기, 선명하게 키우기)는 따로 묶어 워커가 import() 로 받는다. 주소를 워커에 넣는다(다시 받을 때 주소를 바꿔야 한다, audio/gate.ts).
 const r = await build({ ...common, entryPoints: ["src/audio/receiver.ts"] });
 const audioFile = emit("lazy-audio", "js", r.outputFiles[0].contents);
-const lazyFiles = [audioFile];
-const w = await build({ ...common, entryPoints: ["src/worker.ts"], external: ["/assets/*"], define: { AUDIO_RECEIVER_URL: JSON.stringify(`/${audioFile}`) } });
+const u = await build({ ...common, entryPoints: ["src/upscale.ts"] });
+const upscaleFile = emit("lazy-upscale", "js", u.outputFiles[0].contents);
+const lazyFiles = [audioFile, upscaleFile];
+const w = await build({ ...common, entryPoints: ["src/worker.ts"], external: ["/assets/*"], define: { AUDIO_RECEIVER_URL: JSON.stringify(`/${audioFile}`), UPSCALE_URL: JSON.stringify(`/${upscaleFile}`) } });
 if (w.outputFiles[0].text.includes("aud_underrun_n=")) { console.error("소리 받기(src/audio/receiver.ts)가 워커에 묶였다"); process.exit(1); }
 const workerFile = emit("worker", "js", w.outputFiles[0].contents);
 const a = await build({ ...common, entryPoints: ["src/audio/worklet.ts"] });

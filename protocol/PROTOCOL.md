@@ -562,13 +562,16 @@ Filling is done only on packets for which the WT assembler reported 'previous pa
 Web log format (aligned with the app log rules): the line prefix is `2026-01-02T15:04:05.000+00:00 <tag> …` (date, time zone). The first line of an uploaded batch is
 `Log batch seq= lines= drop_n= tab= session=` (seq starts from 1 per tab — tells overlaps from gaps). On the first LOG_INFO and every 10 minutes
 `Clock offset_ms= relay_rtt_ms= remote_ms=` (serverMs − the midpoint of when it was sent). Per page `Page start <client> prefix= build=<commit7>.<src hash8> tab= epoch_ms=`,
-`Page env screen= dpr= win= cores= mem_gb= gpu= ua_full= coi= wt= adec= cstream=`. Per connection `Config why=connect fps= audio= sound= audio_gain= info= mode_pref= mode= ime_compose= wt_fail_age_s= query=`,
+`Page env screen= dpr= win= cores= mem_gb= gpu= ua_full= coi= wt= adec= cstream=`. Per connection `Config why=connect fps= audio= sound= audio_gain= info= mode_pref= mode= hq= ime_compose= wt_fail_age_s= query=`,
 on change `Config <name>= from=`. At the end of each session `Session end reason=user|lost:<why>|error:<code>|hidden|other_tab|tab_close|setting_<why> session= length_ms= frames= transport= retry_n=`
 and `Session summary … fps_avg= fps_min= recv_avg= stall_render_n/ms= stall_net_n= stall_src_n= render_gap_max_ms= drops= bytes= fps_setting=` (for a tab close they are stored in localStorage at pagehide and sent on the next visit).
 Disconnects: `Ctrl closed code= reason= clean= alive_ms= last_pong_ms=`, `Media lost code= reason= clean= alive_ms=`, for WT `wt_closed close_code= reason=` or `err= source= stream_code=`;
 on reconnect `Session restored outage_ms= tries= why_first= transport=`, `media want=ws why=no_webtransport|no_datagrams|query_off|wt_fail_memory age_s=|relay_no_wt`.
 Errors: `Page js_error|unhandled_rejection msg= src=<file:line:col>`, `Worker …` (the same text up to 3 times per minute). The Stats video line has `main_long_ms_max= main_long_ms_sum= main_lag_max_ms= worker_lag_max_ms=`,
 and for wt the browser getStats fields `wt_rtt_ms= wt_rtt_var_ms= wt_min_rtt_ms= wt_pkt_lost_n= wt_dgram_in_drop_n= wt_dgram_out_lost_n= wt_dgram_out_expired_n= wt_bytes_in=` (difference over the 5-second window, `-` if unknown).
+Sharpening of enlarged video (PC layout only): `Video hq on scale= box=<video area in device pixels> video=<frame size>` or `Video hq idle why=setting|phone|scale|loading|auto_off scale= box= video=` when the
+state changes (`scale` = the area is not larger than the frame), `Video hq auto_off why=gpu_slow|cpu_slow|load|init|error|context_lost err=` when it turns itself off for this page. The Stats video line
+has `hq=on|off|-` (`-` in the phone layout) and, while on, `hq_n= hq_ms_avg= hq_ms_max= hq_behind_n=` (frames drawn, time of the draw call, frames whose GPU work had not finished by the next frame).
 Every minute `Perf js_heap_mb= js_heap_limit_mb= log_queue_n= log_drop_n=`, every 5 minutes `Perf ua_mem_mb= took_ms=` (measureUserAgentSpecificMemory on an isolated page).
 `aud_gain` = the multiplier for audio volume (3 decimal places, 100%→1.000, 70%→0.251, 0%→0.000; separate from muting audio; same scale as the app). The setting is 0~100% (in steps of 5); the multiplier is silence at 0%, otherwise 10^(40×(p/100−1)/20). On change, log `Audio gain pct=<p> db=<dB|mute> from=sheet`.
 The audio fields have the same names and order as the app's `AudioPlayer.STATS_FIELDS` (`aud_trk_q_ms` = worklet output ring, `aud_play_lat_ms` = output ring + outputLatency, `aud_play_lat_max_ms` is `-`).

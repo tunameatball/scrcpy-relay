@@ -8,17 +8,21 @@ import type { Counts } from "./wt/counts";
 export interface UdpTick { v: Counts; audLost: number; audRec: number; audLostWhole: number; audLostPartial: number }
 
 export type ToWorker =
-  | { t: "init"; canvas: OffscreenCanvas; url: string; drawNow: boolean; hw: HardwareAcceleration; lowLatency: boolean; /** 시험: n 초마다 디코더를 버린다 */ testDecResetS?: number }
+  | { t: "init"; canvas: OffscreenCanvas; url: string; drawNow: boolean; hw: HardwareAcceleration; lowLatency: boolean; /** 선명하게 키우기 캔버스(WebGL2) */ hq?: OffscreenCanvas; /** 시험: n 초마다 디코더를 버린다 */ testDecResetS?: number }
   | { t: "attach"; session: number; token: number; wt?: WtInfo; /** 중계기가 RESYNC 를 받는다(W_OK features bit0). */ resync?: boolean }
   | { t: "audio"; shared: AudioShared; netType: string | undefined }
   | { t: "audio_flush" }
   | { t: "audio_device"; why: string }
   | { t: "hw"; hw: HardwareAcceleration }
+  | { t: "hq"; want: boolean; /** want=false 의 까닭: setting|phone */ why: string; /** 영상 칸(창 픽셀) */ w: number; h: number }
   | { t: "detach" }
   | { t: "snapshot" };
 
 /** WT 브라우저 쪽 망 지표(getStats, 누계·지금 값, 모르면 −1). */
 export interface WtStatsSnap { rttMs: number; rttVarMs: number; minRttMs: number; pktLost: number; dgInDrop: number; dgOutLost: number; dgOutExpired: number; bytesIn: number }
+
+/** 선명하게 키우기 1초 창: 그린 수, 그리기 호출 시간, GPU 가 밀린 프레임 수. */
+export interface HqTick { on: boolean; n: number; msSum: number; msMax: number; behindN: number }
 
 /** 1초마다 지표(겹침 표시·Stats 줄). */
 export interface WorkerTick {
@@ -38,6 +42,8 @@ export interface WorkerTick {
   resyncN: number;
   /** WT getStats 마지막 값(wt 이고 브라우저가 지원할 때). */
   wt: WtStatsSnap | null;
+  /** 선명하게 키우기(캔버스를 받은 적이 없으면 null). */
+  hq: HqTick | null;
 }
 
 export type FromWorker =
@@ -52,4 +58,5 @@ export type FromWorker =
   | { t: "log"; tag: string; msg: string }
   | { t: "snapshot"; blob: Blob | null }
   | { t: "dec_hw"; hw: boolean }
+  | { t: "hq"; on: boolean; why: string; scale: number; box: string; video: string }
   | { t: "transport"; tr: "ws" | "wt"; why: string };

@@ -7,6 +7,13 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ## [Unreleased]
 
+### Added
+
+- **Web, sharper enlarged video (PC layout)**: when the window is larger than the video, the web client scales it with
+  WebGL2 and a sharpening pass, so text and edges stay crisp. On by default (Settings → Layout). It stays off when the
+  window is not larger than the video, and turns itself off if the computer cannot keep up or has no WebGL2. The script
+  (1.2 KB) loads only when it is first needed. The shader is adapted from AMD FidelityFX Super Resolution 1.0 (NOTICE).
+
 ### Fixed
 
 - **Relay, still screen**: a viewer that had to be resynced while the screen was not changing (for example after its

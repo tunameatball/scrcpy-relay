@@ -34,6 +34,7 @@ button:active { transform: scale(.97); transition: transform 80ms var(--ease); }
   position: absolute; left: 0; top: 0; width: 0; height: 0; display: block;
   touch-action: none; user-select: none; -webkit-user-select: none; background: #000; outline: none;
 }
+.hq { pointer-events: none; } /* 위에 얹기만 한다. 누르기는 아래 #screen 이 받는다 */
 .dim { position: absolute; inset: 0; background: #000; opacity: .4; }
 body[data-screen="reconnect"] .dim, body[data-screen="error"] .dim { display: block !important; }
 
