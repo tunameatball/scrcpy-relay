@@ -25,8 +25,9 @@ import (
 )
 
 type Redroid struct {
-	t  *testing.T
-	ln net.Listener
+	auth fakeAuth
+	t    *testing.T
+	ln   net.Listener
 
 	mu        sync.Mutex
 	fs        map[string][]byte
@@ -500,6 +501,9 @@ func (f *Redroid) conn(c net.Conn) {
 	send := func(m msg) { wmu.Lock(); _ = writeMsg(c, m); wmu.Unlock() }
 	m, err := readMsg(r)
 	if err != nil || m.cmd != aCNXN {
+		return
+	}
+	if !f.authorize(c, r, send) {
 		return
 	}
 	send(msg{cmd: aCNXN, arg0: adbVersion, arg1: MaxData, data: []byte("device::features=shell_v2\x00")})

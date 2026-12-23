@@ -40,6 +40,8 @@ class RelayStatusRow(private val a: ComponentActivity) {
             RelayStatus.State.NO_RESPONSE -> Triple("●", R.color.error, a.getString(R.string.relay_no_response))
             RelayStatus.State.REFUSED -> Triple("●", R.color.error, a.getString(R.string.relay_refused))
             RelayStatus.State.ADB_DOWN -> Triple("●", R.color.warn, a.getString(R.string.relay_adb_down))
+            RelayStatus.State.ADB_AUTH -> Triple("●", R.color.warn, a.getString(R.string.relay_adb_auth))
+            RelayStatus.State.ADB_KEY -> Triple("●", R.color.warn, a.getString(R.string.relay_adb_key))
             RelayStatus.State.VERSION -> Triple("●", R.color.warn, a.getString(R.string.relay_version))
             RelayStatus.State.NO_NAME -> Triple("●", R.color.error, a.getString(R.string.relay_no_name))
             // 내장 VPN 설정이 있으면 상태를 보려고 터널을 켜지 않는다(15초마다 켜면 배터리·데이터 낭비): 연결할 때 켠다.

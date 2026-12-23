@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"net"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/klauspost/reedsolomon"
 
+	"github.com/tunameatball/scrcpy-relay/relay/internal/adb"
 	"github.com/tunameatball/scrcpy-relay/relay/internal/fakeadb"
 	"github.com/tunameatball/scrcpy-relay/relay/internal/hub"
 	"github.com/tunameatball/scrcpy-relay/relay/internal/proto"
@@ -299,3 +302,24 @@ func health(t *testing.T, srv *Server) string {
 }
 
 // ── raw PCM 소리 over UDP(AUDIO_PIECE) ──
+
+// HEALTH 의 adb=: 기기가 답하지 않는 것(unreachable)과 이 중계기를 허용하지 않은 것(unauthorized), 중계기가 자기 키를 못 읽는 것(key_error)을 가른다.
+func TestHealthAdbState(t *testing.T) {
+	adb.SetKeyDir(t.TempDir())
+	defer adb.SetKeyDir("")
+	f := fakeadb.NewRedroid(t)
+	f.RequireAuth()
+	for _, c := range []struct{ addr, want string }{{f.Addr(), "unauthorized"}, {"127.0.0.1:1", "unreachable"}} {
+		if got := (&Server{cfg: Config{AdbAddr: c.addr}}).adbState(); got != c.want {
+			t.Errorf("%s: adb=%s, want %s", c.addr, got, c.want)
+		}
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "adbkey"), []byte("not a key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	adb.SetKeyDir(dir)
+	if got := (&Server{cfg: Config{AdbAddr: f.Addr()}}).adbState(); got != "key_error" {
+		t.Errorf("unreadable key: adb=%s", got)
+	}
+}

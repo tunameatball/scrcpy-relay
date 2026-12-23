@@ -70,7 +70,9 @@ const en = {
 
   "health.ok": "Server is ready",
   "health.okViewers": "Server is ready · {0} watching",
-  "health.adbDown": "Redroid isn't responding. It may be restarting",
+  "health.adbDown": "The device isn't responding. It may be restarting",
+  "health.adbAuth": "Waiting for you to allow the relay on the device",
+  "health.adbKey": "The relay can't read its adb key",
   "health.unreachable": "Can't reach the server. Check your network connection (and VPN, if you use one)",
 
   "step.1": "Checking the server",
@@ -102,6 +104,8 @@ const en = {
   "err.watchHere": "Watch here",
   "err.unreachable": "Can't reach the server. Check your network connection (and VPN, if you use one).",
   "err.badSettings": "The server didn't accept the settings. Please reload the page.",
+  "err.adbAuth": "The device hasn't allowed the relay yet. In the USB debugging prompt on the device, tick “Always allow from this computer” and press Allow, then reconnect.",
+  "err.adbKey": "The relay couldn't read its adb key. Check the relay log.",
   "err.worker": "The part that draws the screen stopped. Please reload the page.",
   "err.fallback": "Try again. If it keeps happening, open it in the Android app.",
   "err.detail": "Reason: {0} · {1}",
@@ -239,7 +243,9 @@ const ko: Record<Key, string> = {
 
   "health.ok": "서버가 기다리고 있어요",
   "health.okViewers": "서버가 기다리고 있어요 · {0}곳에서 보는 중",
-  "health.adbDown": "Redroid가 응답하지 않아요. 재시작 중일 수 있어요",
+  "health.adbDown": "기기가 응답하지 않아요. 재시작 중일 수 있어요",
+  "health.adbAuth": "기기에서 중계기를 허용해 주세요",
+  "health.adbKey": "중계기의 adb 키를 읽지 못했어요",
   "health.unreachable": "서버에 닿지 않아요. 네트워크 연결(VPN을 쓴다면 VPN도)을 봐 주세요",
 
   "step.1": "서버 확인",
@@ -271,6 +277,8 @@ const ko: Record<Key, string> = {
   "err.watchHere": "여기서 보기",
   "err.unreachable": "서버에 닿지 않아요. 네트워크 연결(VPN을 쓴다면 VPN도)을 봐 주세요.",
   "err.badSettings": "보낸 설정을 서버가 받지 않았어요. 페이지를 새로 고쳐 주세요.",
+  "err.adbAuth": "기기가 아직 중계기를 허용하지 않았어요. 기기 화면의 USB 디버깅 창에서 ‘이 컴퓨터에서 항상 허용’을 고르고 허용을 누른 뒤 다시 연결해 주세요.",
+  "err.adbKey": "중계기의 adb 키를 읽지 못했어요. 중계기 로그를 확인해 주세요.",
   "err.worker": "화면을 그리는 부분이 멈췄어요. 페이지를 새로 고쳐 주세요.",
   "err.fallback": "다시 해 보고, 계속되면 안드로이드 앱으로 열어 주세요.",
   "err.detail": "까닭: {0} · {1}",

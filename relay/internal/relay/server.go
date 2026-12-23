@@ -414,6 +414,11 @@ func (s *Server) adbState() string {
 	v := "ok"
 	if a, err := adb.Dial(s.cfg.AdbAddr, time.Second); err != nil {
 		v = "unreachable"
+		if errors.Is(err, adb.ErrUnauthorized) {
+			v = "unauthorized"
+		} else if errors.Is(err, adb.ErrKey) {
+			v = "key_error"
+		}
 	} else {
 		a.Close(nil)
 	}

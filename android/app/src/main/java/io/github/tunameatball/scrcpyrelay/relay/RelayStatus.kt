@@ -17,6 +17,10 @@ object RelayStatus {
         NO_RESPONSE("no_response"),
         REFUSED("refused"),
         ADB_DOWN("adb_down"),
+        /** 기기는 답하지만 이 중계기를 허용하지 않았다(USB 디버깅 창에서 허용을 누르지 않음). */
+        ADB_AUTH("adb_auth"),
+        /** 중계기가 자기 adb 키를 읽지 못한다. */
+        ADB_KEY("adb_key"),
         VERSION("version"),
         VPN_OFF("vpn_off"),
         /** 이름을 IP 로 풀지 못했다(기본 이름이 아니고 앞서 풀린 주소도 없음). */
@@ -50,6 +54,8 @@ object RelayStatus {
                 val proto = kv["proto"]?.toIntOrNull()
                 when {
                     proto != null && proto != RelayProtocol.VERSION -> Status(State.VERSION, probe.ms)
+                    kv["adb"] == "unauthorized" -> Status(State.ADB_AUTH, probe.ms)
+                    kv["adb"] == "key_error" -> Status(State.ADB_KEY, probe.ms)
                     kv["adb"] != null && kv["adb"] != "ok" -> Status(State.ADB_DOWN, probe.ms)
                     else -> Status(State.OK, probe.ms) // proto·adb 칸이 없어도 응답했으니 정상으로
                 }

@@ -50,7 +50,9 @@
     <string name="err_dns">Couldn\'t find the address %1$s. Check its spelling in Settings.</string>
     <string name="err_addr_empty">Enter an address</string>
     <string name="relay_refused">Not running</string>
-    <string name="relay_adb_down">Redroid not connected</string>
+    <string name="relay_adb_down">Device not connected</string>
+    <string name="relay_adb_auth">Not allowed on the device yet</string>
+    <string name="relay_adb_key">Relay adb key error</string>
     <string name="relay_version">Version mismatch</string>
     <string name="relay_vpn_off">VPN off</string>
     <string name="relay_vpn_off_embedded">VPN off · turns on when connecting</string>
@@ -230,7 +232,9 @@
     <string name="home_action_relay_down">The relay isn\'t responding · try connecting again in a moment</string>
     <!-- 보기 화면: 중계기가 연결을 거절하는 동안(다시 뜨는 중일 수 있다) 2초마다 다시 붙는다. -->
     <string name="relay_down_retrying">The relay isn\'t responding · reconnecting</string>
-    <string name="home_action_adb_down">Redroid isn\'t responding · connecting may fail</string>
+    <string name="home_action_adb_down">The device isn\'t responding · connecting may fail</string>
+    <string name="home_action_adb_auth">On the device, tick Always allow and press Allow</string>
+    <string name="home_action_adb_key">The relay can\'t read its adb key · check the relay log</string>
     <!-- 보기 화면 빠른 막대·설정 시트 -->
     <string name="bar_settings">Settings</string>
     <string name="bar_settings_desc">Open view settings</string>
@@ -253,6 +257,8 @@
 
     <!-- 연결 오류·보기 화면 문구 -->
     <string name="err_relay_down">The relay isn\'t responding.\nReconnecting in a moment.</string>
+    <string name="err_adb_auth">The device hasn\'t allowed the relay yet.\nOn the device, tick Always allow and press Allow.</string>
+    <string name="err_adb_key">The relay couldn\'t read its adb key.\nCheck the relay log.</string>
     <string name="err_unknown_host">Couldn\'t find the address.\nCheck the address.</string>
     <string name="err_unreachable">Can\'t reach the server.\nCheck that WireGuard is on.</string>
     <string name="err_refused">The server refused the connection.\nCheck the address and port.</string>

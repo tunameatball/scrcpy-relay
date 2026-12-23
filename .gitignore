@@ -4,6 +4,8 @@
 *.p12
 *.pem
 *.key
+adbkey
+adbkey.pub
 keystore.properties
 android/signing/
 secrets/

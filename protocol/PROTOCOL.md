@@ -25,7 +25,10 @@ relay ──▶ app  video/audio:  tcp-relay: separate TCP connections (ATTACH),
   is put into the relay binary (go:embed). When starting, if the `sha256sum` of Redroid `/data/local/tmp/scrcpy-server-v5.jar` differs
   or the file is missing, it is uploaded with adb `sync:` SEND. The server is started with adb `shell,v2,raw:` so that stdout, stderr and the exit code are read separately.
   The relay also kills that server (see "Hub" below).
-- The relay does not do adb authentication (the device's adbd must not require it: `ro.adb.secure=0`, as in Redroid). It uses only CNXN, OPEN, WRTE, OKAY and CLSE. The services it opens are
+- The relay uses CNXN, OPEN, WRTE, OKAY and CLSE. If the device asks for adb authentication (`ro.adb.secure=1`), it also uses AUTH: it signs the 20-byte token with its RSA-2048 key (`STATE_DIR/adbkey`, mode 0600, made the first time a device asks), and
+  if the key is not known, a separate connection sends the public key so that the device shows its "Allow USB debugging" prompt, and waits 60 seconds. The prompt is requested once per relay process and after that only when a viewer tries to attach, at least 30 seconds apart.
+  With `ro.adb.secure=0` (Redroid) no AUTH arrives, no key is made and the bytes are the same as before. TLS (the wireless debugging port) is not supported. Logs: `adb auth ask addr= key=new|saved|memory fingerprint= wait_s=`,
+  `adb auth allowed|allowed_once|not_allowed addr= ms=` (a device does not report a refusal, so "refused" and "not answered yet" look the same), `adb key save_fail|mode=`. The key itself is never logged; the fingerprint is the MD5 of the public key, as the prompt shows it. The services it opens are
   `localabstract:scrcpy_<scid>`, `localabstract:rv-ime` (RemoteIme), `shell:` (killing servers, on-screen keyboard commands), `shell,v2,raw:` (jar check, starting the server, log files) and `sync:` (uploading the jar and logs);
   every shell command is built from fixed templates inside the relay (the only varying values are a checked scid, allowlisted settings, the log prefix, names and numbers).
 - Incoming connections are accepted only from `ALLOW_CIDR` (no default: if it is empty, everything is refused and only HEALTH from loopback is answered).
@@ -41,7 +44,7 @@ The first message of a TCP connection and every message of the control connectio
 | 0x03 | ERR | relay→app | reason (UTF-8). The connection is closed after it |
 | 0x04 | ATTACH | app→relay (new connection) | session u32 · token u32 · stream u8(0 video, 1 audio) |
 | 0x05 | HEALTH | anyone→relay | none. The reply is HEALTH_OK |
-| 0x06 | HEALTH_OK | relay→ | `proto=1 adb=ok\|unreachable sessions=N adb_streams=N goroutines=N viewers=N shared=up\|down\|starting ime_link=up\|down ime_ver=N` (the relay status line on the app's first screen looks at proto and adb) |
+| 0x06 | HEALTH_OK | relay→ | `proto=1 adb=ok\|unreachable\|unauthorized\|key_error sessions=N adb_streams=N goroutines=N viewers=N shared=up\|down\|starting ime_link=up\|down ime_ver=N` (the relay status line on the app's first screen looks at proto and adb) |
 | 0x07 · 0x08 | W_HELLO · W_OK | web | JSON greeting and reply of the web control path (see "Web" below) |
 | 0x10 | CTRL | both | bytes of the scrcpy control socket as is (app→device: control messages, device→app: device messages) |
 | 0x11 | PING | app→relay | t u64 (app time in ms). Every second. If nothing arrives for 15 seconds (`IDLE_S`), the relay closes the session |
@@ -152,7 +155,8 @@ Relay implementation details (relay/internal/hub):
   dropped packets in `relay_drop_n`); if the packet that caused the overflow is a key frame, it resumes from that one right away. Audio keeps codec and config and drops the oldest frames first.
 - Restart: close the adb of the old server and kill it (`shared server_kill`), then start with a new scid (so there are never two servers). More than 5 times in 1 minute: give up and
   close all viewers (ERR `shared_restart_loop`, log `shared stop why=restart_loop`). If starting fails, attached viewers are closed (ERR `shared_start_failed`),
-  and viewers that were trying to attach get ERR `shared_start: <reason>`.
+  and viewers that were trying to attach get ERR `shared_start: <reason>` (`shared_start: adb_unreachable: …` if the device does not answer, `shared_start: adb_unauthorized: …` if it answers but has not allowed the relay's key,
+  `shared_start: adb_key: …` if the relay cannot read its own key file; the path and the reason are only in the relay log, `adb key read_fail err=`).
 - Killing: a short new adb connection runs one fixed `shell:` command, `n=$(pgrep -f '[s]cid=<scid>' | wc -l); pkill -f '[s]cid=<scid>'; echo n=$n exit=$?`
   (the only varying value is the scid, checked as 8 hex digits). It finishes within 3 seconds (`KillTimeout`), and on SIGTERM Shutdown waits that long.
 - Log lines (added): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|capture_reset|exit`,
@@ -261,7 +265,7 @@ Fields are only appended at the end of existing lines; their order does not chan
 - Entry: `reject tcp from=… reason=first_frame err="…"|unknown_type type=N n=…` (10-second deadline for the first frame, disconnect in the middle of a frame); a connection closed without a single byte (the app's reachability and path warm-up
   check) is not a rejection but `probe tcp from=… n=…` (one line per minute). When ending by signal the last line is `stopped why=signal sig="terminated" sessions= adb_streams= goroutines=` (no err field;
   other endings stay `stopped err=…`), `reject attach from=… session=<id> stream=N reason=no_session|bad_token n=…`
-  (ATTACH arriving after the session closed), `reject attach from=… reason=bad_frame err=…`, `session id=… attach_drop stream=N why=dup|bad_stream from=…`, and when the adb state of HEALTH changes, `adb state from=ok to=unreachable`.
+  (ATTACH arriving after the session closed), `reject attach from=… reason=bad_frame err=…`, `session id=… attach_drop stream=N why=dup|bad_stream from=…`, and when the adb state of HEALTH changes, `adb state from=ok to=unreachable|unauthorized|key_error`.
 
 ### On-screen keyboard (turning Redroid's AOSP LatinIME on and off)
 

@@ -54,10 +54,16 @@ func (h *Hub) startShared(params proto.ServerParams) (*sharedServer, bool, error
 	var err error
 	for i, wait := range []time.Duration{0, 200 * time.Millisecond, 400 * time.Millisecond, 800 * time.Millisecond} {
 		time.Sleep(wait)
-		if a, err = adb.Dial(h.cfg.AdbAddr, 3*time.Second); err == nil {
+		if a, err = adb.DialViewer(h.cfg.AdbAddr, 3*time.Second); err == nil {
 			break
 		}
 		log.Printf("shared adb dial try=%d err=%v", i+1, err)
+		if errors.Is(err, adb.ErrUnauthorized) {
+			return nil, false, fmt.Errorf("adb_unauthorized: %w", err) // 사람이 기기에서 허용해야 한다: 곧바로 다시 해도 같다
+		}
+		if errors.Is(err, adb.ErrKey) {
+			return nil, false, fmt.Errorf("adb_key: %w", err)
+		}
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("adb_unreachable: %w", err)

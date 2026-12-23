@@ -48,6 +48,8 @@ class EndpointsTest {
         assertEquals(RelayStatus.Status(State.OK, 23), c(Probe.Reply(23, "proto=1 adb=ok sessions=0")))
         assertEquals(State.OK, c(Probe.Reply(30, "sessions=0 adb_streams=0 goroutines=5")).state) // proto·adb 칸 없음
         assertEquals(State.ADB_DOWN, c(Probe.Reply(30, "proto=1 adb=unreachable sessions=0")).state)
+        assertEquals(State.ADB_AUTH, c(Probe.Reply(30, "proto=1 adb=unauthorized sessions=0")).state)
+        assertEquals(State.ADB_KEY, c(Probe.Reply(30, "proto=1 adb=key_error sessions=0")).state)
         assertEquals(State.VERSION, c(Probe.Reply(30, "proto=2 adb=ok")).state)
         assertEquals(State.NO_RESPONSE, c(Probe.Timeout).state)
         assertEquals(State.REFUSED, c(Probe.Refused).state)

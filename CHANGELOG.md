@@ -9,6 +9,11 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ### Added
 
+- **Relay, adb authentication**: the relay can now connect to devices that ask "Allow USB debugging?", not only to Redroid.
+  It makes an RSA key in `STATE_DIR` the first time a device asks (mode 0600, never logged). `adb tcpip` is not encrypted:
+  use it only on a trusted network or VPN (README "Using a regular Android device"). The web and the app now tell "the
+  device hasn't allowed the relay" apart from "the device isn't responding" (HEALTH `adb=unauthorized`, ERR
+  `shared_start: adb_unauthorized`), and a key file the relay cannot read has its own message (`adb=key_error`). Nothing changes for Redroid.
 - **Web, typing on a phone**: when an app inside the device opens a text field, the phone's own on-screen keyboard opens
   in the browser and text goes into the field, including Hangul while you compose it. The video moves out of the
   keyboard's way. Browsers that open the keyboard only on a tap (iOS Safari and others) show an "Open keyboard" button.

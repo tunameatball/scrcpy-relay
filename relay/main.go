@@ -23,6 +23,7 @@ import (
 	"time"
 	_ "time/tzdata" // scratch 이미지에 시간대 파일이 없다: TZ(예: Europe/Berlin)를 바이너리 안의 표로 푼다
 
+	"github.com/tunameatball/scrcpy-relay/relay/internal/adb"
 	"github.com/tunameatball/scrcpy-relay/relay/internal/hub"
 	"github.com/tunameatball/scrcpy-relay/relay/internal/obs"
 	"github.com/tunameatball/scrcpy-relay/relay/internal/proto"
@@ -66,9 +67,10 @@ func loadConfig() (relay.Config, error) {
 		NoSweep:  os.Getenv("DEV_NO_SWEEP") == "1",
 		// 진단 로그 올리기(앱 LOG_*, 웹 W_LOG → Redroid /data/local/tmp/viewer-logs/). 기본 끔, LOG_UPLOAD=1 로 켠다.
 		LogUpload: os.Getenv("LOG_UPLOAD") == "1",
-		// 기억할 것(화면 키보드 want)을 두는 곳. 이미지는 볼륨 /state. 비면 기억하지 않는다.
+		// 기억할 것(화면 키보드 want, adb 키)을 두는 곳. 이미지는 볼륨 /state. 비면 기억하지 않는다.
 		StateDir: os.Getenv("STATE_DIR"),
 	}
+	adb.SetKeyDir(cfg.StateDir) // 기기가 adb 인증을 요구하면 여기에 키를 만든다
 	// 개발용 공유 접두(예: 7ffe): 개발 중계기가 운영 공유 서버(7fff····)와 섞이지 않게. 평소에는 넣지 않는다.
 	if v := os.Getenv("DEV_SHARED_PREFIX"); v != "" {
 		p, err := strconv.ParseUint(v, 16, 16)

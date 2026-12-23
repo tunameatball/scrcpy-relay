@@ -1,4 +1,4 @@
-// Package adb 는 같은 호스트의 Redroid adbd 에 붙는 최소 adb 클라이언트. 인증 없이(ro.adb.secure=0) CNXN·OPEN·WRTE·OKAY·CLSE 만 쓴다.
+// Package adb 는 Redroid(또는 TCP 로 닿는 안드로이드)의 adbd 에 붙는 최소 adb 클라이언트. CNXN·OPEN·WRTE·OKAY·CLSE 와, 기기가 요구할 때만 AUTH(auth.go)를 쓴다.
 // 연결 하나에 스트림 여럿을 싣고, 읽기 고루틴 하나가 local id 로 나눠 준다. adbd 는 스트림마다 OKAY 를 받아야 다음 WRTE 를
 // 보내므로(흐름 제어), 받는 쪽이 꺼내 갈 때 OKAY 를 보낸다 — 그래서 스트림마다 1개짜리 채널이면 읽기 고루틴이 막히지 않는다.
 // shell v2·sync 는 shell.go.
@@ -101,39 +101,83 @@ type Conn struct {
 	err     error
 }
 
-// Dial 은 adbd 에 붙어 CNXN 을 주고받는다.
-func Dial(addr string, timeout time.Duration) (*Conn, error) {
-	c, err := net.DialTimeout("tcp", addr, timeout)
+// Dial 은 adbd 에 붙어 CNXN 을 주고받는다. 기기가 인증을 요구하면 서명으로 답하고, 허용되지 않은 키면 ErrUnauthorized(auth.go).
+func Dial(addr string, timeout time.Duration) (*Conn, error) { return dial(addr, timeout, false) }
+
+// DialViewer 는 시청자가 기다리는 연결의 Dial: 허용되지 않은 키면 기기에 허용 창을 (다시) 띄운다. 창의 답을 기다리지는 않는다.
+func DialViewer(addr string, timeout time.Duration) (*Conn, error) { return dial(addr, timeout, true) }
+
+func dial(addr string, timeout time.Duration, viewer bool) (*Conn, error) {
+	c, br, err := handshake(addr, timeout, nil)
 	if err != nil {
+		if errors.Is(err, ErrUnauthorized) {
+			ask(addr, timeout, viewer)
+		}
 		return nil, err
 	}
+	a := &Conn{conn: c, streams: map[uint32]*Stream{}, pending: map[uint32]chan *Stream{}, nextID: 1, closed: make(chan struct{})}
+	go a.readLoop(br)
+	return a, nil
+}
+
+type deadliner interface {
+	io.Writer
+	SetDeadline(time.Time) error
+}
+
+// handshake 는 붙어서 기기의 CNXN 을 받을 때까지. 서명이 받아들여지지 않으면 [offer](공개 키 보내기)를 한 번 부르고 기다린다. nil 이면 ErrUnauthorized.
+func handshake(addr string, timeout time.Duration, offer func(deadliner) error) (_ net.Conn, _ *bufio.Reader, err error) {
+	c, err := net.DialTimeout("tcp", addr, timeout)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() {
+		if err != nil {
+			c.Close()
+		}
+	}()
 	if tc, ok := c.(*net.TCPConn); ok {
 		_ = tc.SetNoDelay(true)
 	}
 	_ = c.SetDeadline(time.Now().Add(timeout))
 	if err := writeMsg(c, adbMsg{cmd: aCNXN, arg0: adbVersion, arg1: MaxData, data: []byte("host::features=shell_v2\x00")}); err != nil {
-		c.Close()
-		return nil, err
+		return nil, nil, err
 	}
 	br := bufio.NewReaderSize(c, 64*1024)
+	signed := false
 	for {
 		m, err := readMsg(br)
 		if err != nil {
-			c.Close()
-			return nil, fmt.Errorf("adb handshake: %w", err)
+			return nil, nil, fmt.Errorf("adb handshake: %w", err)
 		}
-		if m.cmd == aAUTH {
-			c.Close()
-			return nil, errors.New("adb: device asks for auth (ro.adb.secure=1?)")
-		}
-		if m.cmd == aCNXN {
-			break
+		switch m.cmd {
+		case aCNXN:
+			_ = c.SetDeadline(time.Time{})
+			return c, br, nil
+		case aSTLS:
+			return nil, nil, errTLS
+		case aAUTH:
+			switch {
+			case !signed:
+				sig, err := signToken(m)
+				if err != nil {
+					return nil, nil, err
+				}
+				signed = true
+				_ = c.SetDeadline(time.Now().Add(timeout)) // 키를 처음 만드는 데 걸린 시간은 빼고 센다
+				if err := writeMsg(c, adbMsg{cmd: aAUTH, arg0: authSignature, data: sig}); err != nil {
+					return nil, nil, err
+				}
+			case offer != nil:
+				if err := offer(c); err != nil {
+					return nil, nil, err
+				}
+				offer = nil
+			default:
+				return nil, nil, ErrUnauthorized
+			}
 		}
 	}
-	_ = c.SetDeadline(time.Time{})
-	a := &Conn{conn: c, streams: map[uint32]*Stream{}, pending: map[uint32]chan *Stream{}, nextID: 1, closed: make(chan struct{})}
-	go a.readLoop(br)
-	return a, nil
 }
 
 func (a *Conn) send(m adbMsg) error {

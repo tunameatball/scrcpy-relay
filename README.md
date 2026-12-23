@@ -116,6 +116,27 @@ decided only by `ALLOW_CIDR`. After changing `.env`, run `docker compose up -d` 
   that it is talking to the real input method and rejects one from 0.2.0 or earlier (relay log
   `ime_link reject why=no_mac`). Until it is updated, text falls back to key injection and the clipboard.
 
+### Using a regular Android device
+
+The relay can also connect to a phone or tablet whose adb asks for permission (`ro.adb.secure=1`).
+
+> **`adb tcpip` is not encrypted.** Anyone on the path between the relay and the device can see and change what is
+> sent, including the screen and what you type. Use it only on a network you trust or through a VPN, and never
+> publish the device's port 5555.
+
+1. Turn on USB debugging on the device, connect it to a computer with USB, and run `adb tcpip 5555`. The device goes
+   back to USB-only after a restart, so repeat this then. The port of "Wireless debugging" (Android 11+) does not work.
+2. Set `ADB_ADDR=<device address>:5555` and `DEV_VIDEO_ENCODER` (on many devices `c2.android.avc.encoder`) for the relay
+   and start it.
+3. The device shows "Allow USB debugging?". Compare the fingerprint with `fingerprint=` in the relay log
+   (`adb auth ask …`), tick **Always allow from this computer** and press Allow. Without the tick only one connection is
+   allowed, and the relay needs several.
+
+The relay makes its key the first time a device asks and keeps it in `STATE_DIR/adbkey` (mode 0600). Treat this file
+like a password: whoever has it can control every device that allowed it. With an empty `STATE_DIR` the key lives only in
+memory, and the device asks again each time the relay restarts. To take the permission back, use "Revoke USB debugging
+authorizations" in the device's developer options.
+
 ### Configuration (relay environment variables)
 
 | Variable | Default | Meaning |
@@ -126,7 +147,7 @@ decided only by `ALLOW_CIDR`. After changing `.env`, run `docker compose up -d` 
 | `WT_LISTEN` | `0.0.0.0:27201` | WebTransport (UDP). `off` disables it; browsers then use `/ws/media`. |
 | `WEB_ORIGINS` | *(empty)* | Comma-separated `Origin`s accepted on `/ws`, `/ws/media` and `/wt`. Empty means every browser is refused (the relay logs a warning at start). |
 | `ALLOW_CIDR` | *(empty — everything refused)* | Comma-separated source networks allowed on every listener. Empty means every connection is refused (only a HEALTH request from loopback is answered, for the container healthcheck), and the relay logs a warning at start. |
-| `STATE_DIR` | *(empty)* | Where the on-screen-keyboard setting is remembered (`compose.yaml` sets `/state`, a volume). Empty: not remembered. |
+| `STATE_DIR` | *(empty)* | Where the on-screen-keyboard setting and the adb key (only if the device asks for one) are kept (`compose.yaml` sets `/state`, a volume). Empty: not remembered. |
 | `LOG_UPLOAD` | *(off)* | `1` stores client diagnostic logs inside the device under `/data/local/tmp/viewer-logs`. The Android app uploads only when its own switch is also on; the browser client always sends its log batches, so with `1` every browser's log is stored. While it is off, the relay keeps only the browsers' `Session`/`Stats` lines in its own log. |
 | `PACE_MBPS` | `40` | Per-viewer UDP pacing rate. |
 | `IDLE_S` | `15` | Close a session when its control path is silent this long (seconds). |
@@ -151,6 +172,13 @@ Development and test variables (read in `relay/main.go`; its comments are in Kor
 
 ### Troubleshooting
 
+- **"The device hasn't allowed the relay yet" (`adb=unauthorized`, relay log `adb auth not_allowed`):** the device answers
+  but nobody pressed Allow, or it was refused. Wait a minute, then connect again to bring the prompt back, and
+  see "Using a regular Android device". `allowed_once` means "Always allow" was not ticked.
+- **"The relay couldn't read its adb key" (`adb=key_error`):** the relay log line `adb key read_fail` says why. Fix
+  `STATE_DIR/adbkey`, or delete it: the relay makes a new key and the device asks again.
+- **"The device isn't responding" (`adb=unreachable`):** nothing answers at `ADB_ADDR`. Check the address and that the device
+  is on; on a phone, run `adb tcpip 5555` again after a restart.
 - **After an update, Korean text no longer shows while you compose it (it goes in through key injection or the
   clipboard), and the relay logs `ime_link reject why=no_mac … hint="old input method…"`:** the input method in the
   device is older than 0.2.1. Update the input method first (build and install `android/ime`), then the relay; the
@@ -243,14 +271,17 @@ and the `Origin` check only stops browsers, not other clients. It was designed t
   is a short-lived in-memory self-signed one whose hash is pinned through the HTTPS control channel.
 - The relay checks the input method inside the device before it sends it any text (a one-time nonce that only adb shell
   can deliver, then an HMAC answer), so another app that takes the `rv-ime` socket name first receives nothing.
-- The adb port of the device should never be published.
+- The adb port of the device should never be published. adb over TCP is not encrypted, also when the device asks for
+  permission: that only decides who may connect.
+- The adb key (`STATE_DIR/adbkey`, made only for devices that ask) opens every device that allowed it. The relay writes it
+  with mode 0600 and never logs it; keep the state volume private.
 
 ## Limitations
 
 - Only scrcpy-server **5.0.1** is supported: the relay embeds exactly that jar (pinned by SHA-256 and checked again
   at runtime). Newer releases (5.1 and later) are untested; see [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) "Upgrade scrcpy-server".
-- Only devices whose adbd does not require adb authentication (`ro.adb.secure=0`, e.g. Redroid or a userdebug/eng
-  build). The relay does not implement adb authentication, so regular phones do not connect as is.
+- Devices other than Redroid: adb over TCP only (`adb tcpip`), not the TLS port of "Wireless debugging". Tested with a
+  simulated device, not yet with a real phone.
   The video encoder name defaults to Redroid's (`OMX.redroid.h264.encoder`); other devices need `DEV_VIDEO_ENCODER`.
 - One device per relay. H.264 video only. Never run two relays against one device: at startup a relay kills
   leftover shared scrcpy servers on the device, including the other relay's.

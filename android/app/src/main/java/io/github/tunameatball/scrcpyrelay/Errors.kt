@@ -20,6 +20,10 @@ object Errors {
         return when {
             // 중계기에 닿지 않으면 다른 길이 없다. 보기 화면은 잠시 뒤 스스로 다시 붙는다.
             chain.any { it is io.github.tunameatball.scrcpyrelay.relay.RelayUnavailable && it.relayDown } -> R.string.err_relay_down
+            // 중계기의 ERR `shared_start: adb_unauthorized: …`: 기기에서 사람이 허용해야 한다
+            "shared_start: adb_unauthorized" in text -> R.string.err_adb_auth
+            // 중계기가 자기 키 파일을 읽지 못했다: 기기에서 할 일이 없다
+            "shared_start: adb_key" in text -> R.string.err_adb_key
             chain.any { it is UnknownHostException } -> R.string.err_unknown_host
             chain.any { it is SocketTimeoutException || it is NoRouteToHostException } ||
                 "EHOSTUNREACH" in text || "ENETUNREACH" in text || "ETIMEDOUT" in text ->

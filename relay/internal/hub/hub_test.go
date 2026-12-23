@@ -3,6 +3,8 @@ package hub
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -416,6 +418,55 @@ func TestHubApplySettings(t *testing.T) {
 	join(t, h, d, want, true)
 	if f.Instances() != 2 {
 		t.Fatalf("instances %d", f.Instances())
+	}
+}
+
+// 중계기가 자기 키를 못 읽는 것은 기기에서 허용할 일이 아니다: 다른 까닭으로 알리고, 창을 띄우지 않고, 시청자에게 경로를 알리지 않는다.
+func TestHubAdbKeyError(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "adbkey"), []byte("not a key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	adb.SetKeyDir(dir)
+	defer adb.SetKeyDir("")
+	f := fakeadb.NewRedroid(t)
+	f.RequireAuth()
+	h := newTestHub(t, f.Addr(), 0)
+	_, err := h.Join(newTViewer("a", 1, false).v, defParams, false, 5*time.Second)
+	if err == nil || !strings.HasPrefix(err.Error(), "shared_start: adb_key: ") || strings.Contains(err.Error(), dir) {
+		t.Fatalf("err %v", err)
+	}
+	if n := len(f.AuthPrompts()); n != 0 {
+		t.Fatalf("prompts %d", n)
+	}
+}
+
+// 기기가 이 중계기를 허용하지 않은 것과 기기가 답하지 않는 것은 다른 까닭이다. 허용하면 다음 시청자부터 붙는다.
+func TestHubAdbUnauthorized(t *testing.T) {
+	adb.SetKeyDir(t.TempDir())
+	defer adb.SetKeyDir("")
+	f := fakeadb.NewRedroid(t)
+	f.RequireAuth()
+	h := newTestHub(t, f.Addr(), 0)
+	t0 := time.Now()
+	_, err := h.Join(newTViewer("a", 1, false).v, defParams, false, 5*time.Second)
+	if err == nil || !strings.HasPrefix(err.Error(), "shared_start: adb_unauthorized: ") {
+		t.Fatalf("err %v", err)
+	}
+	if d := time.Since(t0); d > 3*time.Second {
+		t.Fatalf("허용되지 않았는데 되풀이했다: %v", d)
+	}
+	for end := time.Now().Add(5 * time.Second); len(f.AuthPrompts()) == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("허용 창이 뜨지 않았다")
+		}
+	}
+	f.Allow(true)
+	join(t, h, newTViewer("b", 2, false), defParams, false)
+
+	h2 := newTestHub(t, "127.0.0.1:1", 0)
+	if _, err := h2.Join(newTViewer("c", 3, false).v, defParams, false, 5*time.Second); err == nil || !strings.HasPrefix(err.Error(), "shared_start: adb_unreachable: ") {
+		t.Fatalf("err %v", err)
 	}
 }
 

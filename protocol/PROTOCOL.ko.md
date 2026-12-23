@@ -25,7 +25,10 @@
   중계기 바이너리에 넣는다(go:embed). 띄울 때 Redroid `/data/local/tmp/scrcpy-server-v5.jar` 의 `sha256sum` 이
   다르거나 없으면 adb `sync:` SEND 로 올린다. 서버는 adb `shell,v2,raw:` 로 띄워 stdout·stderr·종료 코드를 따로 읽는다.
   그 서버를 끝내는 것도 중계기다(아래 "Hub").
-- 중계기는 adb 인증을 하지 않는다(기기의 adbd 가 인증을 요구하지 않아야 한다: Redroid 처럼 `ro.adb.secure=0`). CNXN·OPEN·WRTE·OKAY·CLSE 만 쓴다. 여는 서비스는
+- 중계기는 CNXN·OPEN·WRTE·OKAY·CLSE 를 쓴다. 기기가 adb 인증을 요구하면(`ro.adb.secure=1`) AUTH 도 쓴다: 20바이트 토큰을 자기 RSA-2048 키(`STATE_DIR/adbkey`, 권한 0600, 기기가 처음 요구할 때 만든다)로 서명해 답하고,
+  모르는 키라고 하면 따로 연 연결로 공개 키를 보내 기기에 "USB 디버깅을 허용할까요?" 창을 띄우고 60초 기다린다. 창은 중계기 프로세스마다 처음 한 번, 그 뒤로는 시청자가 붙으려 할 때만 30초 이상 간격으로 띄운다.
+  `ro.adb.secure=0`(Redroid)이면 AUTH 가 오지 않고, 키도 만들지 않으며, 바이트는 전과 같다. TLS(무선 디버깅 포트)는 지원하지 않는다. 로그: `adb auth ask addr= key=new|saved|memory fingerprint= wait_s=`,
+  `adb auth allowed|allowed_once|not_allowed addr= ms=`(기기는 거절을 알려 주지 않아, 거절과 아직 누르지 않은 것이 같게 보인다), `adb key save_fail|mode=`. 키는 로그에 남기지 않는다. 지문은 허용 창에 보이는 것과 같은 공개 키의 MD5 다. 여는 서비스는
   `localabstract:scrcpy_<scid>`, `localabstract:rv-ime`(RemoteIme), `shell:`(서버 끝내기·화면 키보드 명령), `shell,v2,raw:`(jar 확인·서버 띄우기·로그 파일), `sync:`(jar·로그 올리기)이고,
   셸 명령은 모두 중계기 안의 고정 틀로 만든다(바뀌는 값은 검사한 scid·허용 목록 설정·로그 접두·이름·숫자뿐).
 - 받는 연결은 `ALLOW_CIDR` 에서 온 것만(기본값 없음: 비어 있으면 모두 거절하고, 루프백에서 온 HEALTH 만 답한다).
@@ -41,7 +44,7 @@ TCP 연결의 첫 메시지와 조작 연결의 모든 메시지는 틀에 담�
 | 0x03 | ERR | 중계기→앱 | 까닭(UTF-8). 그 뒤 연결을 닫는다 |
 | 0x04 | ATTACH | 앱→중계기(새 연결) | session u32 · token u32 · stream u8(0 영상, 1 소리) |
 | 0x05 | HEALTH | 아무나→중계기 | 없음. 답은 HEALTH_OK |
-| 0x06 | HEALTH_OK | 중계기→ | `proto=1 adb=ok\|unreachable sessions=N adb_streams=N goroutines=N viewers=N shared=up\|down\|starting ime_link=up\|down ime_ver=N` (앱 첫 화면의 중계기 상태 줄이 proto·adb 를 본다) |
+| 0x06 | HEALTH_OK | 중계기→ | `proto=1 adb=ok\|unreachable\|unauthorized\|key_error sessions=N adb_streams=N goroutines=N viewers=N shared=up\|down\|starting ime_link=up\|down ime_ver=N` (앱 첫 화면의 중계기 상태 줄이 proto·adb 를 본다) |
 | 0x07 · 0x08 | W_HELLO · W_OK | 웹 | 웹 조작 길의 JSON 인사와 답(아래 "웹") |
 | 0x10 | CTRL | 양쪽 | scrcpy 조작 소켓 바이트 그대로(앱→기기: 조작 메시지, 기기→앱: 기기 메시지) |
 | 0x11 | PING | 앱→중계기 | t u64(앱 시각 ms). 1초마다. 15초(`IDLE_S`) 동안 아무것도 안 오면 중계기가 세션을 닫는다 |
@@ -152,7 +155,8 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
   버린 패킷은 `relay_drop_n`), 넘치게 한 것이 키프레임이면 그것부터 바로. 소리는 코덱·설정을 남기고 오래된 프레임부터 버린다.
 - 다시 띄우기: 옛 서버의 adb 를 닫고 끝낸(`shared server_kill`) 다음 새 scid 로 띄운다(서버가 둘이 되지 않게). 1분에 5번을 넘으면 그만두고
   시청자를 모두 닫는다(ERR `shared_restart_loop`, 로그 `shared stop why=restart_loop`). 띄우기에 실패하면 붙어 있던 시청자를 닫는다(ERR `shared_start_failed`),
-  붙으려던 시청자는 ERR `shared_start: <까닭>`.
+  붙으려던 시청자는 ERR `shared_start: <까닭>`(기기가 답하지 않으면 `shared_start: adb_unreachable: …`, 답은 하지만 중계기의 키를 허용하지 않았으면 `shared_start: adb_unauthorized: …`,
+  중계기가 자기 키 파일을 읽지 못하면 `shared_start: adb_key: …`. 경로와 까닭은 중계기 로그 `adb key read_fail err=` 에만 남긴다).
 - 끝내기: adbd 에 새 연결을 짧게 열어 `shell:` 로 고정 명령 하나 `n=$(pgrep -f '[s]cid=<scid>' | wc -l); pkill -f '[s]cid=<scid>'; echo n=$n exit=$?` 를 돌린다
   (바뀌는 값은 16진 8자리로 검사한 scid 뿐). 3초(`KillTimeout`) 안에 끝나고, SIGTERM 때는 Shutdown 이 그만큼 기다린다.
 - 로그 줄(더함): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|capture_reset|exit`,
@@ -261,7 +265,7 @@ maxFps·maxSize 는 지금 서버 값, audioCodec 은 이 시청자가 실제로
 - 입구: `reject tcp from=… reason=first_frame err="…"|unknown_type type=N n=…`(첫 틀 10초 시한·틀 반쪽 끊김), 한 바이트도 없이 닫힌 연결(앱의 닿기·길 데우기
   확인)은 거절이 아니라 `probe tcp from=… n=…`(분당 한 줄). 신호로 끝나면 마지막 줄은 `stopped why=signal sig="terminated" sessions= adb_streams= goroutines=`(err 칸 없음,
   그 밖의 끝은 그대로 `stopped err=…`), `reject attach from=… session=<id> stream=N reason=no_session|bad_token n=…`
-  (세션이 닫힌 뒤 온 ATTACH), `reject attach from=… reason=bad_frame err=…`, `session id=… attach_drop stream=N why=dup|bad_stream from=…`, HEALTH 의 adb 상태가 바뀔 때 `adb state from=ok to=unreachable`.
+  (세션이 닫힌 뒤 온 ATTACH), `reject attach from=… reason=bad_frame err=…`, `session id=… attach_drop stream=N why=dup|bad_stream from=…`, HEALTH 의 adb 상태가 바뀔 때 `adb state from=ok to=unreachable|unauthorized|key_error`.
 
 ### 화면 키보드 (Redroid 의 AOSP LatinIME 켜기·끄기)
 

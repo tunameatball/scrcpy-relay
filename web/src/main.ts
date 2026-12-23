@@ -207,7 +207,7 @@ async function refreshHealth(): Promise<void> {
       $("status-text").textContent = h.viewers > 0 ? t("health.okViewers", h.viewers) : t("health.ok");
     } else {
       st.dataset.tone = "error";
-      $("status-text").textContent = t("health.adbDown");
+      $("status-text").textContent = t(h.adb === "unauthorized" ? "health.adbAuth" : h.adb === "key_error" ? "health.adbKey" : "health.adbDown");
     }
   } catch {
     st.dataset.tone = "error";
@@ -662,6 +662,10 @@ const REASONS: Record<string, Key> = {
   unreachable: "err.unreachable",
   bad_settings: "err.badSettings",
   worker_error: "err.worker",
+  // 공유 서버를 못 띄운 까닭(ERR `shared_start: <까닭>: …`)
+  adb_unreachable: "health.adbDown",
+  adb_unauthorized: "err.adbAuth",
+  adb_key: "err.adbKey",
 };
 
 function showError(kind: ErrKind, code: string): void {
@@ -675,9 +679,9 @@ function showError(kind: ErrKind, code: string): void {
   setStep(0);
   const e = ERRORS[kind];
   $("err-title").textContent = t(e.title);
-  const why = REASONS[code];
-  // code 가 알림 글(reasonNote, 예: "Redroid가 응답하지 않아요…")이면 그대로 보인다
-  $("err-body").textContent = e.body ? t(e.body) : why ? t(why) : code.startsWith("Redroid") ? code : t("err.fallback");
+  const why = REASONS[code.startsWith("shared_start:") ? code.split(":")[1]!.trim() : code];
+  // code 가 "기기가 응답하지 않아요" 알림 글(reasonNote)이면 그대로 보인다
+  $("err-body").textContent = e.body ? t(e.body) : why ? t(why) : code === t("health.adbDown") ? code : t("err.fallback");
   $("err-act").textContent = t(e.act);
   $("err-act").dataset.kind = kind;
   $("err-detail").textContent = t("err.detail", code, new Date().toTimeString().slice(0, 8));

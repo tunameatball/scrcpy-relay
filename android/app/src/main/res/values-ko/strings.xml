@@ -50,7 +50,9 @@
     <string name="err_dns">%1$s 주소를 찾지 못했어요. 설정에서 주소의 철자를 확인해 주세요.</string>
     <string name="err_addr_empty">주소를 넣어 주세요</string>
     <string name="relay_refused">꺼져 있음</string>
-    <string name="relay_adb_down">Redroid 연결 안 됨</string>
+    <string name="relay_adb_down">기기 연결 안 됨</string>
+    <string name="relay_adb_auth">기기에서 허용 안 됨</string>
+    <string name="relay_adb_key">중계기 adb 키 오류</string>
     <string name="relay_version">버전이 맞지 않음</string>
     <string name="relay_vpn_off">VPN 꺼짐</string>
     <string name="relay_vpn_off_embedded">VPN 꺼짐 · 연결할 때 켜요</string>
@@ -230,7 +232,9 @@
     <string name="home_action_relay_down">중계기가 응답하지 않아요 · 잠시 뒤 다시 연결해 주세요</string>
     <!-- 보기 화면: 중계기가 연결을 거절하는 동안(다시 뜨는 중일 수 있다) 2초마다 다시 붙는다. -->
     <string name="relay_down_retrying">중계기가 응답하지 않아요 · 다시 연결하는 중이에요</string>
-    <string name="home_action_adb_down">Redroid가 응답하지 않아요 · 연결이 안 될 수 있어요</string>
+    <string name="home_action_adb_down">기기가 응답하지 않아요 · 연결이 안 될 수 있어요</string>
+    <string name="home_action_adb_auth">기기 화면에서 항상 허용을 고르고 허용을 눌러 주세요</string>
+    <string name="home_action_adb_key">중계기의 adb 키를 읽지 못했어요 · 중계기 로그를 확인해 주세요</string>
     <!-- 보기 화면 빠른 막대·설정 시트 -->
     <string name="bar_settings">설정</string>
     <string name="bar_settings_desc">보기 설정 열기</string>
@@ -253,6 +257,8 @@
 
     <!-- 연결 오류·보기 화면 문구 -->
     <string name="err_relay_down">중계기가 응답하지 않아요.\n잠시 뒤 다시 연결해요.</string>
+    <string name="err_adb_auth">기기가 아직 중계기를 허용하지 않았어요.\n기기 화면에서 항상 허용을 고르고 허용을 눌러 주세요.</string>
+    <string name="err_adb_key">중계기의 adb 키를 읽지 못했어요.\n중계기 로그를 확인해 주세요.</string>
     <string name="err_unknown_host">주소를 찾지 못했어요.\n주소를 확인해 주세요.</string>
     <string name="err_unreachable">서버에 연결할 수 없어요.\nWireGuard가 켜져 있는지 확인해 주세요.</string>
     <string name="err_refused">서버가 연결을 받지 않아요.\n주소와 포트를 확인해 주세요.</string>

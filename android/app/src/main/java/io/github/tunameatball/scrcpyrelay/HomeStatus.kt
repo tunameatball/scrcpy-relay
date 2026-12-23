@@ -91,6 +91,8 @@ class HomeStatus(
             RelayStatus.State.NO_RESPONSE -> Look.Bad(a.getString(R.string.relay_no_response))
             RelayStatus.State.REFUSED -> Look.Bad(a.getString(R.string.relay_refused))
             RelayStatus.State.ADB_DOWN -> Look.Warn(a.getString(R.string.relay_adb_down))
+            RelayStatus.State.ADB_AUTH -> Look.Warn(a.getString(R.string.relay_adb_auth))
+            RelayStatus.State.ADB_KEY -> Look.Warn(a.getString(R.string.relay_adb_key))
             RelayStatus.State.VERSION -> Look.Warn(a.getString(R.string.relay_version))
             // VPN 꺼짐은 아래 VPN 줄에만. 상태 줄은 중계기 상태만('확인 못 함').
             RelayStatus.State.VPN_OFF -> Look.Off(a.getString(R.string.relay_unchecked))
@@ -125,6 +127,8 @@ class HomeStatus(
         fun actionFor(state: RelayStatus.State): Int? = when (state) {
             RelayStatus.State.NO_RESPONSE, RelayStatus.State.REFUSED, RelayStatus.State.VERSION -> R.string.home_action_relay_down
             RelayStatus.State.ADB_DOWN -> R.string.home_action_adb_down
+            RelayStatus.State.ADB_AUTH -> R.string.home_action_adb_auth
+            RelayStatus.State.ADB_KEY -> R.string.home_action_adb_key
             RelayStatus.State.NO_NAME -> R.string.home_action_no_name
             else -> null
         }
