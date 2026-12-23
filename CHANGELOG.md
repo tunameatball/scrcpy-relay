@@ -7,6 +7,13 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ## [Unreleased]
 
+### Fixed
+
+- **Relay, still screen**: a viewer that had to be resynced while the screen was not changing (for example after its
+  media path reattached) could stay on the old picture until something moved, because the relay waited for a key frame
+  that never came. It now sends the cached GOP at once (PROTOCOL "Resync"). New values in the relay's `resync` log
+  line: `reason=still` and `reason=key_late`.
+
 ## [0.2.1] - 2026-12-22
 
 **Updating:** install the new input method (`android/ime`) first, then update the relay. The new relay rejects an

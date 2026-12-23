@@ -29,6 +29,8 @@ func TestDecideResyncVectors(t *testing.T) {
 				KeyIntervalMs int64 `json:"key_interval_ms"`
 				CapBps        int64 `json:"cap_bps"`
 				PaceBps       int64 `json:"pace_bps"`
+				Still         bool  `json:"still"`
+				Overflow      bool  `json:"overflow"`
 			} `json:"in"`
 			Want struct {
 				Decision string `json:"decision"`
@@ -46,7 +48,8 @@ func TestDecideResyncVectors(t *testing.T) {
 	for _, c := range v.Decide {
 		in := c.In
 		got := DecideResync(ResyncIn{GopOK: in.GopOK, Busy: in.Busy, GopBytes: in.GopBytes, GopAgeMs: in.GopAgeMs,
-			KeyIntervalMs: in.KeyIntervalMs, CapBps: in.CapBps, PaceBps: in.PaceBps})
+			KeyIntervalMs: in.KeyIntervalMs, CapBps: in.CapBps, PaceBps: in.PaceBps,
+			Still: in.Still, Overflow: in.Overflow})
 		dec := "wait"
 		if got.Send {
 			dec = "send"

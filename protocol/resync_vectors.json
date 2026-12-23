@@ -1,5 +1,5 @@
 {
- "_comment": "다시 맞추기 공용 시험 표(PROTOCOL.md '다시 맞추기'). decide: 중계기의 보낼까 기다릴까(Go). est_ms 는 내림 정수, ±1 허용. render: 시청자 따라잡기 그리기 규칙(앱 Kotlin·웹 TS) — op out 의 want 는 catchup|old|render|render_done(따라잡기 끝). 값은 constants.json resync.",
+ "_comment": "다시 맞추기 공용 시험 표(PROTOCOL.md '다시 맞추기'). decide: 중계기의 보낼까 기다릴까(Go). est_ms 는 내림 정수, ±1 허용. render: 시청자 따라잡기 그리기 규칙(앱 Kotlin·웹 TS) — op out 의 want 는 catchup|old|render|render_done(따라잡기 끝). 값은 constants.json resync. in 의 still(멈춘 화면)·overflow(대기열 넘침으로 스스로 물음)는 없으면 false.",
  "decide": [
   {
    "name": "no_gop",
@@ -212,6 +212,145 @@
     "decision": "send",
     "reason": "ok",
     "est_ms": 400
+   }
+  },
+  {
+   "name": "still_key_overdue",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 120000,
+    "gop_age_ms": 4000,
+    "key_interval_ms": 2500,
+    "cap_bps": 40000000,
+    "pace_bps": 0,
+    "still": true
+   },
+   "want": {
+    "decision": "send",
+    "reason": "still",
+    "est_ms": 24
+   }
+  },
+  {
+   "name": "still_mid_gop_unmeasured",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 1875000,
+    "gop_age_ms": 1500,
+    "key_interval_ms": 2500,
+    "cap_bps": 0,
+    "pace_bps": 0,
+    "still": true
+   },
+   "want": {
+    "decision": "send",
+    "reason": "still",
+    "est_ms": 750
+   }
+  },
+  {
+   "name": "still_overflow",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 1875000,
+    "gop_age_ms": 1500,
+    "key_interval_ms": 2500,
+    "cap_bps": 9000000,
+    "pace_bps": 0,
+    "still": true,
+    "overflow": true
+   },
+   "want": {
+    "decision": "send",
+    "reason": "still",
+    "est_ms": 1666
+   }
+  },
+  {
+   "name": "still_ignores_max_bytes",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 5000000,
+    "gop_age_ms": 2000,
+    "key_interval_ms": 2500,
+    "cap_bps": 20000000,
+    "pace_bps": 0,
+    "still": true
+   },
+   "want": {
+    "decision": "send",
+    "reason": "still",
+    "est_ms": 2000
+   }
+  },
+  {
+   "name": "key_late_moving",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 2900000,
+    "gop_age_ms": 2900,
+    "key_interval_ms": 2500,
+    "cap_bps": 40000000,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "send",
+    "reason": "key_late",
+    "est_ms": 725
+   }
+  },
+  {
+   "name": "key_late_no_headroom",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 2900000,
+    "gop_age_ms": 2900,
+    "key_interval_ms": 2500,
+    "cap_bps": 8000000,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "wait",
+    "reason": "no_headroom"
+   }
+  },
+  {
+   "name": "key_late_overflow_waits",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 2900000,
+    "gop_age_ms": 2900,
+    "key_interval_ms": 2500,
+    "cap_bps": 40000000,
+    "pace_bps": 0,
+    "overflow": true
+   },
+   "want": {
+    "decision": "wait",
+    "reason": "key_soon"
+   }
+  },
+  {
+   "name": "key_barely_late",
+   "in": {
+    "gop_ok": true,
+    "busy": false,
+    "gop_bytes": 2600000,
+    "gop_age_ms": 2650,
+    "key_interval_ms": 2500,
+    "cap_bps": 40000000,
+    "pace_bps": 0
+   },
+   "want": {
+    "decision": "wait",
+    "reason": "key_soon"
    }
   }
  ],

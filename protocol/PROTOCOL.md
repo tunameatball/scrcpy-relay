@@ -383,9 +383,11 @@ and the TypeScript web client run the same table).
   ```
   no_gop      : there is no GOP cache (right after a new video, or the GOP grew over 8MB and was dropped)
   busy        : see above
-  too_big     : gop_bytes > MAX_BYTES (4MB = the viewer queue limit)
+  too_big     : not a still screen and gop_bytes > MAX_BYTES (4MB = the viewer queue limit)
   remain      = key_interval_ms − gop_age_ms   (key_interval_ms: the observed key frame interval, 2500 if unknown)
-  key_soon    : remain ≤ MARGIN_MS (150)
+  still       : the screen is still → send (est_ms = gop_bytes·8000 / cap_bps)
+  key_late    : not an overflow and gop_age_ms > max(key_interval_ms, 2500) + MARGIN_MS → the time left is unknown: check only no_headroom, then send
+  key_soon    : otherwise, remain ≤ MARGIN_MS (150)
   src_bps     = gop_bytes·8000 / max(gop_age_ms, 100)          source rate
   cap_bps     = the rate at which this viewer drained what was put first earlier (the GOP, measured), 2·src_bps if unknown. For UDP, the smaller of that and the pacing limit (PACE_MBPS)
   no_headroom : cap_bps ≤ src_bps
@@ -396,6 +398,11 @@ and the TypeScript web client run the same table).
   Why: waiting brings the picture back after remain; sending brings it back after catchup_ms. If the spare bandwidth (cap − src) cannot carry the GOP within remain, waiting is faster,
   and forcing it would delay the live frames too. Without a measured value, cap = 2·src, which sends only in the first half of the GOP (age ≤ (key_interval − 150)/2 ≈ 1.2 seconds).
   The burst goes only through the video path: over UDP only video goes through the pacer, and audio and control are separate, so they are not blocked. Over TCP, video, audio and control are separate connections.
+- **Still screen.** When the picture does not change, Android feeds the previous frame to the encoder again only ten times, 100 ms apart, and then stops. No frames means no
+  key frame, so counting down to the next one is meaningless: a viewer whose media path had just reattached would wait forever on the picture from before the break. When the
+  third newest frame of the GOP is 200 ms old or more (below 15 fps, which includes the repeats), the relay treats the screen as still and sends the GOP at once. A viewer that was
+  told to wait is checked again every 100 ms until the key frame arrives, so a screen that stops after the decision is covered too, including a bit6 viewer that is skipping after an
+  overflow. Decisions while the screen moves at 30 or 60 fps do not change.
 - **Catch-up drawing rule (viewer).** For each decoder output:
   1. If there is a catch-up target and `pts < target` → decode only, do not draw (`catchup`).
   2. Otherwise, if `pts ≤ the last drawn pts` → do not draw (`old`: the start of the resent GOP is earlier than the picture already shown).

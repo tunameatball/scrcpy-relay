@@ -382,9 +382,11 @@ Redroid 인코더(`OMX.redroid.h264.encoder`)는 키프레임 요청을 무시�
   ```
   no_gop      : GOP 기억이 없다(새 영상 직후·GOP 가 8MB 를 넘어 버림)
   busy        : 위
-  too_big     : gop_bytes > MAX_BYTES(4MB = 시청자 대기열 상한)
+  too_big     : 멈춘 화면이 아니고 gop_bytes > MAX_BYTES(4MB = 시청자 대기열 상한)
   remain      = key_interval_ms − gop_age_ms   (key_interval_ms: 지켜본 키 간격, 모르면 2500)
-  key_soon    : remain ≤ MARGIN_MS(150)
+  still       : 멈춘 화면 → send (est_ms = gop_bytes·8000 / cap_bps)
+  key_late    : 넘침이 아니고 gop_age_ms > max(key_interval_ms, 2500) + MARGIN_MS → 남은 때를 모른다: no_headroom 만 보고 send
+  key_soon    : 위가 아니고 remain ≤ MARGIN_MS(150)
   src_bps     = gop_bytes·8000 / max(gop_age_ms, 100)          원천 속도
   cap_bps     = 이 시청자가 앞서 먼저 넣은 것(GOP)을 비운 속도(잰 값), 모르면 2·src_bps. UDP 는 보내기 속도 상한(PACE_MBPS)과 작은 쪽
   no_headroom : cap_bps ≤ src_bps
@@ -395,6 +397,10 @@ Redroid 인코더(`OMX.redroid.h264.encoder`)는 키프레임 요청을 무시�
   근거: 기다리면 remain 뒤에 화면이 돌아온다. 보내면 catchup_ms 뒤다. 남는 대역(cap − src)이 GOP 를 remain 안에 못 나르면 기다리는 쪽이 빠르고,
   억지로 보내면 실시간 프레임까지 밀린다. 잰 값이 없을 때 cap = 2·src 이면 GOP 앞 절반(age ≤ (key_interval−150)/2 ≈ 1.2초)에서만 보낸다.
   몰아 보내기는 영상 길로만 간다: UDP 는 영상만 보내기 속도(pacer)를 거치고 소리·조작은 따로라 막히지 않는다. TCP 는 영상·소리·조작 연결이 따로다.
+- **멈춘 화면.** 화면이 바뀌지 않으면 안드로이드는 앞 프레임을 100ms 마다 열 번만 인코더에 다시 넣고 그친다. 프레임이 없으면 키도 없으므로 다음 키까지
+  남은 때를 세는 것이 뜻이 없다: 미디어 길을 막 다시 붙인 시청자가 끊기기 전 그림에서 끝없이 기다리게 된다. GOP 의 끝에서 세 번째 프레임이 200ms 넘게
+  지났으면(15fps 아래, 되풀이도 들어간다) 멈춘 것으로 보고 GOP 를 바로 보낸다. 기다리기로 정한 시청자는 키가 올 때까지 100ms 마다 다시 보므로 정한 뒤에
+  멈춘 화면도 된다(넘침으로 건너뛰던 bit6 시청자도 같다). 30·60fps 로 움직이는 동안의 판단은 그대로다.
 - **따라잡기 그리기 규칙(시청자).** 디코더 출력마다:
   1. 따라잡기 목표가 있고 `pts < 목표` → 디코드만, 그리지 않는다(`catchup`).
   2. 아니고 `pts ≤ 마지막으로 그린 pts` → 그리지 않는다(`old`, 다시 맞춘 GOP 의 앞부분이 이미 그린 화면보다 이르다).

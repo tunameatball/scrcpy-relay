@@ -198,6 +198,9 @@ func (h *Hub) onVideo(s *sharedServer, p proto.Packet) {
 		}
 		if it.key {
 			h.gop, h.gopBytes, h.gopOK, h.gopAt = []proto.Packet{p}, p.WireLen(), true, p.At
+			for v := range h.viewers {
+				v.stillWait = "" // 기다리던 키가 왔다
+			}
 		} else if h.gopOK {
 			if h.gopBytes+p.WireLen() > gopMaxBytes {
 				h.gop, h.gopBytes, h.gopOK = nil, 0, false

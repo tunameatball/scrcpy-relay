@@ -33,6 +33,8 @@ type Viewer struct {
 	lastResync                        time.Time
 	resyncWaitBy                      map[string]int64 // 기다린 까닭별 수
 	resyncLog                         obs.Counter
+	stillWait                         string // 다음 키를 기다리는 까닭(비면 안 기다림, hub.mu). 그사이 화면이 멈추면 GOP 를 준다(stillCheck)
+	stillArmed                        bool   // 다음 stillCheck 가 걸려 있다(hub.mu)
 	resyncN, resyncWaitN, resyncBytes atomic.Int64
 }
 
