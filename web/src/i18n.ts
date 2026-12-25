@@ -100,6 +100,7 @@ const en = {
 
   "note.settingsChanged": "Another viewer changed the settings, reconnecting",
   "note.shutdown": "The relay restarted, reconnecting",
+  "note.starting": "The device is slow and still starting, please wait",
   "note.unreachable": "Can't reach the server. Check your network connection (and VPN, if you use one)",
   "note.mySettings": "Settings changed, reconnecting",
   "note.hidden": "Reconnects as soon as you come back to this tab",
@@ -286,6 +287,7 @@ const ko: Record<Key, string> = {
 
   "note.settingsChanged": "다른 화면이 설정을 바꿔 다시 이어요",
   "note.shutdown": "중계기가 다시 시작해서 다시 이어요",
+  "note.starting": "기기가 느려 아직 준비하고 있어요. 잠시 기다려 주세요",
   "note.unreachable": "서버에 닿지 않아요. 네트워크 연결(VPN을 쓴다면 VPN도)을 봐 주세요",
   "note.mySettings": "설정을 바꿔 다시 이어요",
   "note.hidden": "탭을 다시 열면 바로 이어요",

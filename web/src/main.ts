@@ -238,7 +238,7 @@ function setStep(n: number): void {
   if (n && !stepTimer) {
     stepTimer = setInterval(() => {
       const s = (performance.now() - connectAt) / 1000;
-      $("step-time").textContent = [t("step.secs", s.toFixed(1)), s > 8 ? t("step.slow") : "", retryN ? t("step.retry", retryN) : ""].filter(Boolean).join(" · ");
+      $("step-time").textContent = [t("step.secs", s.toFixed(1)), retryN && reasonNote ? reasonNote : s > 8 ? t("step.slow") : "", retryN ? t("step.retry", retryN) : ""].filter(Boolean).join(" · ");
     }, 100);
   }
   if (!n) { clearInterval(stepTimer); stepTimer = undefined; $("step-time").textContent = ""; }
@@ -539,7 +539,8 @@ function onErr(code: string): void {
     case "bad_settings": showError("general", code); break;
     case "settings_changed": reasonNote = t("note.settingsChanged"); lost("err"); break;
     case "shutdown": reasonNote = t("note.shutdown"); lost("err"); break;
-    case "shared_start_failed": reasonNote = t("health.adbDown"); lost("err"); break;
+    // "shared_start_failed: starting": 느린 기기라 서버가 아직 뜨는 중이다. 다시 붙으면 그 띄우기를 이어서 기다린다.
+    case "shared_start_failed": reasonNote = t(code.endsWith(": starting") ? "note.starting" : "health.adbDown"); lost("err"); break;
     default: showError("general", code);
   }
 }
@@ -697,7 +698,7 @@ function showError(kind: ErrKind, code: string): void {
   $("err-title").textContent = t(e.title);
   const why = REASONS[code.startsWith("shared_start:") ? code.split(":")[1]!.trim() : code];
   // code 가 "기기가 응답하지 않아요" 알림 글(reasonNote)이면 그대로 보인다
-  $("err-body").textContent = e.body ? t(e.body) : why ? t(why) : code === t("health.adbDown") ? code : t("err.fallback");
+  $("err-body").textContent = e.body ? t(e.body) : why ? t(why) : code === t("health.adbDown") || code === t("note.starting") ? code : t("err.fallback");
   $("err-act").textContent = t(e.act);
   $("err-act").dataset.kind = kind;
   $("err-detail").textContent = t("err.detail", code, new Date().toTimeString().slice(0, 8));
