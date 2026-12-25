@@ -7,6 +7,26 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
+**Updating from 0.3.0:** update the relay and the app in any order. The web client, the input method and the protocol between
+them did not change. From an older version, read the notes of the versions in between first.
+
+**Not checked yet:** the encoder fix was tested with a simulated device only, not with a really slow device or a real
+Redroid.
+
+### Fixed
+
+- **Relay, slow devices**: if the device did not send its encoder list within 8 seconds, the relay tried to start with
+  Redroid's encoder name, so a slow phone or emulator could not start at all. Now the relay uses what it
+  chose from this device's last list. If it has not read one yet, it uses Redroid's name only for a device that says it is
+  Redroid when it connects, and the default H.264 encoder for any other device. If Redroid's name fails, the next start uses
+  the default. A list that arrives up to a minute late is used the next time the server starts; the running video is not
+  interrupted. Redroid starts with the same encoder as before, unless its image reports another product name and it is too
+  slow to answer: set `VIDEO_ENCODER` then (PROTOCOL "Hub").
+- **App, large text**: a long label no longer touches the switch or buttons next to it in the view settings and the
+  settings screen ("Show text while typing" in English at font size 1.3).
+
 ## [0.3.0] - 2026-12-24
 
 **Updating from 0.2.1:** update the relay, the app and the web client in any order. 0.2.1 and 0.3.0 work together; new settings
@@ -174,7 +194,8 @@ First public release. Reference code, provided as is; no binaries are published 
   same connection after 0.2, 0.5 and 1 s, then falls back to a software decoder.
 - App reconnects back off (2, 4, 8 s) when they keep failing for the same reason.
 
-[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.1.0...v0.2.0

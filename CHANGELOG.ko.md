@@ -7,6 +7,24 @@ scrcpy-relay 의 눈여겨볼 변경입니다. 꼴은 [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
+**0.3.0 에서 올릴 때:** 중계기와 앱을 아무 차례로 올려도 됩니다. 웹과 입력기, 서로 주고받는 규약은 바뀌지 않았습니다.
+더 오래된 판에서 올릴 때는 그 사이 판의 안내를 먼저 보세요.
+
+**아직 확인하지 못한 것:** 인코더 고침은 흉내 낸 기기로만 시험했고, 정말로 느린 기기나 실제 Redroid 로는 시험하지 않았습니다.
+
+### 고친 것
+
+- **중계기, 느린 기기**: 기기가 인코더 목록을 8초 안에 보내지 못하면 중계기가 Redroid 의 인코더 이름으로 띄우려 해서, 느린 폰이나
+  에뮬레이터에서는 아예 뜨지 못할 수 있었습니다. 이제 이 기기의 지난 목록에서 고른 것을 씁니다. 아직 목록을 읽은 적이 없으면, 연결할 때
+  Redroid 라고 밝힌 기기에만 Redroid 의 이름을 쓰고 다른 기기에는 기본 H.264 인코더를 씁니다. Redroid 의 이름으로 뜨지 못하면 다음에는
+  기본으로 띄웁니다. 1분까지 늦게 온 목록은 다음에 서버를 띄울 때 쓰고, 나오던 영상은 끊지 않습니다. Redroid 는 지금까지와 같은 인코더로
+  뜹니다. 다만 제품 이름을 바꾼 이미지가 너무 느려 답하지 못하면 기본으로 뜨니, 그때는 `VIDEO_ENCODER` 를 정하세요
+  (PROTOCOL "Hub").
+- **앱, 큰 글자**: 보기 설정과 설정 화면에서 긴 이름이 옆의 스위치나 단추에 붙지 않습니다(글자 크기 1.3배 영어의 "Show text
+  while typing").
+
 ## [0.3.0] - 2026-12-24
 
 **0.2.1 에서 올릴 때:** 중계기·앱·웹을 아무 차례로 올려도 됩니다. 0.2.1 과 0.3.0 은 섞어 쓸 수 있고, 새 설정은 중계기를 올릴 때까지
@@ -155,7 +173,8 @@ scrcpy-relay 의 눈여겨볼 변경입니다. 꼴은 [Keep a Changelog](https:/
   0.2·0.5·1초 뒤 다시 하고, 그래도 안 되면 소프트웨어 디코더로 내려갑니다.
 - 앱 다시 붙기: 같은 까닭으로 이어 실패하면 기다림을 늘립니다(2·4·8초).
 
-[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.1.0...v0.2.0
