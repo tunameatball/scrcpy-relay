@@ -7,6 +7,26 @@ and the whole repository shares one version number ([Semantic Versioning](https:
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-25
+
+**Updating from 0.3.1:** update the relay, the app and the web client in any order. Updating only the relay already fixes the
+first connection; the new app and web client add the message. The input method did not change.
+
+**Not checked yet:** a really slow device and a real Redroid. The relay was tested with a simulated slow device, the web
+client with it in a browser. The app's new message has not been seen on a screen yet.
+
+### Fixed
+
+- **Slow devices, first connection**: when the device needed more than 12 seconds to start, the first connection failed, and
+  the web client stopped at an error screen. Now the web client is given more time, and a client that still has to stop
+  waiting is told that the device is starting. It connects again by itself and waits for the same start (older apps and web clients
+  too), and the new app and web client say "The device is slow and still starting" (PROTOCOL "Hub").
+- **Relay, slow devices**: the relay now waits up to 15 seconds (was 8) for the server on the device to open. If the server
+  ends before that, the relay reports it at once instead of waiting. A device already known to be Redroid gets 3 seconds
+  instead of 8 to send its encoder list, because the choice is the same without it.
+- **Relay, renamed Redroid images**: a slow Redroid that reports another product name now also gets Redroid's encoder. The
+  relay asks for `ro.hardware`, only when the list is late and the product name does not say Redroid.
+
 ## [0.3.1] - 2026-12-25
 
 **Updating from 0.3.0:** update the relay and the app in any order. The web client, the input method and the protocol between
@@ -194,7 +214,8 @@ First public release. Reference code, provided as is; no binaries are published 
   same connection after 0.2, 0.5 and 1 s, then falls back to a software decoder.
 - App reconnects back off (2, 4, 8 s) when they keep failing for the same reason.
 
-[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.0...v0.2.1

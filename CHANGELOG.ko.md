@@ -7,6 +7,24 @@ scrcpy-relay 의 눈여겨볼 변경입니다. 꼴은 [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-25
+
+**0.3.1 에서 올릴 때:** 중계기·앱·웹을 아무 차례로 올려도 됩니다. 첫 연결은 중계기만 올려도 고쳐지고, 새 앱과 웹에서는 안내 글이 더
+나옵니다. 입력기는 바뀌지 않았습니다.
+
+**아직 확인하지 못한 것:** 정말로 느린 기기와 실제 Redroid. 중계기는 흉내 낸 느린 기기로, 웹은 그것을 브라우저로 붙여 시험했습니다.
+앱의 새 안내 글은 아직 화면으로 보지 못했습니다.
+
+### 고친 것
+
+- **느린 기기, 첫 연결**: 기기가 준비하는 데 12초가 넘으면 첫 연결이 실패했고, 웹은 오류 화면에서 멈췄습니다. 이제 웹에는 시간을 더
+  주고, 그래도 기다림을 멈춰야 하는 쪽에는 기기가 준비 중이라고 알립니다. 받은 쪽은 스스로 다시 붙어 같은 준비를 이어서 기다립니다(옛 앱과 웹도).
+  새 앱과 웹은 "기기가 느려 아직 준비하고 있어요"라고 보여 줍니다(PROTOCOL "Hub").
+- **중계기, 느린 기기**: 기기에 띄운 서버가 열리기를 15초까지 기다립니다(전에는 8초). 그 전에 서버가 끝나면 더 기다리지 않고 바로 알립니다.
+  이미 Redroid 로 아는 기기는 인코더 목록을 8초 대신 3초만 기다립니다. 목록이 없어도 고를 것이 같기 때문입니다.
+- **중계기, 이름을 바꾼 Redroid 이미지**: 제품 이름을 바꾼 Redroid 가 느려도 이제 Redroid 의 인코더로 뜹니다. 목록이 늦고 제품 이름으로도
+  모를 때만 `ro.hardware` 를 묻습니다.
+
 ## [0.3.1] - 2026-12-25
 
 **0.3.0 에서 올릴 때:** 중계기와 앱을 아무 차례로 올려도 됩니다. 웹과 입력기, 서로 주고받는 규약은 바뀌지 않았습니다.
@@ -173,7 +191,8 @@ scrcpy-relay 의 눈여겨볼 변경입니다. 꼴은 [Keep a Changelog](https:/
   0.2·0.5·1초 뒤 다시 하고, 그래도 안 되면 소프트웨어 디코더로 내려갑니다.
 - 앱 다시 붙기: 같은 까닭으로 이어 실패하면 기다림을 늘립니다(2·4·8초).
 
-[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/tunameatball/scrcpy-relay/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/tunameatball/scrcpy-relay/compare/v0.2.0...v0.2.1
