@@ -17,5 +17,9 @@ class ErrorsTest {
         assertEquals(R.string.err_adb_auth, refused("adb_unauthorized: adb: device has not allowed this relay"))
         assertEquals(R.string.err_adb_key, refused("adb_key: adb: the relay can't read its adb key (see the relay log)"))
         assertEquals(R.string.err_disconnected, refused("adb_unreachable: dial tcp: i/o timeout"))
+        // 느린 기기: 서버가 아직 뜨는 중. 띄우기에 실패한 것(뒤에 아무것도 없다)과 다르다
+        fun closed(err: String) = io.github.tunameatball.scrcpyrelay.relay.RelayUnavailable("refused:$err")
+        assertEquals(R.string.err_starting, Errors.describeRes(closed("shared_start_failed: starting")))
+        assertEquals(true to false, closed("shared_start_failed: starting").starting to closed("shared_start_failed").starting)
     }
 }

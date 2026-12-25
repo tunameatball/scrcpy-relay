@@ -276,6 +276,7 @@
 
     <!-- 연결 오류·보기 화면 문구 -->
     <string name="err_relay_down">The relay isn\'t responding.\nReconnecting in a moment.</string>
+    <string name="err_starting">The device is slow and still starting.\nPlease wait.</string>
     <string name="err_adb_auth">The device hasn\'t allowed the relay yet.\nOn the device, tick Always allow and press Allow.</string>
     <string name="err_adb_key">The relay couldn\'t read its adb key.\nCheck the relay log.</string>
     <string name="err_unknown_host">Couldn\'t find the address.\nCheck the address.</string>

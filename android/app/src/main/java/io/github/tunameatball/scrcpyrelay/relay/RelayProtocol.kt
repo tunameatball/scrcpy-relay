@@ -249,4 +249,7 @@ object RelayProtocol {
 
 /** 중계기에 못 붙거나(연결·HELLO·UDP 무응답) 중계기가 거절했다. 앱은 다음 방식으로 내려간다. */
 class RelayUnavailable(val reason: String, cause: Throwable? = null, /** 중계기 자체에 닿지 않았다(tcp-relay 도 안 된다). */ val relayDown: Boolean = false) :
-    IOException("relay: $reason", cause)
+    IOException("relay: $reason", cause) {
+    /** 중계기는 답했고 느린 기기에서 서버가 아직 뜨는 중이다(ERR `shared_start_failed: starting`). 다시 붙으면 이어서 기다린다. */
+    val starting get() = reason == "refused:shared_start_failed: starting"
+}

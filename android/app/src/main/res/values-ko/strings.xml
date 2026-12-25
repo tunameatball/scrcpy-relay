@@ -276,6 +276,7 @@
 
     <!-- 연결 오류·보기 화면 문구 -->
     <string name="err_relay_down">중계기가 응답하지 않아요.\n잠시 뒤 다시 연결해요.</string>
+    <string name="err_starting">기기가 느려 아직 준비하고 있어요.\n잠시 기다려 주세요.</string>
     <string name="err_adb_auth">기기가 아직 중계기를 허용하지 않았어요.\n기기 화면에서 항상 허용을 고르고 허용을 눌러 주세요.</string>
     <string name="err_adb_key">중계기의 adb 키를 읽지 못했어요.\n중계기 로그를 확인해 주세요.</string>
     <string name="err_unknown_host">주소를 찾지 못했어요.\n주소를 확인해 주세요.</string>

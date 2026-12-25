@@ -514,7 +514,7 @@ class SessionController(
                 }
             }
         } catch (e: Throwable) {
-            if (e is io.github.tunameatball.scrcpyrelay.relay.RelayUnavailable && closeReason == null && fallBack(e.reason, e.relayDown, (System.nanoTime() - sessionStart) / 1_000_000)) {
+            if (e is io.github.tunameatball.scrcpyrelay.relay.RelayUnavailable && closeReason == null && !e.starting && fallBack(e.reason, e.relayDown, (System.nanoTime() - sessionStart) / 1_000_000)) {
                 // 중계기에 못 붙었다: 서버는 open 이 정리했다. 기다리지 않고 다음 길로 다시 붙는다.
                 closeReason = "중계기 없음(${e.reason})"
                 transportSwitched = true
