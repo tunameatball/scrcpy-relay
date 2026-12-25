@@ -301,7 +301,7 @@ class ViewerSettingsSheet(private val context: Context, private val listener: Li
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(56)
         addView(TextView(context).apply { setText(label); textSize = 16f; setTextColor(color(R.color.tile_text)) },
-            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (control != null) marginEnd = dp(16) }) // 글자를 키워도 조작에 붙지 않게
         control?.let { addView(it) }
         if (toggles != null || onClick != null) {
             background = RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, rounded(0xFFFFFFFF.toInt(), dp(12).toFloat()))
