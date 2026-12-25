@@ -25,12 +25,14 @@ import (
 )
 
 type Redroid struct {
-	auth       fakeAuth
-	encoders   string // 인코더 목록(encoders.go)
-	broken     string // 목록에는 있으나 열리지 않는 인코더
-	brokenFail func(*Scrcpy)
-	t          *testing.T
-	ln         net.Listener
+	auth         fakeAuth
+	encoders     string        // 인코더 목록(encoders.go)
+	encodersHold chan struct{} // 닫힐 때까지 목록을 미룬다
+	product      [3]string     // ro.product.name·model·device(SetProduct)
+	broken       string        // 목록에는 있으나 열리지 않는 인코더
+	brokenFail   func(*Scrcpy)
+	t            *testing.T
+	ln           net.Listener
 
 	mu        sync.Mutex
 	fs        map[string][]byte
@@ -311,13 +313,28 @@ func (f *Redroid) imeShell(cmd string, s *fStream) {
 	s.finish()
 }
 
+// banner 는 adbd 가 CNXN 에 싣는 글. 진짜 adbd 처럼 ro.product.* 셋 뒤에 features 가 온다. 처음 값은 redroid 14 x86_64 이미지의 것이다.
+func (f *Redroid) banner() []byte {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return []byte("device::ro.product.name=" + f.product[0] + ";ro.product.model=" + f.product[1] + ";ro.product.device=" + f.product[2] + ";features=shell_v2,cmd,stat_v2\x00")
+}
+
+// SetProduct 는 기기가 스스로 밝히는 이름(ro.product.name·model·device)을 바꾼다.
+func (f *Redroid) SetProduct(name, model, device string) {
+	f.mu.Lock()
+	f.product = [3]string{name, model, device}
+	f.mu.Unlock()
+}
+
 // NewRedroid 는 127.0.0.1 의 빈 포트에서 흉내를 띄운다. 시험이 끝나면 닫는다.
 func NewRedroid(t *testing.T) *Redroid {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &Redroid{t: t, ln: ln, fs: map[string][]byte{}, byScid: map[string]*Scrcpy{}, failShell: map[string]string{}}
+	f := &Redroid{t: t, ln: ln, fs: map[string][]byte{}, byScid: map[string]*Scrcpy{}, failShell: map[string]string{},
+		product: [3]string{"redroid_x86_64", "redroid14_x86_64", "redroid_x86_64"}}
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -510,7 +527,7 @@ func (f *Redroid) conn(c net.Conn) {
 	if !f.authorize(c, r, send) {
 		return
 	}
-	send(msg{cmd: aCNXN, arg0: adbVersion, arg1: MaxData, data: []byte("device::features=shell_v2\x00")})
+	send(msg{cmd: aCNXN, arg0: adbVersion, arg1: MaxData, data: f.banner()})
 	var smu sync.Mutex
 	streams := map[uint32]*fStream{}
 	var next uint32 = 1000

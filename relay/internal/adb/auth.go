@@ -233,7 +233,7 @@ func ask(addr string, timeout time.Duration, viewer bool) {
 }
 
 func askOnce(addr string, timeout, wait time.Duration, pub []byte) string {
-	c, _, err := handshake(addr, timeout, func(c deadliner) error {
+	c, _, _, err := handshake(addr, timeout, func(c deadliner) error {
 		_ = c.SetDeadline(time.Now().Add(wait))
 		return writeMsg(c, adbMsg{cmd: aAUTH, arg0: authPublicKey, data: pub})
 	})
@@ -242,7 +242,7 @@ func askOnce(addr string, timeout, wait time.Duration, pub []byte) string {
 	}
 	c.Close()
 	// "항상 허용"을 고르지 않으면 방금 그 연결만 허용된다. 중계기는 여러 번 붙으므로 다시 붙어 확인한다.
-	if c, _, err = handshake(addr, timeout, nil); err != nil {
+	if c, _, _, err = handshake(addr, timeout, nil); err != nil {
 		if errors.Is(err, ErrUnauthorized) {
 			return "allowed_once hint=\"tick 'Always allow from this computer'; the relay opens several connections\""
 		}

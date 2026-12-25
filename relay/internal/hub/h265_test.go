@@ -80,21 +80,105 @@ func TestCodecChoice(t *testing.T) {
 		{"redroid", fakeadb.RedroidEncoders, 3, proto.CodecPrefAuto, h264, proto.CodecWhyAuto, 1},
 		{"redroid_with_hw_h265", redroidHw, 3, proto.CodecPrefH265, h264, proto.CodecWhyFallback, 1},
 		{"list_unread", fakeadb.NoEncoders, 3, proto.CodecPrefAuto, h264, proto.CodecWhyAuto, 1},
+		{"list_unread_pick_h265", fakeadb.NoEncoders, 3, proto.CodecPrefH265, h264, proto.CodecWhyFallback, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h, f := ownHub(t)
 			f.SetEncoders(c.list)
 			tv := ownViewer("a", 1)
 			tv.v.SetCodecs(c.bits)
-			if c.name == "list_unread" { // 목록이 비면 Redroid 이름으로 띄우는데 이 기기에는 없다: 못 뜨는 것까지 지금과 같다
-				if _, err := h.Join(tv.v, pref(c.pref), false, 5*time.Second); err == nil || !strings.Contains(f.Instance(0).Cmd, " video_encoder=OMX.redroid.h264.encoder video_codec=h264 ") {
-					t.Fatalf("err=%v cmd=%q", err, f.Instance(0).Cmd)
-				}
-				return
-			}
 			wantCodec(t, join(t, h, tv, pref(c.pref), false), f, c.codec, c.why, c.avail, 1)
 		})
 	}
+}
+
+func asRedroid(f *fakeadb.Redroid) {
+	f.SetEncoders(fakeadb.RedroidEncoders)
+	f.SetProduct("redroid_x86_64", "redroid14_x86_64", "redroid_x86_64")
+}
+
+func wantStart(t *testing.T, f *fakeadb.Redroid, n int, encoder string) {
+	t.Helper()
+	cmd := f.Instance(f.Instances() - 1).Cmd
+	if got := strings.Contains(cmd, " video_encoder="); f.Instances() != n || got != (encoder != "") || !strings.Contains(cmd, encoder) || strings.Contains(cmd, "i-frame-interval") == (encoder == redroidH264) {
+		t.Fatalf("starts=%d (want %d %q) cmd=%q", f.Instances(), n, encoder, cmd)
+	}
+}
+
+const redroidH264 = "OMX.redroid.h264.encoder"
+
+// 목록이 늦으면 Redroid 라고 밝힌 기기는 그 이름으로, 다른 기기는 이름 없이 뜬다. 늦게 온 목록은 떠 있는 서버를 건드리지 않고 다음 띄우기부터 쓴다.
+func TestLateEncoderList(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		set         func(*fakeadb.Redroid)
+		first, next string
+		codec       uint32
+	}{
+		{"redroid", asRedroid, redroidH264, redroidH264, proto.CodecH264},
+		{"redroid_other_name", func(f *fakeadb.Redroid) { f.SetEncoders(fakeadb.RedroidEncoders) }, "", redroidH264, proto.CodecH264},
+		{"phone", func(*fakeadb.Redroid) {}, "", hwH265, proto.CodecH265},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h, f := ownHub(t)
+			c.set(f)
+			h.encs.ListTimeout = 50 * time.Millisecond
+			release := f.HoldEncoders()
+			a := h265Viewer("a", 1)
+			if info := join(t, h, a, pref(0), false); info.VideoCodec != proto.CodecH264 {
+				t.Fatalf("codec=%s", codecName(info.VideoCodec))
+			}
+			wantStart(t, f, 1, c.first)
+			release()
+			time.Sleep(200 * time.Millisecond)
+			select {
+			case why := <-a.kicked:
+				t.Fatalf("late list kicked the viewer: %s", why)
+			default:
+			}
+			if f.Instances() != 1 {
+				t.Fatalf("late list restarted the server: %d", f.Instances())
+			}
+			p := pref(0)
+			p.MaxFps = 30
+			if info := join(t, h, h265Viewer("a", 1), p, false); info.VideoCodec != c.codec { // 설정을 바꿔 다시 띄운다
+				t.Fatalf("codec=%s", codecName(info.VideoCodec))
+			}
+			wantStart(t, f, 2, c.next)
+			n := 0
+			for _, cmd := range f.ShellCmds() {
+				if strings.Contains(cmd, "list_encoders") {
+					n++
+				}
+			}
+			if n != 1 {
+				t.Fatalf("asked %d times", n)
+			}
+		})
+	}
+}
+
+// 느린 Redroid 에서 그 이름의 인코더가 열리지 않으면 다음에는 기기의 기본으로 뜬다. 목록을 읽게 되면 다시 그 이름을 쓴다.
+func TestUnreadRedroidEncoderBroken(t *testing.T) {
+	h, f := ownHub(t)
+	asRedroid(f)
+	f.SetEncoders(fakeadb.NoEncoders)
+	f.BreakEncoder(redroidH264)
+	if _, err := h.Join(ownViewer("a", 1).v, pref(0), false, 5*time.Second); err == nil {
+		t.Fatal("started with a broken encoder")
+	}
+	wantStart(t, f, 1, redroidH264)
+	a := ownViewer("a", 1)
+	join(t, h, a, pref(0), false)
+	wantStart(t, f, 2, "")
+	f.BreakEncoder("")
+	p := pref(0)
+	p.MaxFps = 30
+	join(t, h, ownViewer("a", 1), p, false)
+	wantStart(t, f, 3, "") // 아직 못 읽었다: 실패한 이름을 되풀이하지 않는다
+	asRedroid(f)
+	join(t, h, ownViewer("a", 1), pref(0), false)
+	wantStart(t, f, 4, redroidH264)
 }
 
 // VIDEO_CODEC·VIDEO_ENCODER_H265.

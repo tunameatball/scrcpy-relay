@@ -107,7 +107,7 @@ func (f *Redroid) authorize(c net.Conn, r *bufio.Reader, send func(msg)) bool {
 			select {
 			case <-p.answer:
 				// Peek 가 r 을 쥐고 있다: 허용 뒤 상대가 보내거나 끊으면 돌아온다
-				send(msg{cmd: aCNXN, arg0: adbVersion, arg1: MaxData, data: []byte("device::features=shell_v2\x00")})
+				send(msg{cmd: aCNXN, arg0: adbVersion, arg1: MaxData, data: f.banner()})
 				<-gone
 			case <-gone:
 			}

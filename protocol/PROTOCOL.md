@@ -135,7 +135,7 @@ fields that are cut off or were not reached count as absent.
 **Choosing the codec.** All viewers receive one stream, so the relay uses H.265 only when all of these hold, and H.264 otherwise:
 
 - The device lists an H.265 encoder as `(hw)` (`scrcpy` `list_encoders`), or `VIDEO_ENCODER_H265` names one. Without that name, a device with Redroid's encoder stays on H.264, and so does one whose list is not
-  asked for (`VIDEO_ENCODER` set) or cannot be read. This, and `VIDEO_CODEC=h264`, decide `avail`.
+  asked for (`VIDEO_ENCODER` set) or has never been read. This, and `VIDEO_CODEC=h264`, decide `avail`.
 - Every attached viewer has codecs bit1. The web and the app set it only if they can decode H.265 in hardware. Viewers without the tail count as H.264 only.
 - codec_pref is not 1, and H.265 has not failed (below).
 
@@ -227,8 +227,10 @@ Relay implementation details (relay/internal/hub):
   (the only varying value is the scid, checked as 8 hex digits). It finishes within 3 seconds (`KillTimeout`), and on SIGTERM Shutdown waits that long.
 - Video encoder: before the first server start the relay asks the device once (`list_encoders=true cleanup=false`; without `cleanup=false` the server deletes its own jar). With
   `OMX.redroid.h264.encoder` in the list the command has `video_encoder=OMX.redroid.h264.encoder` and no `video_codec_options`. Otherwise it has no `video_encoder` and has
-  `video_codec_options=i-frame-interval:float=2.5`. `VIDEO_ENCODER` and `VIDEO_KEY_INTERVAL_S` override this. If the list cannot be read, Redroid's name is used and the relay asks again at the next start; it also
-  asks again after a failed start. Log line: `encoder pick name=<name>|default source=list|unread ms=… h264="<name>:<hw|sw|hybrid> …" h265="…"`.
+  `video_codec_options=i-frame-interval:float=2.5`. `VIDEO_ENCODER` and `VIDEO_KEY_INTERVAL_S` override this. The relay asks
+  again after a failed start. If the list does not arrive within 8 seconds or has no H.264 encoder, the relay uses the first of these that applies (since 0.3.1; 0.3.0 always used Redroid's name): what it chose from this device's last list;
+  Redroid's name, if `ro.product.name` or `ro.product.device` in the device's adb connect message (CNXN) starts with `redroid`; the device's default H.264 encoder as above. It keeps reading for up to one more minute; a list that arrives late does not touch the running server and is used at the next start.
+  Without a late list it asks again at the next start. If a start without a list fails, the last list's choice and Redroid's name are not used again until a list is read. Log lines: `encoder list late ms=… ok=true|false use=next_start`, `encoder pick name=<name>|default source=list|late|seen|product|unread ms=… h264="<name>:<hw|sw|hybrid> …" h265="…"`.
   For H.265 the command has `video_encoder=<name> video_codec=h265`.
 - Log lines (added): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|own|codec|capture_reset|exit encoder=<name>|default bitrate_kbps=N cap=true|false codec=h264|h265 codec_why=0|1|2`,
   `shared restart why=capture_reset|exit scid=<old scid> viewers=N line="…"|code=N|err="…"`, `shared restart why=settings|own from="fps=60 max_size=0 bitrate_kbps=8000 codec_pref=auto" to="…" kicked=N` (own: a viewer that was alone brought its own settings),

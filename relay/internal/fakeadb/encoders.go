@@ -3,6 +3,7 @@ package fakeadb
 import (
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // 인코더 목록: scrcpy-server 5.0.1 의 `list_encoders=true` 출력 꼴(LogUtils.buildEncoderListMessage).
@@ -30,6 +31,20 @@ var videoEncoderRe = regexp.MustCompile(` video_encoder=(\S+)`)
 
 // SetEncoders 는 이 기기의 인코더 목록을 바꾼다(기본 RedroidEncoders).
 func (f *Redroid) SetEncoders(list string) { f.mu.Lock(); f.encoders = list; f.mu.Unlock() }
+
+// HoldEncoders 는 아주 느린 기기처럼 목록의 답을 미룬다. 돌려준 함수를 부르면 미룬 답까지 그때의 목록으로 보낸다.
+func (f *Redroid) HoldEncoders() (release func()) {
+	hold := make(chan struct{})
+	f.mu.Lock()
+	f.encodersHold = hold
+	f.mu.Unlock()
+	return sync.OnceFunc(func() {
+		f.mu.Lock()
+		f.encodersHold = nil
+		f.mu.Unlock()
+		close(hold)
+	})
+}
 
 // BreakEncoder 는 그 이름의 인코더를 열지 못하게 한다(목록에는 그대로 있다). 빈 글이면 푼다.
 func (f *Redroid) BreakEncoder(name string) { f.BreakEncoderAs(name, nil) }
@@ -64,10 +79,25 @@ func (f *Redroid) listEncoders(cmd string, s *fStream) {
 	jar, _, _ := strings.Cut(strings.TrimPrefix(cmd, "CLASSPATH="), " ")
 	f.mu.Lock()
 	_, ok := f.fs[jar]
+	hold := f.encodersHold
 	if !strings.Contains(cmd, " cleanup=false") {
 		delete(f.fs, jar)
 	}
 	f.mu.Unlock()
+	if hold != nil {
+		go func() {
+			select {
+			case <-hold:
+				f.sendEncoders(ok, s)
+			case <-s.closed:
+			}
+		}()
+		return
+	}
+	f.sendEncoders(ok, s)
+}
+
+func (f *Redroid) sendEncoders(ok bool, s *fStream) {
 	code := byte(0)
 	if ok {
 		s.writeShell(shellStdout, []byte(f.encoderList()))

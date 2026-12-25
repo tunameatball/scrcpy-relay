@@ -574,9 +574,7 @@ func (h *Hub) doStart(ep int, old *sharedServer, params proto.ServerParams, read
 	for err != nil && h.h265StartFailed(ep, why, err, time.Since(t0), &lostN) {
 		s, pushed, err = h.startShared(ep, params, t0)
 	}
-	if err != nil {
-		h.encs.Forget()
-	}
+	h.encs.Started(err == nil)
 	h.mu.Lock()
 	if ep != h.epoch {
 		h.mu.Unlock()

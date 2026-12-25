@@ -3,8 +3,10 @@ package scrcpy
 // 영상 인코더 고르기. Redroid 의 인코더는 안드로이드의 기본으로 잡히지 않을 수 있어 이름을 넣어야 하고, 다른 기기에는 그 이름이 없다.
 // 그래서 서버를 처음 띄우기 전에 scrcpy-server 에 인코더 목록을 한 번 묻는다: Redroid 것이 있으면 그 이름으로(명령은 0.2.1 과 바이트까지 같다),
 // 없으면 이름을 빼서 기기의 기본 인코더를 쓴다. VIDEO_ENCODER 로 이름을 정하면 묻지 않는다.
+// 목록을 못 읽었으면: 이 기기의 지난 목록에서 고른 것 → 기기가 Redroid 라고 밝히면 Redroid 이름 → 기기의 기본(H.264).
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"regexp"
@@ -22,6 +24,7 @@ const (
 	// listCommand: cleanup=false 가 꼭 있어야 한다. 없으면 scrcpy-server 가 목록을 찍고 자기 jar 를 지운다.
 	listCommand = "CLASSPATH=" + scrcpyJarPath + " app_process / com.genymobile.scrcpy.Server " + scrcpyVersion + " list_encoders=true cleanup=false"
 	listTimeout = 8 * time.Second // 느린 기기에서는 묻는 데만 3초가 넘는다
+	listLate    = time.Minute     // 띄우기는 기다리지 않지만 이만큼 더 읽는다. 늦게 온 목록은 다음에 띄울 때 쓴다
 
 	// defaultKeyInterval(초): scrcpy 의 기본은 10초다. 그러면 비트레이트 약 10Mbps 부터 중계기의 GOP 기억(12MB)을 넘고, 늦게 붙은 사람은 다음 키까지 기다려야 한다.
 	// 2.5초는 Redroid 의 키 간격(60fps 에 150 프레임)과 같다.
@@ -166,11 +169,8 @@ func parseEncoders(out string) (list []EncoderInfo) {
 	return list
 }
 
-func listEncoders(a *adb.Conn) ([]EncoderInfo, error) {
-	r, err := a.ShellV2Run(listCommand, listTimeout)
-	if err != nil {
-		return nil, err
-	}
+// readList 는 목록 명령의 결과. H.264 인코더가 하나도 없으면 못 읽은 것으로 본다.
+func readList(r adb.ShellResult) ([]EncoderInfo, error) {
 	list := parseEncoders(r.Stdout)
 	for _, e := range list {
 		if e.Codec == "h264" {
@@ -181,15 +181,35 @@ func listEncoders(a *adb.Conn) ([]EncoderInfo, error) {
 	return nil, fmt.Errorf("no h264 encoder listed (exit=%d, %d bytes)", r.Exit, len(r.Stdout))
 }
 
-// Encoders 는 고른 인코더의 기억. 한 번에 한 고루틴만 쓴다(hub 는 startMu 안에서).
-type Encoders struct {
-	picked bool
-	cur    Encoder
-	hw265  string // 하드웨어 H.265 인코더(없으면 빈 글)
+// choice 는 목록에서 고른 것.
+type choice struct {
+	h264  Encoder
+	hw265 string // 하드웨어 H.265 인코더(없으면 빈 글)
 }
 
-// Forget 은 기억을 지운다: 서버를 못 띄웠으면 기기가 바뀌었을 수 있으니 다음에 다시 묻는다.
-func (m *Encoders) Forget() { *m = Encoders{} }
+// Encoders 는 고른 인코더의 기억. 한 번에 한 고루틴만 쓴다(hub 는 startMu 안에서).
+type Encoders struct {
+	ListTimeout time.Duration // 띄우기가 목록을 기다리는 시간(0 이면 listTimeout). 시험이 줄인다
+
+	picked  bool // cur 는 목록을 읽고 고른 것이라 다시 묻지 않는다
+	cur     choice
+	seen    *choice // 마지막으로 읽은 목록에서 고른 것. 목록을 다시 못 읽으면 이것을 쓴다
+	unread  bool    // 이번 띄우기는 목록 없이 골랐다
+	badName bool    // 목록 없이 Redroid 이름으로 띄우다 실패했다: 목록을 읽을 때까지 그 이름을 쓰지 않는다
+	late    chan []EncoderInfo
+}
+
+// Started 는 서버를 띄운 결과. 못 띄웠으면 기기가 바뀌었을 수 있으니 다음에 다시 묻고, 목록 없이 쓴 이름은 되풀이하지 않는다.
+func (m *Encoders) Started(ok bool) {
+	if !ok {
+		m.picked = false
+		if m.unread {
+			m.seen = nil
+			m.badName = m.badName || m.cur.h264.Name == redroidEncoder
+		}
+	}
+	m.unread = false
+}
 
 // h265 는 쓸 수 있는 H.265 인코더의 이름(없으면 빈 글). [Encoders.pick] 뒤에 부른다. 소프트웨어 인코더는 느려서 저절로는 쓰지 않는다.
 func (m *Encoders) h265() string {
@@ -199,31 +219,67 @@ func (m *Encoders) h265() string {
 	case h265Encoder != "":
 		return h265Encoder
 	}
-	return m.hw265
+	return m.cur.hw265
 }
 
-// pick 은 H.264 로 쓸 인코더. 목록을 못 읽으면 Redroid 인코더로 하고(0.2.1 까지의 방식) 기억하지 않는다.
+// pick 은 H.264 로 쓸 인코더. 목록을 못 읽으면 seen, Redroid 라고 밝힌 기기의 Redroid 이름, 기기의 기본 차례로 하고 다음에 다시 묻는다. 늦게라도 온 목록은 다음 pick 이 쓴다:
+// 이미 나오는 화면을 끊지 않으려고 떠 있는 서버는 그대로 둔다.
 func (m *Encoders) pick(a *adb.Conn) Encoder {
 	if videoEncoder != "" {
 		return Encoder{Name: videoEncoder}
 	}
 	if m.picked {
-		return m.cur
+		return m.cur.h264
+	}
+	select {
+	case list := <-m.late:
+		return m.use(list, "late", 0)
+	default:
 	}
 	t0 := time.Now()
-	list, err := listEncoders(a)
-	if err != nil {
-		log.Printf("encoder pick name=%s source=unread ms=%d err=%q hint=\"set VIDEO_ENCODER if this device is not Redroid\"",
-			redroidEncoder, time.Since(t0).Milliseconds(), err.Error())
-		return Encoder{Name: redroidEncoder}
+	late := make(chan []EncoderInfo, 1)
+	m.late = late
+	r, err := a.ShellV2RunLate(listCommand, cmp.Or(m.ListTimeout, listTimeout), listLate, func(r adb.ShellResult) {
+		list, err := readList(r)
+		log.Printf("encoder list late ms=%d ok=%t use=next_start", time.Since(t0).Milliseconds(), err == nil)
+		if err == nil {
+			late <- list
+		}
+	})
+	var list []EncoderInfo
+	if err == nil {
+		list, err = readList(r)
 	}
-	m.picked, m.cur = true, Encoder{}
+	if err == nil {
+		return m.use(list, "list", time.Since(t0))
+	}
+	source := "unread"
+	m.cur, m.unread = choice{}, true
+	switch {
+	case m.seen != nil:
+		source, m.cur = "seen", *m.seen
+	case !m.badName && isRedroid(a):
+		source, m.cur.h264.Name = "product", redroidEncoder
+	}
+	log.Printf("encoder pick name=%s source=%s ms=%d err=%q hint=\"set VIDEO_ENCODER to choose one by name\"",
+		m.cur.h264.Label(), source, time.Since(t0).Milliseconds(), err.Error())
+	return m.cur.h264
+}
+
+// isRedroid 는 기기가 연결할 때 스스로 Redroid 라고 밝혔는지(redroid_x86_64 등). 이름을 바꾼 이미지는 알아보지 못한다.
+func isRedroid(a *adb.Conn) bool {
+	return strings.HasPrefix(a.Prop("ro.product.name"), "redroid") || strings.HasPrefix(a.Prop("ro.product.device"), "redroid")
+}
+
+// use 는 읽은 목록에서 고르고 기억한다.
+func (m *Encoders) use(list []EncoderInfo, source string, took time.Duration) Encoder {
+	var c choice
 	var names, names265 []string
 	for _, e := range list {
 		if e.Codec == "h265" {
 			names265 = append(names265, e.Name+":"+e.Kind)
-			if e.Kind == "hw" && m.hw265 == "" {
-				m.hw265 = e.Name
+			if e.Kind == "hw" && c.hw265 == "" {
+				c.hw265 = e.Name
 			}
 		}
 		if e.Codec != "h264" {
@@ -231,12 +287,13 @@ func (m *Encoders) pick(a *adb.Conn) Encoder {
 		}
 		names = append(names, e.Name+":"+e.Kind)
 		if e.Name == redroidEncoder {
-			m.cur = Encoder{Name: redroidEncoder}
+			c.h264 = Encoder{Name: redroidEncoder}
 		}
 	}
-	if m.cur.Name == redroidEncoder {
-		m.hw265 = "" // Redroid 에서는 늘 H.264
+	if c.h264.Name == redroidEncoder {
+		c.hw265 = "" // Redroid 에서는 늘 H.264
 	}
-	log.Printf("encoder pick name=%s source=list ms=%d h264=%q h265=%q", m.cur.Label(), time.Since(t0).Milliseconds(), strings.Join(names, " "), strings.Join(names265, " "))
-	return m.cur
+	m.picked, m.cur, m.seen, m.badName = true, c, &c, false
+	log.Printf("encoder pick name=%s source=%s ms=%d h264=%q h265=%q", c.h264.Label(), source, took.Milliseconds(), strings.Join(names, " "), strings.Join(names265, " "))
+	return c.h264
 }

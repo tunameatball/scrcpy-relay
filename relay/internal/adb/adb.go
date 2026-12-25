@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -91,6 +92,7 @@ func readMsg(r io.Reader) (adbMsg, error) {
 // Conn 은 adbd 와의 TCP 연결 하나.
 type Conn struct {
 	conn    net.Conn
+	banner  string // 기기가 CNXN 에 실은 글
 	wmu     sync.Mutex
 	mu      sync.Mutex
 	streams map[uint32]*Stream
@@ -108,16 +110,30 @@ func Dial(addr string, timeout time.Duration) (*Conn, error) { return dial(addr,
 func DialViewer(addr string, timeout time.Duration) (*Conn, error) { return dial(addr, timeout, true) }
 
 func dial(addr string, timeout time.Duration, viewer bool) (*Conn, error) {
-	c, br, err := handshake(addr, timeout, nil)
+	c, br, banner, err := handshake(addr, timeout, nil)
 	if err != nil {
 		if errors.Is(err, ErrUnauthorized) {
 			ask(addr, timeout, viewer)
 		}
 		return nil, err
 	}
-	a := &Conn{conn: c, streams: map[uint32]*Stream{}, pending: map[uint32]chan *Stream{}, nextID: 1, closed: make(chan struct{})}
+	a := &Conn{conn: c, banner: banner, streams: map[uint32]*Stream{}, pending: map[uint32]chan *Stream{}, nextID: 1, closed: make(chan struct{})}
 	go a.readLoop(br)
 	return a, nil
+}
+
+// Prop 은 기기가 연결할 때 밝힌 값(adbd 는 ro.product.name·model·device 를 싣는다). 없으면 빈 글. 명령을 보내지 않는다.
+func (a *Conn) Prop(name string) string { return bannerProp(a.banner, name) }
+
+// bannerProp: "device::ro.product.name=…;ro.product.model=…;ro.product.device=…;features=…"
+func bannerProp(banner, name string) string {
+	_, props, _ := strings.Cut(strings.TrimRight(banner, "\x00"), "::")
+	for _, kv := range strings.Split(props, ";") {
+		if k, v, ok := strings.Cut(kv, "="); ok && k == name {
+			return v
+		}
+	}
+	return ""
 }
 
 type deadliner interface {
@@ -126,10 +142,10 @@ type deadliner interface {
 }
 
 // handshake 는 붙어서 기기의 CNXN 을 받을 때까지. 서명이 받아들여지지 않으면 [offer](공개 키 보내기)를 한 번 부르고 기다린다. nil 이면 ErrUnauthorized.
-func handshake(addr string, timeout time.Duration, offer func(deadliner) error) (_ net.Conn, _ *bufio.Reader, err error) {
+func handshake(addr string, timeout time.Duration, offer func(deadliner) error) (_ net.Conn, _ *bufio.Reader, banner string, err error) {
 	c, err := net.DialTimeout("tcp", addr, timeout)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	defer func() {
 		if err != nil {
@@ -141,40 +157,40 @@ func handshake(addr string, timeout time.Duration, offer func(deadliner) error) 
 	}
 	_ = c.SetDeadline(time.Now().Add(timeout))
 	if err := writeMsg(c, adbMsg{cmd: aCNXN, arg0: adbVersion, arg1: MaxData, data: []byte("host::features=shell_v2\x00")}); err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	br := bufio.NewReaderSize(c, 64*1024)
 	signed := false
 	for {
 		m, err := readMsg(br)
 		if err != nil {
-			return nil, nil, fmt.Errorf("adb handshake: %w", err)
+			return nil, nil, "", fmt.Errorf("adb handshake: %w", err)
 		}
 		switch m.cmd {
 		case aCNXN:
 			_ = c.SetDeadline(time.Time{})
-			return c, br, nil
+			return c, br, string(m.data), nil
 		case aSTLS:
-			return nil, nil, errTLS
+			return nil, nil, "", errTLS
 		case aAUTH:
 			switch {
 			case !signed:
 				sig, err := signToken(m)
 				if err != nil {
-					return nil, nil, err
+					return nil, nil, "", err
 				}
 				signed = true
 				_ = c.SetDeadline(time.Now().Add(timeout)) // 키를 처음 만드는 데 걸린 시간은 빼고 센다
 				if err := writeMsg(c, adbMsg{cmd: aAUTH, arg0: authSignature, data: sig}); err != nil {
-					return nil, nil, err
+					return nil, nil, "", err
 				}
 			case offer != nil:
 				if err := offer(c); err != nil {
-					return nil, nil, err
+					return nil, nil, "", err
 				}
 				offer = nil
 			default:
-				return nil, nil, ErrUnauthorized
+				return nil, nil, "", ErrUnauthorized
 			}
 		}
 	}

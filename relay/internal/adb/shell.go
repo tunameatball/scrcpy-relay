@@ -94,6 +94,9 @@ type ShellResult struct {
 	Exit           int
 }
 
+// ErrShellTimeout: 명령이 시간 안에 끝나지 않았다.
+var ErrShellTimeout = errors.New("adb: shell v2 timeout")
+
 // ShellV2Run 은 짧은 명령 하나를 돌려 끝까지 읽는다. 출력은 스트림마다 64KiB 까지. [timeout] 안에 안 끝나면 스트림을 닫고 오류.
 func (a *Conn) ShellV2Run(cmd string, timeout time.Duration) (ShellResult, error) {
 	return a.ShellV2RunMax(cmd, timeout, 64<<10)
@@ -101,60 +104,88 @@ func (a *Conn) ShellV2Run(cmd string, timeout time.Duration) (ShellResult, error
 
 // ShellV2RunMax 는 ShellV2Run 과 같고 출력 상한만 [max] 바이트다.
 func (a *Conn) ShellV2RunMax(cmd string, timeout time.Duration, max int) (ShellResult, error) {
+	return a.shellV2Run(cmd, timeout, max, 0, nil)
+}
+
+// ShellV2RunLate 는 ShellV2Run 과 같으나 시간이 넘으면 ErrShellTimeout 을 돌려준 뒤에도 [more] 만큼 더 읽는다. 그 안에 끝나면 [late] 를
+// 다른 고루틴에서 한 번 부른다. 끝나지 않거나 연결이 닫히면 부르지 않는다.
+func (a *Conn) ShellV2RunLate(cmd string, timeout, more time.Duration, late func(ShellResult)) (ShellResult, error) {
+	return a.shellV2Run(cmd, timeout, 64<<10, more, late)
+}
+
+type shellDone struct {
+	r   ShellResult
+	err error
+}
+
+func (a *Conn) shellV2Run(cmd string, timeout time.Duration, max int, more time.Duration, late func(ShellResult)) (ShellResult, error) {
 	sh, err := a.OpenShellV2(cmd, timeout)
 	if err != nil {
 		return ShellResult{Exit: -1}, err
 	}
-	type result struct {
-		r   ShellResult
-		err error
-	}
-	ch := make(chan result, 1)
+	ch := make(chan shellDone, 1)
 	go func() {
-		var out, errb []byte
-		r := ShellResult{Exit: -1}
-		for {
-			id, d, err := sh.ReadPacket()
-			if err != nil {
-				r.Stdout, r.Stderr = string(out), string(errb)
-				if errors.Is(err, io.EOF) && r.Exit >= 0 {
-					err = nil
-				} else if errors.Is(err, io.EOF) {
-					err = errors.New("shell v2: closed without exit code")
-				}
-				ch <- result{r, err}
-				return
-			}
-			switch id {
-			case ShellStdout:
-				if len(out) < max {
-					out = append(out, d...)
-				}
-			case ShellStderr:
-				if len(errb) < max {
-					errb = append(errb, d...)
-				}
-			case ShellExit:
-				if len(d) > 0 {
-					r.Exit = int(d[0])
-				}
-				// adbd 는 종료 패킷 뒤 스트림을 닫는다. 기다리지 않고 끝낸다.
-				r.Stdout, r.Stderr = string(out), string(errb)
-				ch <- result{r, nil}
-				return
-			}
-		}
+		r, err := sh.readAll(max)
+		ch <- shellDone{r, err}
 	}()
-	t := time.NewTimer(timeout)
-	defer t.Stop()
-	select {
-	case r := <-ch:
-		sh.Close()
+	// wait 는 [d] 안에 끝나면 true.
+	wait := func(d time.Duration) (shellDone, bool) {
+		t := time.NewTimer(d)
+		defer t.Stop()
+		select {
+		case r := <-ch:
+			sh.Close()
+			return r, true
+		case <-t.C:
+			return shellDone{}, false
+		}
+	}
+	if r, ok := wait(timeout); ok {
 		return r.r, r.err
-	case <-t.C:
-		sh.Close()
-		<-ch
-		return ShellResult{Exit: -1}, errors.New("adb: shell v2 timeout")
+	}
+	stop := func() { sh.Close(); <-ch }
+	if late == nil {
+		stop()
+	} else {
+		go func() {
+			if r, ok := wait(more); !ok {
+				stop()
+			} else if r.err == nil {
+				late(r.r)
+			}
+		}()
+	}
+	return ShellResult{Exit: -1}, ErrShellTimeout
+}
+
+// readAll 은 종료 패킷까지 읽는다(출력은 스트림마다 [max] 바이트까지).
+func (sh *ShellV2) readAll(max int) (ShellResult, error) {
+	var out, errb []byte
+	for {
+		id, d, err := sh.ReadPacket()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				err = errors.New("shell v2: closed without exit code")
+			}
+			return ShellResult{string(out), string(errb), -1}, err
+		}
+		switch id {
+		case ShellStdout:
+			if len(out) < max {
+				out = append(out, d...)
+			}
+		case ShellStderr:
+			if len(errb) < max {
+				errb = append(errb, d...)
+			}
+		case ShellExit:
+			// adbd 는 종료 패킷 뒤 스트림을 닫는다. 기다리지 않고 끝낸다.
+			exit := -1
+			if len(d) > 0 {
+				exit = int(d[0])
+			}
+			return ShellResult{string(out), string(errb), exit}, nil
+		}
 	}
 }
 
