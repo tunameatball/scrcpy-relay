@@ -3,7 +3,7 @@ package scrcpy
 // 영상 인코더 고르기. Redroid 의 인코더는 안드로이드의 기본으로 잡히지 않을 수 있어 이름을 넣어야 하고, 다른 기기에는 그 이름이 없다.
 // 그래서 서버를 처음 띄우기 전에 scrcpy-server 에 인코더 목록을 한 번 묻는다: Redroid 것이 있으면 그 이름으로(명령은 0.2.1 과 바이트까지 같다),
 // 없으면 이름을 빼서 기기의 기본 인코더를 쓴다. VIDEO_ENCODER 로 이름을 정하면 묻지 않는다.
-// 목록을 못 읽었으면: 이 기기의 지난 목록에서 고른 것 → 기기가 Redroid 라고 밝히면 Redroid 이름 → 기기의 기본(H.264).
+// 목록을 못 읽었으면: 이 기기의 지난 목록에서 고른 것 → 기기가 Redroid 라고 밝히면(adb 연결 답, 그다음 ro.hardware) Redroid 이름 → 기기의 기본(H.264).
 
 import (
 	"cmp"
@@ -23,8 +23,10 @@ const (
 
 	// listCommand: cleanup=false 가 꼭 있어야 한다. 없으면 scrcpy-server 가 목록을 찍고 자기 jar 를 지운다.
 	listCommand = "CLASSPATH=" + scrcpyJarPath + " app_process / com.genymobile.scrcpy.Server " + scrcpyVersion + " list_encoders=true cleanup=false"
-	listTimeout = 8 * time.Second // 느린 기기에서는 묻는 데만 3초가 넘는다
-	listLate    = time.Minute     // 띄우기는 기다리지 않지만 이만큼 더 읽는다. 늦게 온 목록은 다음에 띄울 때 쓴다
+	// listTimeout: 느린 기기에서는 묻는 데만 3초가 넘는다. 목록이 와도 고를 것이 같으면(본 적 있거나 Redroid 라고 밝힌 기기) 이것의 3/8 만 기다려
+	// 서버 띄우기에 시간을 준다. 모르는 기기는 1/8 을 남겨 두고 기다린 뒤 그 안에 ro.hardware 를 묻는다.
+	listTimeout = 8 * time.Second
+	listLate    = time.Minute // 띄우기는 기다리지 않지만 이만큼 더 읽는다. 늦게 온 목록은 다음에 띄울 때 쓴다
 
 	// defaultKeyInterval(초): scrcpy 의 기본은 10초다. 그러면 비트레이트 약 10Mbps 부터 중계기의 GOP 기억(12MB)을 넘고, 늦게 붙은 사람은 다음 키까지 기다려야 한다.
 	// 2.5초는 Redroid 의 키 간격(60fps 에 150 프레임)과 같다.
@@ -236,10 +238,15 @@ func (m *Encoders) pick(a *adb.Conn) Encoder {
 		return m.use(list, "late", 0)
 	default:
 	}
-	t0 := time.Now()
+	t0, total := time.Now(), cmp.Or(m.ListTimeout, listTimeout)
+	known := m.seen != nil || !m.badName && isRedroid(a)
+	wait := total * 7 / 8
+	if known {
+		wait = total * 3 / 8
+	}
 	late := make(chan []EncoderInfo, 1)
 	m.late = late
-	r, err := a.ShellV2RunLate(listCommand, cmp.Or(m.ListTimeout, listTimeout), listLate, func(r adb.ShellResult) {
+	r, err := a.ShellV2RunLate(listCommand, wait, listLate, func(r adb.ShellResult) {
 		list, err := readList(r)
 		log.Printf("encoder list late ms=%d ok=%t use=next_start", time.Since(t0).Milliseconds(), err == nil)
 		if err == nil {
@@ -253,6 +260,12 @@ func (m *Encoders) pick(a *adb.Conn) Encoder {
 	if err == nil {
 		return m.use(list, "list", time.Since(t0))
 	}
+	hardware := !known && !m.badName && isRedroidHardware(a, total/8)
+	select {
+	case list := <-late: // 묻는 사이에 왔다
+		return m.use(list, "list", time.Since(t0))
+	default:
+	}
 	source := "unread"
 	m.cur, m.unread = choice{}, true
 	switch {
@@ -260,15 +273,23 @@ func (m *Encoders) pick(a *adb.Conn) Encoder {
 		source, m.cur = "seen", *m.seen
 	case !m.badName && isRedroid(a):
 		source, m.cur.h264.Name = "product", redroidEncoder
+	case hardware:
+		source, m.cur.h264.Name = "hardware", redroidEncoder
 	}
 	log.Printf("encoder pick name=%s source=%s ms=%d err=%q hint=\"set VIDEO_ENCODER to choose one by name\"",
 		m.cur.h264.Label(), source, time.Since(t0).Milliseconds(), err.Error())
 	return m.cur.h264
 }
 
-// isRedroid 는 기기가 연결할 때 스스로 Redroid 라고 밝혔는지(redroid_x86_64 등). 이름을 바꾼 이미지는 알아보지 못한다.
+// isRedroid 는 기기가 연결할 때 스스로 Redroid 라고 밝혔는지(redroid_x86_64 등). 제품 이름을 바꾼 이미지는 isRedroidHardware 가 본다.
 func isRedroid(a *adb.Conn) bool {
 	return strings.HasPrefix(a.Prop("ro.product.name"), "redroid") || strings.HasPrefix(a.Prop("ro.product.device"), "redroid")
+}
+
+// isRedroidHardware 는 ro.hardware 를 묻는다. [timeout] 안에 답이 없으면 false.
+func isRedroidHardware(a *adb.Conn, timeout time.Duration) bool {
+	r, err := a.ShellV2Run("getprop ro.hardware", timeout)
+	return err == nil && strings.TrimSpace(r.Stdout) == "redroid"
 }
 
 // use 는 읽은 목록에서 고르고 기억한다.

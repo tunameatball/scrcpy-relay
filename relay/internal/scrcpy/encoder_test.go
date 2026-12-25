@@ -143,6 +143,7 @@ func TestPickEncoderUnread(t *testing.T) {
 	reset(t)
 	f := fakeadb.NewRedroid(t)
 	f.SetProduct("oriole", "Phone", "oriole")
+	f.SetHardware("oriole")
 	dial := func() *adb.Conn {
 		a, err := adb.Dial(f.Addr(), time.Second)
 		if err != nil {
@@ -247,5 +248,54 @@ func TestUnreadRedroidOnce(t *testing.T) {
 			t.Fatalf("%d: %q, want %q", i, got.Name, c.want)
 		}
 		m.Started(c.ok)
+	}
+}
+
+func asked(f *fakeadb.Redroid, what string) (n int) {
+	for _, c := range f.ShellCmds() {
+		if strings.Contains(c, what) {
+			n++
+		}
+	}
+	return n
+}
+
+// ro.hardware 는 목록을 못 읽었고 연결 답으로도 모를 때만 한 번 묻는다. 어느 때나 정한 시간 안에 고른다.
+func TestPickEncoderHardware(t *testing.T) {
+	const total = 800 * time.Millisecond
+	for _, c := range []struct {
+		name, product, hardware, want string
+		hold                          bool
+		getprop                       int
+		max                           time.Duration
+	}{
+		{"read", "oriole", "oriole", "", false, 0, total / 2},
+		{"redroid", "redroid_x86_64", "redroid", redroidEncoder, true, 0, total / 2}, // 이름을 아니 짧게만 기다린다
+		{"renamed", "oriole", "redroid", redroidEncoder, true, 1, total + total/4},
+		{"phone", "oriole", "oriole", "", true, 1, total + total/4},
+		{"silent", "oriole", "", "", true, 1, total + total/4},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := fakeadb.NewRedroid(t)
+			f.SetEncoders(fakeadb.PhoneEncoders)
+			f.SetProduct(c.product, "x", c.product)
+			f.SetHardware(c.hardware)
+			a, err := adb.Dial(f.Addr(), time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer a.Close(nil)
+			if _, err := EnsureJar(a, time.Second); err != nil {
+				t.Fatal(err)
+			}
+			if c.hold {
+				defer f.HoldEncoders()()
+			}
+			t0 := time.Now()
+			got := (&Encoders{ListTimeout: total}).pick(a)
+			if took := time.Since(t0); got.Name != c.want || asked(f, "getprop") != c.getprop || took > c.max {
+				t.Fatalf("%q getprop=%d took=%v, want %q %d <%v", got.Name, asked(f, "getprop"), took, c.want, c.getprop, c.max)
+			}
+		})
 	}
 }

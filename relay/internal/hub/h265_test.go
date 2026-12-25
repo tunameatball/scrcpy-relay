@@ -116,13 +116,14 @@ func TestLateEncoderList(t *testing.T) {
 		codec       uint32
 	}{
 		{"redroid", asRedroid, redroidH264, redroidH264, proto.CodecH264},
-		{"redroid_other_name", func(f *fakeadb.Redroid) { f.SetEncoders(fakeadb.RedroidEncoders) }, "", redroidH264, proto.CodecH264},
+		{"redroid_renamed", func(f *fakeadb.Redroid) { f.SetEncoders(fakeadb.RedroidEncoders); f.SetHardware("redroid") }, redroidH264, redroidH264, proto.CodecH264},
+		{"redroid_silent", func(f *fakeadb.Redroid) { f.SetEncoders(fakeadb.RedroidEncoders); f.SetHardware("") }, "", redroidH264, proto.CodecH264},
 		{"phone", func(*fakeadb.Redroid) {}, "", hwH265, proto.CodecH265},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h, f := ownHub(t)
 			c.set(f)
-			h.encs.ListTimeout = 50 * time.Millisecond
+			h.encs.ListTimeout = 800 * time.Millisecond
 			release := f.HoldEncoders()
 			a := h265Viewer("a", 1)
 			if info := join(t, h, a, pref(0), false); info.VideoCodec != proto.CodecH264 {

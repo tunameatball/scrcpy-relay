@@ -228,8 +228,9 @@ H.265 서버가 5초(인코더 목록을 읽는 데 오래 걸렸으면 그만�
   `OMX.redroid.h264.encoder` 가 있으면 명령에 `video_encoder=OMX.redroid.h264.encoder` 를 넣고 `video_codec_options` 는 넣지 않는다. 없으면 `video_encoder` 를 빼고
   `video_codec_options=i-frame-interval:float=2.5` 를 넣는다. `VIDEO_ENCODER`·`VIDEO_KEY_INTERVAL_S` 가 이것보다 앞선다. 띄우기에
   실패하면 다시 묻는다. 목록이 8초 안에 오지 않거나 H.264 인코더가 하나도 없으면 아래에서 먼저 맞는 것을 쓴다(0.3.1 부터. 0.3.0 은 늘 Redroid 의 이름을 썼다): 이 기기의 지난 목록에서 고른 것,
-  기기가 adb 연결 답(CNXN)에 밝힌 `ro.product.name` 이나 `ro.product.device` 가 `redroid` 로 시작하면 Redroid 의 이름, 위와 같은 기기의 기본 H.264 인코더. 그 뒤로도 1분까지 더 읽는다. 늦게 온 목록은 떠 있는 서버를 건드리지 않고 다음에 띄울 때 쓴다.
-  늦게라도 오지 않으면 다음에 띄울 때 다시 묻는다. 목록 없이 띄우다 실패하면, 목록을 읽을 때까지 지난 목록에서 고른 것과 Redroid 의 이름을 다시 쓰지 않는다. 로그 줄: `encoder list late ms=… ok=true|false use=next_start`, `encoder pick name=<이름>|default source=list|late|seen|product|unread ms=… h264="<이름>:<hw|sw|hybrid> …" h265="…"`.
+  기기가 adb 연결 답(CNXN)에 밝힌 `ro.product.name` 이나 `ro.product.device` 가 `redroid` 로 시작하거나 (0.3.2 부터) `getprop ro.hardware` 가 `redroid` 면 Redroid 의 이름, 위와 같은 기기의 기본 H.264 인코더.
+  8초는 모두 합친 시간이다(0.3.2 부터): `getprop` 없이 앞의 둘로 정해지면 목록을 3초만 기다리고, 아니면 목록 7초와 `getprop` 1초까지. 그 뒤로도 1분까지 더 읽는다. 늦게 온 목록은 떠 있는 서버를 건드리지 않고 다음에 띄울 때 쓴다.
+  늦게라도 오지 않으면 다음에 띄울 때 다시 묻는다. 목록 없이 띄우다 실패하면, 목록을 읽을 때까지 지난 목록에서 고른 것과 Redroid 의 이름을 다시 쓰지 않는다. 로그 줄: `encoder list late ms=… ok=true|false use=next_start`, `encoder pick name=<이름>|default source=list|late|seen|product|hardware|unread ms=… h264="<이름>:<hw|sw|hybrid> …" h265="…"`.
   H.265 면 명령에 `video_encoder=<이름> video_codec=h265` 를 넣는다.
 - 로그 줄(더함): `shared start scid=7fffXXXX fps=60 audio_codec=raw max_size=0 ms=… jar_pushed=true|false name="…" why=first|settings|own|codec|capture_reset|exit encoder=<이름>|default bitrate_kbps=N cap=true|false codec=h264|h265 codec_why=0|1|2`,
   `shared restart why=capture_reset|exit scid=<옛 scid> viewers=N line="…"|code=N|err="…"`, `shared restart why=settings|own from="fps=60 max_size=0 bitrate_kbps=8000 codec_pref=auto" to="…" kicked=N`(own: 혼자인 시청자가 자기 설정을 가져왔다),
