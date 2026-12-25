@@ -181,6 +181,23 @@ func TestUnreadRedroidEncoderBroken(t *testing.T) {
 	wantStart(t, f, 4, redroidH264)
 }
 
+// 띄운 서버가 소켓을 열기 전에 끝나면 기다리는 시간을 다 쓰지 않고 바로 실패한다.
+func TestServerExitsBeforeOpen(t *testing.T) {
+	h, f := ownHub(t)
+	defer f.HoldServer()()
+	go func() {
+		for end := time.Now().Add(3 * time.Second); f.Instances() == 0 && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		}
+		time.Sleep(50 * time.Millisecond)
+		f.Instance(0).Kill(1)
+	}()
+	t0 := time.Now()
+	_, err := h.Join(ownViewer("a", 1).v, pref(0), false, 5*time.Second)
+	if err == nil || !strings.HasPrefix(err.Error(), "shared_start: ") || time.Since(t0) > 2*time.Second {
+		t.Fatalf("err=%v after %v", err, time.Since(t0))
+	}
+}
+
 // VIDEO_CODEC·VIDEO_ENCODER_H265.
 func TestCodecEnv(t *testing.T) {
 	t.Cleanup(func() { _ = scrcpy.SetH265("", "") })
@@ -381,7 +398,7 @@ func TestH265AdbLostWhileStarting(t *testing.T) {
 	}
 }
 
-// 아무 말 없이 멈춘 H.265 인코더: 시청자가 기다리는 12초 안에 H.264 로 붙는다.
+// 아무 말 없이 멈춘 H.265 인코더: 시청자가 기다리는 시간 안에 H.264 로 붙는다.
 func TestH265StartHangs(t *testing.T) {
 	for _, c := range []struct{ spent, want time.Duration }{{0, 5}, {3, 5}, {4, 4}, {7, 2}, {20, 2}} {
 		if got := h265StartLimit(c.spent * time.Second); got != c.want*time.Second {
@@ -392,7 +409,7 @@ func TestH265StartHangs(t *testing.T) {
 	h, f := ownHub(t)
 	f.BreakEncoderAs(hwH265, func(*fakeadb.Scrcpy) {})
 	t0 := time.Now()
-	info, err := h.Join(h265Viewer("a", 1).v, pref(0), false, 12*time.Second)
+	info, err := h.Join(h265Viewer("a", 1).v, pref(0), false, 11*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -362,14 +362,18 @@ func (a *Conn) Shell(cmd string, timeout time.Duration) (string, error) {
 }
 
 // OpenRetry 는 서버가 listen 할 때까지 [wait] 동안 100ms 마다 다시 연다.
-func (a *Conn) OpenRetry(dest string, wait time.Duration) (*Stream, error) {
+func (a *Conn) OpenRetry(dest string, wait time.Duration, stop <-chan struct{}) (*Stream, error) {
 	deadline := time.Now().Add(wait)
 	for {
 		s, err := a.Open(dest, 3*time.Second)
 		if err == nil || !errors.Is(err, errClosedByDevice) || time.Now().After(deadline) {
 			return s, err
 		}
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case <-stop:
+			return nil, err
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 }
 

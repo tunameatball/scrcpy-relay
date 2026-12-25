@@ -12,6 +12,7 @@ package relay
 // DEV_WEB_PHONE_ENC=1 이면 비트레이트를 지키는 인코더의 기기(기본은 그것을 무시하는 Redroid).
 // DEV_WEB_H265=/path/test.h265 이면 중계기가 H.265 로 띄운 서버는 이것을 보낸다(AUD 가 있어야 한다: x265 aud=1). DEV_WEB_PHONE_ENC=1 과 함께.
 // DEV_WEB_STILL_AFTER_S 면 서버가 뜨고 그만큼 뒤에 영상을 그친다(멈춘 화면 시험).
+// DEV_WEB_SLOW_S 면 아주 느린 기기: 인코더 목록은 늦고, 띄운 서버는 그만큼(초, 15 아래) 뒤에야 소켓을 연다. DEV_WEB_PHONE_ENC=1 과 함께면 목록도 끝까지 기다린다.
 // DEV_WEB_AUDIO=1 이면 소리도 낸다: raw PCM 440Hz(1초마다 0.2초 쉼), 1024 프레임씩 21.33ms 마다. DEV_WEB_AUDIO_JITTER_MS 면
 // 그 안에서 고르게 흔들고, DEV_WEB_AUDIO_GAP_EVERY_S·DEV_WEB_AUDIO_GAP_MS 면 그 간격마다 그만큼 몰아 늦춘다(목표·hold 시험).
 // 맥 빌드(-tags noaudioenc)는 부호기가 없어 W_OK audio 가 raw 로 내려온다.
@@ -120,6 +121,8 @@ func TestDevWebServer(t *testing.T) {
 	}
 	if os.Getenv("DEV_WEB_PHONE_ENC") == "1" {
 		f.SetEncoders(fakeadb.PhoneEncoders)
+		f.SetProduct("oriole", "Phone", "oriole")
+		f.SetHardware("oriole")
 	}
 	_, all, _ := net.ParseCIDR("127.0.0.0/8")
 	_, lan, _ := net.ParseCIDR("10.0.0.0/8")
@@ -181,7 +184,19 @@ func TestDevWebServer(t *testing.T) {
 	}
 	go srv.Serve()
 	defer srv.Shutdown()
-	log.Printf("devweb listen=%s frames=%d wt_port=%d", host, len(aus264), srv.WTPort())
+	log.Printf("devweb listen=%s app=%s frames=%d wt_port=%d", host, srv.cfg.Listen, len(aus264), srv.WTPort())
+	if n := envInt("DEV_WEB_SLOW_S"); n > 0 {
+		list, server := f.HoldEncoders(), f.HoldServer()
+		go func() {
+			for f.Instances() == 0 {
+				time.Sleep(50 * time.Millisecond)
+			}
+			time.Sleep(time.Duration(n) * time.Second)
+			log.Printf("devweb slow release")
+			server()
+			list()
+		}()
+	}
 	seen := 0
 	for {
 		n := f.Instances()

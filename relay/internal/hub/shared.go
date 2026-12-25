@@ -39,6 +39,7 @@ type sharedServer struct {
 	noKeyN   int
 	lastAt   time.Time
 	src      SrcStat
+	ended    chan struct{} // 서버 프로세스의 출력이 끝나면 닫힌다(readShell)
 }
 
 func (s *sharedServer) close() {
@@ -52,6 +53,9 @@ func randU32() uint32 {
 	_, _ = rand.Read(b[:])
 	return binary.BigEndian.Uint32(b[:])
 }
+
+// openWait 는 띄운 서버가 소켓을 열 때까지 기다리는 시간. 느린 기기는 app_process 가 뜨는 데만 8초가 넘을 수 있다. 서버가 끝나 버리면 기다리지 않는다.
+const openWait = 15 * time.Second
 
 // startShared 는 서버를 띄우고 영상 → 소리 → 조작 소켓을 연 뒤 영상 머리(더미·이름·코덱)까지 읽는다. 실패하면 띄운 것을 끝낸다. [t0] 은 띄우기를 시작한 때.
 func (h *Hub) startShared(ep int, params proto.ServerParams, t0 time.Time) (*sharedServer, bool, error) {
@@ -73,7 +77,7 @@ func (h *Hub) startShared(ep int, params proto.ServerParams, t0 time.Time) (*sha
 	if err != nil {
 		return nil, false, fmt.Errorf("adb_unreachable: %w", err)
 	}
-	s := &sharedServer{scid: uint32(h.Prefix())<<16 | randU32()&0xffff, params: params, adb: a}
+	s := &sharedServer{scid: uint32(h.Prefix())<<16 | randU32()&0xffff, params: params, adb: a, ended: make(chan struct{})}
 	res, err := scrcpy.StartServer(a, s.scid, params, &h.encs, func(can bool) bool { return h.chooseH265(ep, can) }, 15*time.Second)
 	if err != nil {
 		if s.adbLost() {
@@ -106,7 +110,7 @@ func (h *Hub) startShared(ep int, params proto.ServerParams, t0 time.Time) (*sha
 		limit = cut(h265StartLimit(time.Since(t0)), "h265 start timeout")
 	}
 	dest := fmt.Sprintf("localabstract:scrcpy_%08x", s.scid)
-	if s.video, err = a.OpenRetry(dest, 8*time.Second); err != nil {
+	if s.video, err = a.OpenRetry(dest, openWait, s.ended); err != nil {
 		return fail("open_video", err)
 	}
 	if s.audio, err = a.Open(dest, 3*time.Second); err != nil {
@@ -139,6 +143,7 @@ func (h *Hub) startShared(ep int, params proto.ServerParams, t0 time.Time) (*sha
 
 // readShell: 서버 출력을 줄마다 남기고 캡처 리셋·끝남을 알아챈다.
 func (h *Hub) readShell(s *sharedServer) {
+	defer close(s.ended)
 	var pend [3][]byte
 	for {
 		id, d, err := s.shell.ReadPacket()

@@ -22,6 +22,7 @@ func ownHub(t *testing.T) (*Hub, *fakeadb.Redroid) {
 	f := fakeadb.NewRedroid(t)
 	f.SetEncoders(fakeadb.PhoneEncoders)
 	f.SetProduct("oriole", "Phone", "oriole")
+	f.SetHardware("oriole")
 	return newTestHub(t, f.Addr(), 0), f
 }
 

@@ -17,7 +17,7 @@ const (
 	h265MaxFails   = 2
 	minNoKeyLimit  = 5 * time.Second
 
-	// H.265 로 띄워 보는 시간. 안 되면 H.264 로 다시 띄우는데, 붙으려는 시청자는 12초를 기다린다(relay.joinWait). 그래서 인코더 목록을 묻는 데
+	// H.265 로 띄워 보는 시간. 안 되면 H.264 로 다시 띄우는데, 붙으려는 앱은 11초를 기다린다(relay.joinWait). 그래서 인코더 목록을 묻는 데
 	// 오래 걸렸으면 그만큼 줄인다.
 	h265StartMax    = 5 * time.Second
 	h265StartMin    = 2 * time.Second

@@ -55,6 +55,9 @@ const (
 var (
 	ErrTooManyViewers = errors.New("too_many_viewers")
 	ErrBadSettings    = errors.New("bad_settings")
+	// ErrStarting: 기기가 느려 서버가 아직 뜨는 중이다(띄우기는 계속한다). 앞부분이 shared_start_failed 라 옛 웹(0.3.1 이하)도 스스로 다시 붙는다.
+	// 다른 까닭은 오류 화면에서 멈춘다.
+	ErrStarting = errors.New("shared_start_failed: starting")
 )
 
 // Status 의 state 값.
@@ -226,7 +229,7 @@ func (h *Hub) needRestartLocked(want proto.ServerParams) bool {
 
 // Join 은 시청자를 붙인다. 서버가 없으면 [want] 로 띄운다. 있으면 [want] 를 쓸지 pickLocked 가 고르고, 쓰는데 값이 다르면 다른 시청자를 닫고
 // (settings_changed) 다시 띄운다.
-// 서버가 올라오면 기억을 대기열에 먼저 넣고 돌아온다. [wait] 안에 못 올라오면 오류.
+// 서버가 올라오면 기억을 대기열에 먼저 넣고 돌아온다. [wait] 안에 못 올라오면 ErrStarting(띄우기는 계속한다).
 func (h *Hub) Join(v *Viewer, want proto.ServerParams, apply bool, wait time.Duration) (JoinInfo, error) {
 	if want.Validate() != nil {
 		return JoinInfo{}, ErrBadSettings
@@ -333,7 +336,8 @@ func (h *Hub) Join(v *Viewer, want proto.ServerParams, apply bool, wait time.Dur
 			return JoinInfo{}, errors.New("viewer closed")
 		case <-deadline.C:
 			h.Leave(v)
-			return JoinInfo{}, errors.New("shared server start timeout")
+			log.Printf("hub join_wait_over viewer=%s prefix=%04x wait_ms=%d state=starting", v.name, v.prefix, wait.Milliseconds())
+			return JoinInfo{}, ErrStarting
 		}
 	}
 }

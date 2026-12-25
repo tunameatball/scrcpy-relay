@@ -61,7 +61,7 @@ TCP 연결의 첫 메시지와 조작 연결의 모든 메시지는 틀에 담�
 순서:
 1. 앱이 조작 연결을 열고 flags bit2 attach 를 세운 HELLO 를 보낸다(adb 를 쓰지 않고 서버를 띄우지 않는다).
 2. 중계기가 세션을 Hub 에 붙인다. 공유 서버가 없으면 띄우고 adb 로 영상·(소리)·조작을 연다(서버가 아직 listen 전이면 100ms 마다
-   8초까지 다시). 영상에서 더미 바이트·기기 이름 64B·코덱 u32 를 읽는다. 이름·코덱은 OK 로 돌려준다. 같은 기기 접두의 옛 세션이 있으면 먼저 닫는다. 실패하면 ERR.
+   15초까지, 또는 서버 프로세스가 끝날 때까지 다시). 영상에서 더미 바이트·기기 이름 64B·코덱 u32 를 읽는다. 이름·코덱은 OK 로 돌려준다. 같은 기기 접두의 옛 세션이 있으면 먼저 닫는다. 실패하면 ERR.
 3. tcp-relay: 앱이 새 TCP 연결 둘(소리면)을 열어 ATTACH. 중계기는 그 연결에 스트림을 scrcpy 꼴로 쓴다
    (영상은 코덱 뒤의 패킷들, 세션 메타·설정·GOP 부터; 소리는 코덱 u32 부터). 모두 TCP_NODELAY, 영상은 TCP_NOTSENT_LOWAT 32KiB.
    밀림(보내지 못한 바이트, 프레임이 중계기에 머문 시간)을 STATS 로 알린다. 시청자 대기열이 넘치면 그 시청자만 다음 키프레임까지 영상을 건너뛴다(아래 "Hub"). 다시 맞추기가 GOP 를 다시 보내면 그러지 않는다(아래 "다시 맞추기").
@@ -219,6 +219,9 @@ H.265 서버가 5초(인코더 목록을 읽는 데 오래 걸렸으면 그만�
   시청자를 모두 닫는다(ERR `shared_restart_loop`, 로그 `shared stop why=restart_loop`). 띄우기에 실패하면 붙어 있던 시청자를 닫는다(ERR `shared_start_failed`),
   붙으려던 시청자는 ERR `shared_start: <까닭>`(기기가 답하지 않으면 `shared_start: adb_unreachable: …`, 답은 하지만 중계기의 키를 허용하지 않았으면 `shared_start: adb_unauthorized: …`,
   중계기가 자기 키 파일을 읽지 못하면 `shared_start: adb_key: …`. 경로와 까닭은 중계기 로그 `adb key read_fail err=` 에만 남긴다).
+- 느린 기기(0.3.2 부터): 시청자는 서버가 뜨기를 앱 11초, 웹 17초까지 기다린다(앱·웹이 답을 기다리는 12초·20초보다 조금 짧다). 넘으면 ERR `shared_start_failed: starting` 을 보내고
+  띄우기는 계속한다. 받은 쪽은 스스로 다시 붙어 같은 띄우기를 이어서 기다린다. 앞부분이 옛 코드인 것은 0.3.1 까지의 웹이 그 코드에서만 스스로 다시 붙기 때문이다.
+  로그 줄: `hub join_wait_over viewer=<세션 id> prefix=… wait_ms=… state=starting`.
 - 끝내기: adbd 에 새 연결을 짧게 열어 `shell:` 로 고정 명령 하나 `n=$(pgrep -f '[s]cid=<scid>' | wc -l); pkill -f '[s]cid=<scid>'; echo n=$n exit=$?` 를 돌린다
   (바뀌는 값은 16진 8자리로 검사한 scid 뿐). 3초(`KillTimeout`) 안에 끝나고, SIGTERM 때는 Shutdown 이 그만큼 기다린다.
 - 영상 인코더: 서버를 처음 띄우기 전에 기기에 한 번 묻는다(`list_encoders=true cleanup=false`. `cleanup=false` 가 없으면 서버가 자기 jar 를 지운다). 목록에

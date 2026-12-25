@@ -29,6 +29,8 @@ type Redroid struct {
 	encoders     string        // 인코더 목록(encoders.go)
 	encodersHold chan struct{} // 닫힐 때까지 목록을 미룬다
 	product      [3]string     // ro.product.name·model·device(SetProduct)
+	hardware     string        // ro.hardware(SetHardware)
+	serverHold   bool          // 띄운 서버가 아직 소켓을 열지 않았다(HoldServer)
 	broken       string        // 목록에는 있으나 열리지 않는 인코더
 	brokenFail   func(*Scrcpy)
 	t            *testing.T
@@ -327,6 +329,16 @@ func (f *Redroid) SetProduct(name, model, device string) {
 	f.mu.Unlock()
 }
 
+// SetHardware 는 `getprop ro.hardware` 의 답을 바꾼다. 빈 글이면 답하지 않는다.
+func (f *Redroid) SetHardware(name string) { f.mu.Lock(); f.hardware = name; f.mu.Unlock() }
+
+// HoldServer 는 아주 느린 기기처럼, 띄운 서버가 소켓을 여는 것을 돌려준 함수를 부를 때까지 미룬다.
+func (f *Redroid) HoldServer() (release func()) {
+	set := func(on bool) { f.mu.Lock(); f.serverHold = on; f.mu.Unlock() }
+	set(true)
+	return func() { set(false) }
+}
+
 // NewRedroid 는 127.0.0.1 의 빈 포트에서 흉내를 띄운다. 시험이 끝나면 닫는다.
 func NewRedroid(t *testing.T) *Redroid {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -334,7 +346,7 @@ func NewRedroid(t *testing.T) *Redroid {
 		t.Fatal(err)
 	}
 	f := &Redroid{t: t, ln: ln, fs: map[string][]byte{}, byScid: map[string]*Scrcpy{}, failShell: map[string]string{},
-		product: [3]string{"redroid_x86_64", "redroid14_x86_64", "redroid_x86_64"}}
+		product: [3]string{"redroid_x86_64", "redroid14_x86_64", "redroid_x86_64"}, hardware: "redroid"}
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -616,9 +628,9 @@ func (f *Redroid) open(dest string, s *fStream) bool {
 	}
 	if m := scrcpySockRe.FindStringSubmatch(dest); m != nil {
 		f.mu.Lock()
-		inst := f.byScid[m[1]]
+		inst, hold := f.byScid[m[1]], f.serverHold
 		f.mu.Unlock()
-		if inst == nil {
+		if inst == nil || hold {
 			return false
 		}
 		return inst.accept(s)
@@ -698,6 +710,12 @@ func (f *Redroid) shellV2(cmd string, s *fStream) {
 		f.startServer(cmd, s)
 		return
 	}
+	f.mu.Lock()
+	silent := f.hardware == "" && cmd == "getprop ro.hardware"
+	f.mu.Unlock()
+	if silent {
+		return
+	}
 	out, code := f.runFS(cmd)
 	if out != "" {
 		s.writeShell(shellStdout, []byte(out))
@@ -721,6 +739,10 @@ var (
 			}
 			h := sha256.Sum256(b)
 			fmt.Fprintf(out, "%s  %s\n", hex.EncodeToString(h[:]), m[1])
+			return true
+		}},
+		{regexp.MustCompile(`^getprop ro\.hardware$`), func(f *Redroid, m []string, out *strings.Builder) bool {
+			out.WriteString(f.hardware + "\n")
 			return true
 		}},
 		{regexp.MustCompile(`^mkdir -p ` + fsQuoted + `$`), func(f *Redroid, m []string, out *strings.Builder) bool {

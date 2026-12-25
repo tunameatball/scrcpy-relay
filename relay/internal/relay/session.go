@@ -217,13 +217,17 @@ func (ss *session) run() {
 
 // ── attach: 공유 서버 시청자 ──
 
-// joinWait 는 공유 서버가 올라오기를 기다리는 시간(앱의 연결 단계 시간 안).
-const joinWait = 12 * time.Second
+// joinWait 는 공유 서버가 올라오기를 기다리는 시간. 넘으면 hub.ErrStarting 을 보내고, 받는 쪽이 스스로 다시 붙는다. 그 답이 먼저 닿게
+// 앱(12초)과 웹(20초)이 답을 기다리는 시간보다 짧아야 한다. 시험이 줄인다.
+var joinWait = struct{ app, web time.Duration }{11 * time.Second, 17 * time.Second}
 
 // runAttach 는 Hub 에 붙어(필요하면 서버를 띄운다) attach OK 를 보내고, 조작 길과 미디어 길(대기열 → 보내기)을 돌린다.
 func (ss *session) runAttach() {
-	h := ss.hello
-	info, err := ss.srv.hub.Join(ss.viewer, h.Params(ss.srv.cfg.BitRateKbps), h.Apply, joinWait)
+	h, wait := ss.hello, joinWait.app
+	if ss.web != nil {
+		wait = joinWait.web
+	}
+	info, err := ss.srv.hub.Join(ss.viewer, h.Params(ss.srv.cfg.BitRateKbps), h.Apply, wait)
 	if err != nil {
 		if !ss.isClosed() {
 			ss.fail(err.Error())

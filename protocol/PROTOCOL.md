@@ -61,7 +61,7 @@ The first message of a TCP connection and every message of the control connectio
 Order:
 1. The app opens the control connection and sends HELLO with flags bit2 attach (it does not use adb and does not start a server).
 2. The relay attaches the session to the Hub. If no shared server is running, it starts one and opens video, (audio) and control over adb (if the server is not listening yet, it retries every 100ms
-   for up to 8 seconds); from video it reads the dummy byte, the device name 64B and the codec u32. The name and codec are returned in OK. If an old session with the same device prefix exists, it is closed first. On failure, ERR.
+   for up to 15 seconds, or until the server process ends); from video it reads the dummy byte, the device name 64B and the codec u32. The name and codec are returned in OK. If an old session with the same device prefix exists, it is closed first. On failure, ERR.
 3. tcp-relay: the app opens two new TCP connections (if audio) and sends ATTACH. The relay writes the stream in the scrcpy layout to that connection
    (for video the packets after the codec, starting with session meta, config and GOP; for audio starting from the codec u32). All use TCP_NODELAY; video uses TCP_NOTSENT_LOWAT 32KiB.
    The backlog (unsent bytes, time a frame stayed in the relay) is reported in STATS. When a viewer's queue overflows, only that viewer skips video until the next key frame (see "Hub" below), unless resync resends the GOP (see "Resync" below).
@@ -223,6 +223,9 @@ Relay implementation details (relay/internal/hub):
   close all viewers (ERR `shared_restart_loop`, log `shared stop why=restart_loop`). If starting fails, attached viewers are closed (ERR `shared_start_failed`),
   and viewers that were trying to attach get ERR `shared_start: <reason>` (`shared_start: adb_unreachable: …` if the device does not answer, `shared_start: adb_unauthorized: …` if it answers but has not allowed the relay's key,
   `shared_start: adb_key: …` if the relay cannot read its own key file; the path and the reason are only in the relay log, `adb key read_fail err=`).
+- Slow devices (since 0.3.2): a viewer waits for the server to start for 11 seconds (app) or 17 seconds (web), a little less than the client waits for an answer (12 and 20). After that it gets ERR `shared_start_failed: starting`
+  while the start goes on; the client attaches again by itself and waits for the same start. The first part of the code is the old one because web clients up to 0.3.1 reconnect by themselves only for that one.
+  Log line: `hub join_wait_over viewer=<session id> prefix=… wait_ms=… state=starting`.
 - Killing: a short new adb connection runs one fixed `shell:` command, `n=$(pgrep -f '[s]cid=<scid>' | wc -l); pkill -f '[s]cid=<scid>'; echo n=$n exit=$?`
   (the only varying value is the scid, checked as 8 hex digits). It finishes within 3 seconds (`KillTimeout`), and on SIGTERM Shutdown waits that long.
 - Video encoder: before the first server start the relay asks the device once (`list_encoders=true cleanup=false`; without `cleanup=false` the server deletes its own jar). With
